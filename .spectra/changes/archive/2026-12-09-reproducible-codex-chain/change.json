@@ -1,0 +1,39 @@
+{
+  "esl_version": "1.1",
+  "change_id": "reproducible-codex-chain",
+  "status": "archived",
+  "tier": "full",
+  "maker": "vivi",
+  "checker": "vigil",
+  "acceptance_checks": [
+    {
+      "id": "AC-1",
+      "given": "An older Eidolons CLI is on PATH.",
+      "when": "The qualification runs.",
+      "then": "Each installed worker observes the pinned executable and release before doing work.",
+      "verify_method": "PATH regression and native worker receipts"
+    },
+    {
+      "id": "AC-2",
+      "given": "RAMZA and Vivi are installed for Codex.",
+      "when": "The user invokes the chain.",
+      "then": "Two distinct completed sessions execute in order and Vivi acknowledges the plan.",
+      "verify_method": "Live session and negative worker regressions"
+    },
+    {
+      "id": "AC-3",
+      "given": "Vivi has finished the coding fixture.",
+      "when": "The checker receives its frozen patch.",
+      "then": "The checker rebuilds the baseline, verifies the patch digest and grades the candidate independently.",
+      "verify_method": "Isolated Docker run, replay and changed-patch rejection"
+    }
+  ],
+  "spec_ref": "spec.md",
+  "drift_checked": true,
+  "archive_path": "archive/2026-12-09-reproducible-codex-chain",
+  "has_code": true,
+  "memory_preflight": {
+    "ran": true,
+    "records": 0
+  }
+}

@@ -1,0 +1,14 @@
+plan:
+  change_id: reproducible-codex-chain
+  maker: vivi
+  checker: vigil
+  steps:
+    - id: AC-1
+      deliverable: Install and verify the released CLI and packages in a private run directory.
+      verification: Exercise stale PATH and release integrity regressions.
+    - id: AC-2
+      deliverable: Run distinct RAMZA and Vivi sessions and preserve the exact plan between them.
+      verification: Check live worker receipts and reject incomplete turns or missing handoff acknowledgments.
+    - id: AC-3
+      deliverable: Freeze the permitted edits and grade them against an independent fixture oracle.
+      verification: Replay the saved patch and reject modified bytes and incorrect behavior.

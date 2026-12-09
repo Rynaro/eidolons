@@ -27,12 +27,14 @@ ROUTING_SUITE="$NEXUS_ROOT/evals/routing-suite.yaml"
 
 usage() {
   cat <<EOF
-eidolons eval — measure the Eidolons against labelled ground truth (no LLM)
+eidolons eval — measure the Eidolons against labelled ground truth
 
-Usage: eidolons eval <routing|quality|swe|compliance|baseline> [OPTIONS]
+Usage: eidolons eval <routing|quality|swe|compliance|baseline|chain> [OPTIONS]
 
 routing     Run the DETERMINISTIC routing benchmark: drive 'eidolons run --preview' against
             evals/routing-suite.yaml and score per-category accuracy + cost.
+chain       Run released RAMZA and Vivi in two live Codex sessions and verify
+            the frozen patch, or replay its verification without a model call.
 quality     HUMAN-IN-THE-LOOP contract-conformance quality benchmark (emit a mission,
             run the Eidolon, grade the saved output; pass^k). See
             'eidolons eval quality --help'.
@@ -78,11 +80,12 @@ SUBCMD="${1:-}"; [[ $# -gt 0 ]] && shift || true
 case "$SUBCMD" in
   -h|--help|"") usage; exit 0 ;;
   routing) ;;
+  chain) exec python3 -E -s -B "$SELF_DIR/eval_chain.py" "$@" ;;
   quality) exec bash "$SELF_DIR/eval_quality.sh" "$@" ;;
   swe) exec bash "$SELF_DIR/eval_swe.sh" "$@" ;;
   compliance) exec bash "$SELF_DIR/eval_compliance.sh" "$@" ;;
   baseline) exec bash "$SELF_DIR/eval_baseline.sh" "$@" ;;
-  *) die "Unknown subcommand: $SUBCMD (want: routing | quality | swe | compliance | baseline). See 'eidolons eval --help'" ;;
+  *) die "Unknown subcommand: $SUBCMD. See 'eidolons eval --help'" ;;
 esac
 
 SUITE_SEL="public"

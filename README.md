@@ -281,6 +281,8 @@ eidolons eval routing --suite public
 
 This measures agreement with the [labelled routing suite](evals/routing-suite.yaml). It does not measure whether a host follows a route or whether an agent solves the task.
 
+Run `eidolons eval chain` to qualify the released RAMZA → Vivi pair. RAMZA plans a small Python change, Vivi implements it, and a separate Docker checker grades the saved patch. The command uses two live Codex sessions. Anyone with the patch and receipt can repeat the check without a model call. [Command and prerequisites](docs/cli-reference.md#eidolons-eval-chain)
+
 The repository also provides `eval compliance`, `eval quality`, `eval swe`, and `eval baseline` for delegation behavior, artifact quality, coding outcomes, and regressions. Read the [scorecard guide](evals/results/README.md) before interpreting [stored results](evals/results/): smoke runs exercise the harness with reference fixes, and small or saturated cohorts do not establish broad model superiority. Live host evaluations can incur model costs.
 
 Start with your own representative tasks. Keep the model, total budget, expected results, and checker criteria fixed when comparing approaches; retain failures and timeouts in the comparison.
