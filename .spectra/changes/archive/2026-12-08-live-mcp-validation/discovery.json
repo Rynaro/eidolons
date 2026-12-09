@@ -1,0 +1,82 @@
+{
+  "findings": [],
+  "summary": {
+    "block": 0,
+    "warn": 0,
+    "indeterminate": 0,
+    "exit_code": 0
+  },
+  "probes": [
+    {
+      "name": "atlas-aci",
+      "status": "ok",
+      "tools": [
+        "view_file",
+        "list_dir",
+        "search_text",
+        "search_symbol",
+        "graph_query",
+        "test_dry_run",
+        "memex_read"
+      ],
+      "missing": []
+    },
+    {
+      "name": "atomos",
+      "status": "ok",
+      "tools": [
+        "compose_externalize_manifest",
+        "compose_handoff",
+        "verify_envelope",
+        "verify_pins"
+      ],
+      "missing": []
+    },
+    {
+      "name": "crystalium",
+      "status": "ok",
+      "tools": [
+        "assemble_context",
+        "recall",
+        "commit",
+        "ingest",
+        "update",
+        "skill_invoke",
+        "plan_checkpoint",
+        "plan_replan",
+        "session_end",
+        "graph_export"
+      ],
+      "missing": []
+    },
+    {
+      "name": "junction",
+      "status": "ok",
+      "tools": [
+        "harness.plan_from_prompt",
+        "harness.run",
+        "harness.verify",
+        "harness.inject"
+      ],
+      "missing": []
+    },
+    {
+      "name": "tonberry",
+      "status": "ok",
+      "tools": [
+        "archive",
+        "assess",
+        "compose_envelope",
+        "compose_manifest",
+        "drift_check",
+        "list",
+        "propose",
+        "right_size",
+        "status",
+        "transition",
+        "verify"
+      ],
+      "missing": []
+    }
+  ]
+}

@@ -17,7 +17,7 @@
 #   ARTIFACT_JSON     — routing artifact JSON (from run.sh kernel); empty for session_start
 #   HOOK_EVENT_NAME   — UserPromptSubmit | SessionStart
 #   PROMPT            — original prompt (for annotation in additionalContext)
-#   HOOK_STDIN_INPUT  — raw stdin JSON (when --stdin was passed); may be empty
+#   HOOK_STDIN_INPUT  — projected telemetry only, never the MCP response
 #
 # Bash 3.2 safe: no declare -A, no ${var,,}, no readarray, no &>>.
 
@@ -110,41 +110,15 @@ _esl_render_block() {
 # Pure reads + a bounded 'eidolons memory preflight' reuse. Fail-open: any
 # absence/error degrades to an empty string, never breaks the caller.
 
-# _ecm_project_enabled [ROOT] — 0 iff the CONSUMER PROJECT's eidolons.yaml
-# declares a 'context:' block with enabled != false (P0-1 opt-in gate,
-# mirrors _esl_tonberry_present's shape). Absent eidolons.yaml/context block
-# -> disabled (AC-15) — this is what keeps ECM's SessionStart/UserPromptSubmit
-# additions byte-silent for every project that has not opted in, even though
-# the nexus-shipped roster/pins.yaml / roster/context-policy.yaml always
-# exist on disk (those are nexus config, not a per-project opt-in signal).
-_ecm_project_enabled() {
-  local root="${1:-$(pwd)}"
-  [ -f "$root/eidolons.yaml" ] || return 1
-  local en
-  en="$(yaml_to_json "$root/eidolons.yaml" 2>/dev/null \
-    | jq -r 'if (.context // null) == null then "false"
-             elif (.context.enabled // true) then "true"
-             else "false" end' 2>/dev/null || echo false)"
-  [ "$en" = "true" ]
-}
-
-# _ecm_pins_reminder — echo a compact comma-joined pin-id reminder from
-# roster/pins.yaml (the nexus default pin set, spec §3.2). Empty on any
-# read failure.
-_ecm_pins_reminder() {
-  local pins_file
-  pins_file="$(context_pins_file 2>/dev/null || true)"
-  [ -n "$pins_file" ] && [ -f "$pins_file" ] || return 0
-  yaml_to_json "$pins_file" 2>/dev/null \
-    | jq -r '(.pins // []) | map(.id) | join(", ")' 2>/dev/null || true
-}
+# context_load_project and context_pins_reminder are shared with the installer
+# via lib_context.sh. A missing or disabled context block is byte-silent.
 
 # _ecm_handoff_digest — lifted to lib.sh (shared with harness_install.sh's
 # copilot install-time snapshot, ecm-p2-host-adapters drift fix). Both files
 # source lib.sh at the top; the function is used here unchanged.
 
 # ── atlas-aci auto-sync (harness step) ─────────────────────────────────────
-# Pure reads + one bounded `docker run -d` spawn (plus an occasional bounded
+# File reads, an index-directory preparation, and one bounded `docker run -d` spawn (plus an occasional bounded
 # `docker rm` reconcile — see Strategy D below). Fires on BOTH SessionStart
 # and UserPromptSubmit (spec §"Behaviour") so the code-graph converges on the
 # working tree within ~one turn of any edit. On by default; opt-out only.
@@ -156,7 +130,7 @@ _ecm_pins_reminder() {
 #   1. atlas-aci is wired: .mcpServers["atlas-aci"] in ROOT/.mcp.json (AC-1).
 #   2. Not disabled: ROOT/eidolons.yaml .harness.atlas_sync.enabled != false.
 #      Absent block/key/file => enabled (opt-out, the inverse of ECM's
-#      opt-in _ecm_project_enabled above) (AC-2).
+#      opt-in context_load_project above) (AC-2).
 #   3. docker is on PATH (AC-5).
 # When all hold, reuses the EXACT pinned image digest AND the EXACT
 # eidolons.project slug from atlas-aci's OWN `serve` args in .mcp.json —
@@ -169,8 +143,11 @@ _ecm_pins_reminder() {
 # (memory_probe_project_slug / project_slug are for OTHER surfaces and can
 # disagree with the mcp-install slug baked into .mcp.json).
 # Spawns `docker run --rm -d --pull=never` (detached, returns immediately —
-# AC-5) with /repo mounted READ-WRITE (the inverse of serve's `:ro` — index
-# writes .atlas/graph.<epoch>.db) AND `--user "$(id -u):$(id -g)"` (R3): the
+# AC-5) with /repo read-only, only its real .atlas directory writable, and
+# networking disabled. Atlas-ACI 3.1.0 bundles its parsers and works offline;
+# older images that fetch parsers dynamically may fail to index offline and
+# should be upgraded, rather than granting this background process network access.
+# `--user "$(id -u):$(id -g)"` (R3) is also necessary: the
 # image runs as user `atlas`, and a host `.atlas/` created 1000:1000 mode 755
 # makes an unmatched-UID container die on `.atlas/.index.lock` with EACCES —
 # the index then never builds and every atlas-aci query returns
@@ -255,14 +232,15 @@ _ecm_pins_reminder() {
 _atlas_sync_spawn() {
   local cname="$1" slug="$2" root="$3" image_ref="$4" secs="$5"
   shift 5
-  with_timeout "$secs" docker run --rm -d --pull=never \
+  with_timeout "$secs" docker run --rm -d --pull=never --network none --read-only \
     --name "$cname" \
     --label "eidolons.project=${slug}" \
     --label "eidolons.mcp=atlas-aci" \
     --label "eidolons.scope=sync" \
     --user "$(id -u):$(id -g)" \
     "$@" \
-    -v "${root}:/repo" \
+    -v "${root}:/repo:ro" \
+    -v "${root}/.atlas:/repo/.atlas" \
     --cap-drop ALL --security-opt no-new-privileges \
     "$image_ref" \
     index --repo /repo --since auto >/dev/null 2>&1
@@ -308,6 +286,11 @@ _atlas_autosync() {
     | select(startswith("eidolons.project="))' "$mcp" 2>/dev/null | head -1)"
   slug="${slug#eidolons.project=}"
   [ -n "$slug" ] || return 0
+
+  # Do not follow a symlink outside the project when granting write access.
+  [ ! -L "$root/.atlas" ] || return 0
+  mkdir -p "$root/.atlas" 2>/dev/null || return 0
+  [ -d "$root/.atlas" ] && [ ! -L "$root/.atlas" ] || return 0
 
   # Same naming convention as the session containers (cli/src/mcp_launch.sh):
   # eidolons-<project>-<mcp>-<role>. One indexer per project (AC-4 dedup key).
@@ -358,7 +341,6 @@ _main() {
   local hook_mode="${HOOK_MODE:-run}"
   local event_name="${HOOK_EVENT_NAME:-UserPromptSubmit}"
   local artifact_json="${ARTIFACT_JSON:-}"
-  local prompt_text="${PROMPT:-}"
 
   if [[ -z "$hook_host" ]]; then
     return 0  # misconfigured — fail-open
@@ -402,12 +384,11 @@ _main() {
         mem_digest="$("$_mem_bin" memory preflight 2>/dev/null || true)"
       fi
     fi
+    local mem_heading="" esl_block="" ecm_block=""
     if [[ -n "$mem_digest" ]]; then
-      cortex_digest="${cortex_digest}
-
-## Prior project memory (CRYSTALIUM recall)
-Lines tagged [skill/...] are verified procedural skills — prefer invoking them over re-deriving the procedure.
-${mem_digest}"
+      mem_heading=$'\n\n## Prior project memory (CRYSTALIUM recall)\n'
+      mem_heading+="Lines tagged [skill/...] are verified procedural skills — prefer invoking them over re-deriving the procedure."
+      mem_heading+=$'\n'
     fi
 
     # ── ESL forcing-function arm (M1): inject the "open a change" preflight ───
@@ -416,14 +397,12 @@ ${mem_digest}"
     # AFTER the memory block; the jq emit below is unchanged. Fail-open: any
     # error in a helper degrades to no ESL block, so the cortex+memory still emit.
     if _esl_tonberry_present; then
-      local esl_mode esl_resume esl_block
+      local esl_mode esl_resume
       esl_mode="$(_esl_enforcement_mode)"
       esl_resume="$(_esl_inflight_change)"
       esl_block="$(_esl_render_block "$esl_mode" "$esl_resume")"
       if [[ -n "$esl_block" ]]; then
-        cortex_digest="${cortex_digest}
-
-${esl_block}"
+        esl_block=$'\n\n'"$esl_block"
       fi
     fi
 
@@ -437,9 +416,9 @@ ${esl_block}"
     # source=="compact" (a superset of the literal "post-compact only"
     # reading, never a narrower one; no stdin payload is read in
     # session_start mode today to discriminate source).
-    if _ecm_project_enabled; then
-      local ecm_pins ecm_handoff ecm_block
-      ecm_pins="$(_ecm_pins_reminder)"
+    if context_load_project; then
+      local ecm_pins ecm_handoff
+      ecm_pins="$(context_pins_reminder)"
       ecm_handoff="$(_ecm_handoff_digest)"
       if [[ -n "$ecm_pins" || -n "$ecm_handoff" ]]; then
         ecm_block="## Context policy"
@@ -447,24 +426,26 @@ ${esl_block}"
 Pins (must survive compaction/handoff): ${ecm_pins}."
         [[ -n "$ecm_handoff" ]] && ecm_block="${ecm_block}
 Prior session handoff (session_handoff): ${ecm_handoff}"
-        cortex_digest="${cortex_digest}
-
-${ecm_block}"
+        ecm_block=$'\n\n'"$ecm_block"
       fi
     fi
 
-    # Emit JSON — host-shaped. Cursor sessionStart wants top-level
-    # additional_context; Claude/Codex/Copilot use hookSpecificOutput.
-    if [[ "$hook_host" == "cursor" ]]; then
-      jq -n \
-        --arg ctx "$cortex_digest" \
-        '{"additional_context": $ctx}'
-    else
-      jq -n \
-        --arg en "SessionStart" \
-        --arg ctx "$cortex_digest" \
-        '{"hookSpecificOutput": {"hookEventName": $en, "additionalContext": $ctx}}'
-    fi
+    # One 4,000-character envelope across all blocks. Reserve space for
+    # lifecycle rules and pins before spending the remainder on recall.
+    # Slice Unicode strings once, never line-by-line or mid-codepoint.
+    jq -n --arg host "$hook_host" --arg core "$cortex_digest" \
+      --arg esl "$esl_block" --arg ecm "$ecm_block" \
+      --arg heading "$mem_heading" --arg memory "$mem_digest" '
+      # The cortex CI budget is 850 tokens at three characters per token.
+      # Reserve this much first, then fit policy and any remaining cortex.
+      ($core[:2550] | length) as $reserved
+      | (($esl + $ecm)[:4000 - $reserved]) as $policy
+      | $core[:4000 - ($policy | length)] as $routing
+      | (4000 - (($routing + $policy + $heading) | length)) as $room
+      | (if $room > 0 then $heading + $memory[:$room] else "" end) as $recall
+      | ($routing + $recall + $policy) as $ctx
+      | if $host == "cursor" then {additional_context: $ctx}
+        else {hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}} end'
     return 0
   fi
 
@@ -472,7 +453,7 @@ ${ecm_block}"
   # transition (evidence C6). Most firings are silent, cheap sidecar
   # refreshes — no injection, no cost to the cache-discipline C-1/C-4 rules.
   if [[ "$hook_mode" == "post_tool_use" ]]; then
-    _ecm_project_enabled || return 0  # opt-in gate (P0-1/AC-15)
+    context_load_project || return 0  # opt-in gate (P0-1/AC-15)
     local ptu_stdin="${HOOK_STDIN_INPUT:-}"
     [[ -n "$ptu_stdin" ]] || return 0
 
@@ -484,24 +465,21 @@ ${ecm_block}"
       [[ -x "$ecm_bin" ]] || return 0
     fi
 
-    local meter_path=".eidolons/.context/meter.json"
-    local prev_zone="unknown"
-    [[ -f "$meter_path" ]] && prev_zone="$(jq -r '.zone // "unknown"' "$meter_path" 2>/dev/null || echo unknown)"
-
-    printf '%s' "$ptu_stdin" | "$ecm_bin" context status --stdin >/dev/null 2>&1 || return 0
-
-    local new_zone="unknown"
-    [[ -f "$meter_path" ]] && new_zone="$(jq -r '.zone // "unknown"' "$meter_path" 2>/dev/null || echo unknown)"
-
-    [[ "$new_zone" == "$prev_zone" ]] && return 0  # no transition -> silent refresh only
-
-    local ptu_ctx
-    ptu_ctx="Context zone changed: ${prev_zone} -> ${new_zone}."
-    ptu_ctx="$(printf '%s' "$ptu_ctx" | cut -c1-800)"
-    jq -n \
-      --arg en "PostToolUse" \
-      --arg ctx "$ptu_ctx" \
-      '{"hookSpecificOutput": {"hookEventName": $en, "additionalContext": $ctx}}'
+    # Compare the session IDs on both sides of the refresh. Use the returned
+    # sample directly, since another session can replace meter.json at any time.
+    local meter_path=".eidolons/.context/meter.json" previous=null
+    if [[ -f "$meter_path" ]]; then
+      previous="$(jq -cse 'select(length == 1) | .[0] | objects | {session_id, zone}' \
+        "$meter_path" 2>/dev/null)" || previous=null
+    fi
+    printf '%s' "$ptu_stdin" | "$ecm_bin" context status --stdin --json 2>/dev/null \
+      | jq --argjson prev "$previous" '
+        def zone: if . == "green" or . == "amber" or . == "red" or . == "critical"
+                  then . else "unknown" end;
+        (if $prev.session_id == .session_id then ($prev.zone | zone) else "unknown" end) as $old
+        | (.zone | zone) as $new | select($new != $old)
+        | {hookSpecificOutput: {hookEventName: "PostToolUse",
+            additionalContext: "Context zone changed: \($old) -> \($new)."}}' || true
     return 0
   fi
 
@@ -571,11 +549,14 @@ ${ecm_block}"
     # "how does X work" now routes to ATLAS.
     local _work_intent_re
     _work_intent_re=' (add|added|adding|adds|build|building|builds|built|bump|change|changes|changing|check|clean|cleanup|code|configure|create|crash|crashes|debug|delete|deploy|diagnose|disable|document|drop|enable|expose|extend|extract|fail|failed|failing|fails|fix|fixed|fixes|fixing|give|handle|harden|implement|implementing|improve|install|investigate|make|merge|migrate|move|need|optimise|optimize|patch|profile|refactor|remove|rename|revert|review|rewrite|rid|silence|spec|split|stub|support|swap|teach|test|testing|tests|trace|update|updating|upgrade|validate|want|wire|write|broke|broken|hangs) '
-    if [[ ! "$prompt_norm" =~ $_work_intent_re ]]; then
+    if printf '%s' "$artifact_json" | jq -e '(.route_contract.forbidden_operations // []) | index("write") != null' >/dev/null; then
+      clarify_text="Read-only. No edits or mutating tools. No dispatch. Clarify the inspection scope if needed."
+    elif [[ ! "$prompt_norm" =~ $_work_intent_re ]]; then
       return 0   # conversational / trivial → historical silent path
+    else
+      clarify_text="No Eidolon matched this prompt (below tau; no dispatch). ${clarify_text}  Ask the user these questions before proceeding, or state the assumption you are routing under."
     fi
-    clarify_text="No Eidolon matched this prompt (below tau; no dispatch). ${clarify_text}  Ask the user these questions before proceeding, or state the assumption you are routing under."
-    clarify_text="$(printf '%s' "$clarify_text" | cut -c1-4000)"
+    clarify_text="${clarify_text:0:4000}"
     jq -n \
       --arg en "UserPromptSubmit" \
       --arg ctx "$clarify_text" \
@@ -583,57 +564,49 @@ ${ecm_block}"
     return 0
   fi
 
-  # Build additionalContext: compact routing summary ≤1000 tokens.
-  local selected tier chain_str assumptions_str
-  selected="$(printf '%s' "$artifact_json" | jq -r '(.selected // []) | join(", ")' 2>/dev/null || echo "")"
-  tier="$(printf '%s' "$artifact_json" | jq -r '.tier // "standard"' 2>/dev/null || echo "standard")"
-  chain_str="$(printf '%s' "$artifact_json" | jq -r '(.chain // []) | map(.eidolon) | join(" → ")' 2>/dev/null || echo "")"
-  assumptions_str="$(printf '%s' "$artifact_json" | jq -r '(.assumptions // []) | join("; ")' 2>/dev/null || echo "")"
-
-  # Construct the advisory context block (compact, ≤1000 tokens).
-  local ctx_text
-  if [[ -n "$chain_str" && "$chain_str" != "$selected" ]]; then
-    ctx_text="Route: $selected  Tier: $tier  Chain: $chain_str  Instruction: Delegate to $selected via the Task tool now. Do NOT implement, edit, or debug directly in the main loop — dispatch to the named Eidolon subagent(s)."
-  else
-    ctx_text="Route: $selected  Tier: $tier  Chain: none  Instruction: Delegate to $selected via the Task tool now. Do NOT implement, edit, or debug directly in the main loop — dispatch to the named Eidolon subagent(s)."
-  fi
-
-  ctx_text="$ctx_text  Naming: load .eidolons/cortex/agent-naming.md; label supported titles or task descriptions <Eidolon Name> [<Model> | <Effort>] - <Task> using actual runtime settings (Unknown when unavailable). Keep machine identifiers unchanged."
-
-  if [[ -n "$assumptions_str" ]]; then
-    ctx_text="$ctx_text  Notes: $assumptions_str"
-  fi
-
-  # ── Model tier line(s) — roster/routing.yaml tier ladder (light<standard<deep) ──
-  # Derived from the SAME artifact JSON parsed above (no kernel re-run). Single
-  # dispatch/refusal-reroute → "model tier: <t>"; chain → arrow-joined per-step
-  # "<eidolon>=<tier>" pairs aligned to .chain order. Fail-open: absent, empty,
-  # length-mismatched, or non-string tier values ⇒ jq emits nothing and no line
-  # (nor the fixed instruction line) is added — never breaks the JSON contract.
-  local tier_line
-  tier_line="$(printf '%s' "$artifact_json" | jq -r '
-    (.chain // []) as $c
-    | (.model_tier_per_step // []) as $mt
-    | if ($c | length) == 0 or ($mt | length) == 0 or (($c | length) != ($mt | length))
-        or ([$mt[] | select((type != "string") or (. == ""))] | length) > 0
-      then empty
-      elif ($c | length) == 1
-      then "model tier: " + $mt[0]
-      else "model tiers: "
-           + ([range(0; $c | length) | ($c[.].eidolon // "?") + "=" + $mt[.]] | join(" → "))
-      end
-  ' 2>/dev/null || true)"
-
-  if [[ -n "$tier_line" ]]; then
-    ctx_text="$ctx_text  $tier_line  When dispatching subagents, honor each step's model tier (light<standard<deep) via the host's model selection mechanism; tiers come from roster/routing.yaml."
-  fi
+  # Keep scores, rationale and fallback diagnostics in run --json. Inject
+  # the actionable route once, including the permission boundary. Older
+  # artifacts without a contract still receive the legacy ESL reminder.
+  local ctx_text delegation read_only
+  delegation="using the host's agent tools"
+  [[ "$hook_host" == "claude-code" ]] && delegation="via the Task tool"
+  read_only="$(printf '%s' "$artifact_json" | jq -r '
+    (.route_contract // {}) as $c
+    | ((($c.forbidden_operations // []) | index("write")) != null or
+       (($c | has("authorized_operations")) and
+        (($c.authorized_operations // []) | index("write") == null)))')" || return 0
+  ctx_text="$(printf '%s' "$artifact_json" | jq -r \
+    --arg via "$delegation" --argjson ro "$read_only" '
+    (.chain // [] | map(.eidolon)) as $steps
+    | (.model_tier_per_step // []) as $tiers
+    | (.selected // []) as $selected
+    | select(($selected | length) > 0)
+    | (if ($steps | length) > 1 then "Chain: " + ($steps | join(" → "))
+       else "Route: " + ($selected | join(", ")) end)
+      + ". Tier: " + (.tier // "standard") + ". "
+      + (if $ro then "Read-only. No edits or mutating tools. " else "" end)
+      + (if ((.route_contract.forbidden_operations // []) | index("commit")) then "Do not commit. " else "" end)
+      + (if ((.route_contract.forbidden_operations // []) | index("deploy")) then "Do not deploy. " else "" end)
+      + "Delegate in order " + $via + ". Do NOT implement in the main loop."
+      + (if ($steps | length) > 0 and ($tiers | length) == ($steps | length)
+            and ($tiers | all(type == "string" and length > 0))
+         then " " + (if ($steps | length) == 1 then "model tier: " + $tiers[0]
+              else "model tiers: " + ([range(0; $steps | length) |
+                 $steps[.] + "=" + $tiers[.]] | join(" → ")) end)
+              + ". Follow roster/routing.yaml and honor each step\u0027s model tier."
+         else "" end)
+      + (if .refusal_rerouting then " [DECISION] Refusal reroute." else "" end)
+      + (if .incoming_verify then " ECL: " + .incoming_verify.verdict + "." else "" end)
+    ')" || return 0
+  [[ -n "$ctx_text" ]] || return 0
+  ctx_text="$ctx_text Load .eidolons/cortex/agent-naming.md. Label tasks <Eidolon Name> [<Model> | <Effort>] - <Task> (Unknown when unavailable). Keep machine identifiers unchanged."
 
   # ── ESL rider (M2): append the "open a change first" clause on a real route ──
   # Only the non-trivial path reaches here (the clarify/trivial early-return at
   # the top already yields empty stdout = the inherited trivial escape, untouched
   # by M2). Opt-in: tonberry in BOTH .mcp.json AND lock. Strength tracks the
   # recorded enforcement mode. Fail-open: a helper error simply skips the clause.
-  if _esl_tonberry_present; then
+  if [[ "$read_only" == false ]] && _esl_tonberry_present; then
     local esl_mode_ups esl_clause
     esl_mode_ups="$(_esl_enforcement_mode)"
     if [[ "$esl_mode_ups" == "block" ]]; then
@@ -653,20 +626,21 @@ ${ecm_block}"
   # transcript_path (C7) without a second stdin read. Fail-open: absent
   # binary/meter/policy -> no line.
   local ecm_bin=""
-  if _ecm_project_enabled && ecm_bin="$(command -v eidolons 2>/dev/null)"; then
-    :
-  elif _ecm_project_enabled; then
-    ecm_bin="${EIDOLONS_HOME:-$HOME/.eidolons}/nexus/cli/eidolons"
-    [[ -x "$ecm_bin" ]] || ecm_bin=""
+  if context_load_project; then
+    if ! ecm_bin="$(command -v eidolons 2>/dev/null)"; then
+      ecm_bin="${EIDOLONS_HOME:-$HOME/.eidolons}/nexus/cli/eidolons"
+      [[ -x "$ecm_bin" ]] || ecm_bin=""
+    fi
   fi
   if [[ -n "$ecm_bin" ]]; then
     local ecm_status_json
     ecm_status_json="$(printf '%s' "${HOOK_STDIN_INPUT:-}" | "$ecm_bin" context status --stdin --json 2>/dev/null || true)"
     if [[ -n "$ecm_status_json" ]]; then
-      local ecm_zone ecm_util ecm_verdict_json
+      local ecm_zone ecm_util ecm_verdict_json ecm_session
       ecm_zone="$(printf '%s' "$ecm_status_json" | jq -r '.zone // "unknown"' 2>/dev/null || echo unknown)"
       ecm_util="$(printf '%s' "$ecm_status_json" | jq -r '.utilization // "null"' 2>/dev/null || echo null)"
-      ecm_verdict_json="$("$ecm_bin" context policy --json 2>/dev/null || true)"
+      ecm_session="$(printf '%s' "$ecm_status_json" | jq -r '.session_id // empty' 2>/dev/null || true)"
+      ecm_verdict_json="$("$ecm_bin" context policy --session-id "$ecm_session" --json 2>/dev/null || true)"
       if [[ -n "$ecm_verdict_json" ]]; then
         local ecm_op ecm_rule ecm_line
         ecm_op="$(printf '%s' "$ecm_verdict_json" | jq -r '.operation // "continue"' 2>/dev/null || echo continue)"
@@ -678,8 +652,8 @@ ${ecm_block}"
     fi
   fi
 
-  # Trim to ≤4000 chars to stay well under 1000 tokens.
-  ctx_text="$(printf '%s' "$ctx_text" | cut -c1-4000)"
+  # Bound the whole message, including embedded newlines.
+  ctx_text="${ctx_text:0:4000}"
 
   jq -n \
     --arg en "UserPromptSubmit" \

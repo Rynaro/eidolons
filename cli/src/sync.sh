@@ -1032,15 +1032,21 @@ fi
 # If Junction is absent, the marker dir is removed (clean removal).
 # The project lock receipt selects Junction. Never derive this marker from the
 # first cache directory: multiple cached versions are normal after upgrades.
-_harness_cache_dir=""
+_harness_cache_path=""
 _harness_ver=""
 if [[ -f eidolons.mcp.lock ]]; then
-  _harness_selected="$(yaml_to_json eidolons.mcp.lock 2>/dev/null | jq -r '(.mcps // [])[] | select(.name == "junction") | [.version, .target] | @tsv' 2>/dev/null || true)"
+  _harness_selected="$(mcp_lock_read 2>/dev/null | jq -c '
+    first((.mcps // [])[] | select(.name == "junction")) // empty
+  ' 2>/dev/null || true)"
   if [[ -n "$_harness_selected" ]]; then
-    IFS=$'\t' read -r _harness_ver _harness_cache_dir <<< "$_harness_selected"
-    if [[ ! -x "$_harness_cache_dir" ]]; then
-      warn "Junction ${_harness_ver} is selected but its executable is missing: ${_harness_cache_dir}"
-      _harness_cache_dir=""
+    _harness_ver="$(jq -r '.version // empty' <<< "$_harness_selected")"
+    # Read the raw path without TSV escaping or trimming trailing newlines.
+    IFS= read -r -d '' _harness_cache_path < <(jq -j '
+      (.target | strings | select(contains("\u0000") | not)), "\u0000"
+    ' <<< "$_harness_selected")
+    if [[ ! -x "$_harness_cache_path" ]]; then
+      warn "Junction ${_harness_ver} is selected but its executable is missing: ${_harness_cache_path}"
+      _harness_cache_path=""
       _harness_ver=""
     fi
   fi
@@ -1048,14 +1054,14 @@ fi
 
 HARNESS_MARKER="./.eidolons/harness/manifest.json"
 
-if [[ -n "$_harness_cache_dir" ]]; then
+if [[ -n "$_harness_cache_path" ]]; then
   if [[ "$DRY_RUN" == "true" ]]; then
     info "  [dry-run] would write harness marker $HARNESS_MARKER (junction@${_harness_ver})"
   else
-    _harness_json="{\"name\": \"junction\", \"version\": \"${_harness_ver}\", \"cache_path\": \"${_harness_cache_dir}\"}"
+    _harness_json="$(jq -c '{name, version, cache_path: .target}' <<< "$_harness_selected")"
     _write_marker=true
     if [[ -f "$HARNESS_MARKER" ]]; then
-      _existing="$(cat "$HARNESS_MARKER" 2>/dev/null || true)"
+      _existing="$(jq -c . "$HARNESS_MARKER" 2>/dev/null || true)"
       if [[ "$_existing" == "$_harness_json" ]]; then
         _write_marker=false
       fi

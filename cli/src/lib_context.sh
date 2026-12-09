@@ -34,6 +34,56 @@ export ECM_ZONE_AMBER ECM_ZONE_RED ECM_ZONE_CRITICAL
 : "${ECM_MEMORY_TIMEOUT_S:=1.5}"
 export ECM_MEMORY_TIMEOUT_S
 
+# Resolve the same opt-in and overrides for installation, hooks and standalone
+# verbs. Pass the already parsed manifest at install time. Missing, malformed
+# and disabled blocks return false without turning on any hook.
+context_load_project() {
+  local manifest="${1:-}" settings
+  if [ -z "$manifest" ]; then
+    [ -f eidolons.yaml ] || return 1
+    manifest="$(yaml_to_json eidolons.yaml 2>/dev/null)" || return 1
+  fi
+  # Validate the ladder as a unit. Project thresholds can move down only.
+  # Empty budget field would collapse during IFS splitting, so distinguish
+  # an absent budget (inherit) from an explicit null (clear it).
+  settings="$(printf '%s' "$manifest" | jq -sr \
+    --argjson amber "$ECM_ZONE_AMBER" --argjson red "$ECM_ZONE_RED" \
+    --argjson critical "$ECM_ZONE_CRITICAL" '
+      def uint: type == "number" and . >= 0 and . == floor;
+      select(length == 1) | .[0].context | objects
+      | select((has("enabled") | not) or .enabled == true)
+      | [$amber, $red, $critical] as $defaults
+      | (if (.thresholds | type) == "object" then .thresholds else {} end) as $t
+      | [$t.amber // $amber, $t.red // $red, $t.critical // $critical] as $z
+      | (if ($z | all(type == "number" and . >= 0))
+            and $z[0] < $z[1] and $z[1] < $z[2]
+            and $z[0] <= $amber and $z[1] <= $red and $z[2] <= $critical
+         then $z else $defaults end) as $zones
+      | (if has("budget_tokens") and (.budget_tokens == null or (.budget_tokens | uint))
+         then (.budget_tokens | tostring) else "inherit" end) as $budget
+      | (if (.compaction_depth_cap | uint) and .compaction_depth_cap <= 2
+         then .compaction_depth_cap else "null" end) as $cap
+      | (if (.pins_extra | type) == "array" then .pins_extra else [] end
+         | map(strings | select(test("[^[:space:]]") and (test("[[:cntrl:]<>]") | not)))) as $pins
+      | ($zones + [$budget, $cap, ($pins | tojson)]) | join("\t")
+    ' 2>/dev/null)" || return 1
+  [ -n "$settings" ] || return 1
+  IFS=$'\t' read -r ECM_ZONE_AMBER ECM_ZONE_RED ECM_ZONE_CRITICAL \
+    ECM_PROJECT_BUDGET ECM_PROJECT_DEPTH_CAP ECM_PINS_EXTRA <<< "$settings"
+}
+
+# Append project pins in order to the immutable defaults, once per identifier.
+context_pins_reminder() {
+  local pins_file
+  pins_file="$(context_pins_file)"
+  [ -f "$pins_file" ] || return 0
+  yaml_to_json "$pins_file" 2>/dev/null \
+    | jq -r --argjson extra "${ECM_PINS_EXTRA:-[]}" '
+      reduce ((.pins | map(.id)) + $extra)[] as $id
+        ([]; if index($id) then . else . + [$id] end)
+      | join(", ")' 2>/dev/null || true
+}
+
 # ─── Sidecar directory ──────────────────────────────────────────────────────
 # .eidolons/.context/ is covered by the existing blanket .gitignore rule
 # (FINDING-027) — no .gitignore change needed.

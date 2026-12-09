@@ -603,6 +603,34 @@ SHIM
   [ ! -d ".eidolons/harness/hooks" ]
 }
 
+@test "harness: sync writes the marker for the Junction version selected by a portable lock" {
+  export EIDOLONS_HOME="$BATS_TEST_TMPDIR/"$'eidolons "home" \\cache\troot'
+  setup_fake_git_for_upgrade
+  seed_manifest
+  cat > eidolons.mcp.lock <<'EOF'
+mcps:
+  - name: junction
+    kind: binary
+    version: "0.4.0"
+    target: "$EIDOLONS_HOME/cache/junction@0.4.0/junction"
+EOF
+  seed_junction_cache "0.1.0"
+  seed_junction_cache "0.4.0"
+  cp eidolons.mcp.lock original.mcp.lock
+
+  run eidolons sync --non-interactive
+  [ "$status" -eq 0 ]
+  jq -e --arg path "$EIDOLONS_HOME/cache/junction@0.4.0/junction" \
+    '.name == "junction" and .version == "0.4.0" and .cache_path == $path' \
+    .eidolons/harness/manifest.json
+  cmp original.mcp.lock eidolons.mcp.lock
+  [ ! -e .mcp.json ]
+
+  run eidolons sync --non-interactive
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Harness marker already up-to-date"* ]]
+}
+
 # ─── R1-AC1: run --hook claude-code routing prompt emits valid JSON ────────────
 
 @test "harness: run --hook claude-code routing prompt emits valid JSON" {
@@ -2929,9 +2957,9 @@ EOF
   [ -s "$argv_log" ]
 }
 
-# ─── AC-3: exact argv — digest, -d, rw /repo mount, index --since ────────────
+# ─── AC-3: exact argv — digest, isolated mounts, index --since ───────────────
 
-@test "atlas-aci autosync AC-3: spawns docker run -d --pull=never with the EXACT .mcp.json digest, rw /repo, index --since" {
+@test "atlas-aci autosync AC-3: pins digest, limits writes to .atlas and disables networking" {
   seed_manifest
   seed_mcp_with_atlas_aci
   setup_fake_docker_autosync
@@ -2952,9 +2980,11 @@ EOF
   # acquisition; a real `docker run` without this flag would pull a
   # not-yet-local image synchronously in the foreground before detaching.
   [[ "$argv" == *"--pull=never"* ]]
-  # rw /repo mount — NOT :ro (the inverse of serve's read-only mount).
-  [[ "$argv" == *"-v $PWD:/repo "* ]] || [[ "$argv" == *"-v $PWD:/repo" ]]
-  [[ "$argv" != *":/repo:ro"* ]]
+  [[ "$argv" == *"-v $PWD:/repo:ro "* ]]
+  [[ "$argv" == *"-v $PWD/.atlas:/repo/.atlas "* ]]
+  [[ "$argv" == *"--network none"* ]]
+  [[ "$argv" == *"--read-only"* ]]
+  [ -d .atlas ] && [ ! -L .atlas ]
   # Subcommand + incremental flag.
   [[ "$argv" == *" index "* ]] || [[ "$argv" == *" index"* ]]
   [[ "$argv" == *"--since"* ]]
@@ -2962,6 +2992,21 @@ EOF
   [[ "$argv" == *"eidolons.project=test-project"* ]]
   # --name follows the eidolons-<slug>-atlas-aci-sync convention (AC-4's dedup key).
   [[ "$argv" == *"eidolons-test-project-atlas-aci-sync"* ]]
+}
+
+@test "atlas-aci autosync refuses a symlinked .atlas directory" {
+  seed_manifest
+  seed_mcp_with_atlas_aci
+  mkdir -p "$BATS_TEST_TMPDIR/outside"
+  ln -s "$BATS_TEST_TMPDIR/outside" .atlas
+  setup_fake_docker_autosync
+  local argv_log="$BATS_TEST_TMPDIR/docker-argv.log"
+  export FAKE_DOCKER_ARGV_LOG="$argv_log"
+  run env HOOK_HOST=claude-code HOOK_MODE=session_start HOOK_EVENT_NAME=SessionStart \
+    bash "$EIDOLONS_ROOT/cli/src/harness_hook.sh"
+  [ "$status" -eq 0 ]
+  [ ! -s "$argv_log" ]
+  [ -L .atlas ]
 }
 
 @test "atlas-aci autosync: indexer inherits atlas-aci's resource ceiling from a launcher-wrapped entry" {

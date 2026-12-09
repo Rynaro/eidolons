@@ -39,6 +39,9 @@ Reads the optional 'mcps:' block from eidolons.yaml:
 For each declared MCP not yet installed, installs it at the resolved version.
 Idempotent: re-running when everything is already installed is a no-op.
 
+Without eidolons.yaml, the explicit wiring modes use eidolons.mcp.lock
+and the local binary cache. They never pull images or install binaries.
+
 Options:
   --dry-run        Preview installed runtime/grant drift without writing or installing.
   --repair-wiring  Explicitly repair installed generated fields; preserve user additions.
@@ -61,7 +64,8 @@ while [ $# -gt 0 ]; do
 done
 
 if ! manifest_exists; then
-  die "No eidolons.yaml found. Run 'eidolons init' first."
+  [ -n "$wiring_mode" ] || die "No eidolons.yaml found. Run 'eidolons init' first."
+  mcp_wiring_prepare_relocation "$wiring_mode"
 fi
 
 if [ -n "$wiring_mode" ]; then

@@ -33,6 +33,14 @@ refusal_rerouting: <bool>            # True if rerouted due to refusal
 | `assumptions` | No | List of assumptions the routing relied on |
 | `clarification_request` | When underspecified | 1–3 clarifying questions |
 | `refusal_rerouting` | No | True if top Eidolon refused and rerouted |
+| `route_contract` | CLI | Requested, forbidden and authorized operations, enforcement mode and capability receipt reference |
+
+The host must enforce the contract. A selected member, receipt or model tier
+cannot authorize a write. A read-only audit can request a suggested patch in
+the response without allowing file edits. For a local edit with “do not
+commit”, the hook preserves the commit restriction separately. The kernel
+uses English phrases and clause boundaries, so ambiguous prompts still need
+host judgment. `--json` retains decision details that the compact hook omits.
 
 ## Examples
 

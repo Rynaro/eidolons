@@ -1,0 +1,30 @@
+{
+  "esl_version": "1.1",
+  "change_id": "live-mcp-validation",
+  "status": "archived",
+  "tier": "full",
+  "maker": "vivi",
+  "checker": "vigil",
+  "acceptance_checks": [
+    {
+      "id": "AC-1",
+      "verify_method": "Run protocol fixtures and verify real paginated discovery with all five published registrations."
+    },
+    {
+      "id": "AC-2",
+      "verify_method": "Corrupt Junction arguments in disposable consumers, check the strict findings and verify offline repair."
+    },
+    {
+      "id": "AC-3",
+      "verify_method": "Run the restricted Atlas index and query an actual symbol. Commit and recall a scoped Crystalium fixture and inspect both context gate states."
+    },
+    {
+      "id": "AC-4",
+      "verify_method": "Compare the consumer grant matrix, run native calls and check a two-step Junction plan with a verified Atomos envelope."
+    }
+  ],
+  "spec_ref": "spec.md",
+  "drift_checked": true,
+  "archive_path": "archive/2026-12-08-live-mcp-validation",
+  "has_code": true
+}

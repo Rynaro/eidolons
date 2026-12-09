@@ -626,75 +626,109 @@ CURL
 
 # ─── --project-root resolution ────────────────────────────────────────────────
 
-@test "mcp verify --project-root resolves .mcp.json from PATH, not cwd" {
-  # The lockfile (like every other 'mcp' subcommand — mcp_lockfile() is
-  # cwd-relative by existing, shared convention) is read from cwd: atomos
-  # locked at 0.2.0's digest. cwd's OWN .mcp.json is clean (matches).
-  _write_lock_atomos "0.2.0" "$ATOMOS_D2"
-  _write_mcp_json_atomos "$ATOMOS_D2"
-
-  # A second directory whose .mcp.json wires the STALE 0.1.0 digest instead.
-  local other="$BATS_TEST_TMPDIR/other-project"
+@test "mcp verify --project-root resolves the lock and wiring together" {
+  _setup_fixture_clean
+  local other="$BATS_TEST_TMPDIR/other project"
   mkdir -p "$other"
-  cat > "$other/.mcp.json" <<EOF
-{"mcpServers":{"atomos":{"command":"docker","args":["run","--rm","-i","ghcr.io/rynaro/atomos@${ATOMOS_D1}","serve"]}}}
-EOF
+  (cd "$other" && _write_lock_atomos "0.1.0" "$ATOMOS_D1" && _write_mcp_json_atomos "$ATOMOS_D2")
 
-  # Default (cwd's .mcp.json): clean.
+  # The artifacts use the same digest, only the selected project's lock differs.
   run _verify
   [ "$status" -eq 0 ]
-
-  # --project-root other: must pick up the OTHER .mcp.json (drift), proving
-  # the flag actually redirects where the artifact half of the comparison is
-  # read from (resolved with the same `cd ... && pwd` idiom as the rest of
-  # the CLI) rather than being silently ignored.
   run _verify --project-root "$other"
   [ "$status" -eq 1 ]
   [[ "$output" =~ "V-OCI-WIRED-MISMATCH" ]]
+  (cd "$other" && _write_mcp_json_atomos "$ATOMOS_D1")
+  run _verify --project-root "$other" --json
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.findings == []'
 }
 
-# ─── AC-13: --probe must NEVER be mistaken for a pass ──────────────────────
-#
-# V-PROBE-SURFACE is not implemented in this release. The first draft ACCEPTED
-# the flag and merely info'd "(no-op)" — reasoning that it kept `--probe`
-# forward-compatible for scripts written against the eventual implementation.
-#
-# That is the precise defect this whole change exists to kill. The note goes to
-# STDERR, which CI routinely discards, so `mcp verify --probe` would exit 0 on a
-# clean project and read as "the served tool surface was verified" when nothing
-# was probed at all. A check that cannot run must never be scored as a pass —
-# least of all by the verb whose entire job is enforcing that rule.
-#
-# These pin BOTH halves: it fails, and it fails even when nobody is reading
-# stderr. A future implementer who wires the probe up flips these to assert the
-# real behaviour; nobody gets a silent green in the meantime.
-
-@test "AC-13: mcp verify --probe exits 2 (never 0) on a CLEAN project" {
-  _setup_fixture_clean
-  _seed_clean_project_manifest
-  run bash "$EIDOLONS_ROOT/cli/src/mcp_verify.sh" --probe
-  # The clean fixture is exactly the case that would otherwise exit 0 and look
-  # like a verified tool surface. Assert the literal code, not just non-zero.
-  [ "$status" -eq 2 ]
-  [[ "$output" =~ "not implemented" ]]
+# AC-13. A live check may only succeed after discovery via a trusted launch.
+_probe_junction_fixture() {
+  local bin="$EIDOLONS_HOME/cache/junction@0.4.0/junction"
+  mkdir -p "$(dirname "$bin")"
+  cat > "$bin" <<'PY'
+#!/usr/bin/env python3
+import json, os, sys
+assert sys.argv[1:] == ["mcp", "serve"]
+open("launched", "w").close()
+def emit(request, response):
+    print(json.dumps({"jsonrpc":"2.0", "id":request["id"], "result":response}), flush=True)
+emit(json.loads(input()), {"protocolVersion":"2025-06-18", "capabilities":{"tools":{}},
+                          "serverInfo":{"name":"junction", "version":"0.4.0"}})
+assert json.loads(input())["method"] == "notifications/initialized"
+names = ["harness.inject", "harness.run"]
+if not os.getenv("OMIT_VERIFY"):
+    names.append("harness.verify")
+emit(json.loads(input()), {"tools":[{"name":n, "inputSchema":{"type":"object"}} for n in names]})
+PY
+  chmod +x "$bin"
+  cat >eidolons.mcp.lock <<EOF
+mcps:
+  - name: junction
+    kind: binary
+    version: "0.4.0"
+    target: "$bin"
+    hosts_wired: [".mcp.json"]
+EOF
+  jq -n --arg bin "$bin" '{mcpServers:{junction:{command:$bin, args:["mcp","serve"]}}}' > .mcp.json
 }
 
-@test "AC-13b: --probe still exits 2 with stderr discarded (the CI case)" {
-  _setup_fixture_clean
-  _seed_clean_project_manifest
-  run bash -c "bash '$EIDOLONS_ROOT/cli/src/mcp_verify.sh' --probe 2>/dev/null"
-  [ "$status" -eq 2 ]
+@test "AC-13: live discovery is opt-in and handles Junction dotted names without the stub" {
+  _probe_junction_fixture
+  run eidolons mcp verify --strict --json
+  [ "$status" -eq 0 ] && [ ! -e launched ]
+  jq -e 'has("probes") | not' <<< "$output"
+  run eidolons mcp verify junction --probe --json --strict
+  [ "$status" -eq 0 ] && [ -e launched ]
+  jq -e '.probes == [{name:"junction",status:"ok",tools:["harness.inject","harness.run","harness.verify"],missing:[]}]' <<< "$output"
 }
 
-@test "AC-13c: --probe fails BEFORE emitting any verdict" {
-  # It must not print a report and then exit 2 — a caller scraping stdout would
-  # read a verdict that silently omitted the probe they asked for.
+@test "AC-13b: incomplete tool discovery blocks even when stderr is discarded" {
+  _probe_junction_fixture
+  export OMIT_VERIFY=1
+  run bash -c '"$EIDOLONS_BIN" mcp verify --probe --json 2>/dev/null'
+  [ "$status" -eq 1 ]
+  jq -e '.probes[0].missing == ["harness.verify"] and .findings[0].id == "V-PROBE-SURFACE"' <<< "$output"
+}
+
+@test "AC-13c: a lock agreeing with an arbitrary executable never authorizes a probe" {
+  _probe_junction_fixture
+  cp "$EIDOLONS_HOME/cache/junction@0.4.0/junction" "$PWD/other"
+  sed "s|^    target: .*|    target: \"$PWD/other\"|" eidolons.mcp.lock > tmp.lock
+  mv tmp.lock eidolons.mcp.lock
+  jq --arg bin "$PWD/other" '.mcpServers.junction.command=$bin' .mcp.json > tmp.json
+  mv tmp.json .mcp.json
+  run eidolons mcp verify --probe --json
+  [ "$status" -eq 1 ]
+  [ ! -e launched ]
+  jq -e '.probes[0].status=="failed" and .findings[0].id=="V-PROBE-SURFACE"' <<< "$output"
+}
+
+@test "AC-13d: project-controlled server environment is never passed to a probe" {
+  _probe_junction_fixture
+  jq '.mcpServers.junction.env={"PATH":"."}' .mcp.json > tmp.json
+  mv tmp.json .mcp.json
+  run eidolons mcp verify --probe --json
+  [ "$status" -eq 1 ]
+  [ ! -e launched ]
+  jq -e '.findings[0].id=="V-PROBE-SURFACE"' <<< "$output"
+}
+
+@test "AC-13e: no target or a drifted pin cannot silently pass discovery" {
+  run eidolons mcp verify --probe --json
+  [ "$status" -eq 1 ]
+  jq -e '.probes==[] and .findings[0].id=="V-PROBE-SURFACE"' <<< "$output"
   _setup_fixture_drift
-  _seed_clean_project_manifest
-  run bash -c "bash '$EIDOLONS_ROOT/cli/src/mcp_verify.sh' --probe 2>/dev/null"
-  [ "$status" -eq 2 ]
-  [[ ! "$output" =~ "V-OCI-WIRED-MISMATCH" ]]
-  [[ ! "$output" =~ "Summary:" ]]
+  run eidolons mcp verify --probe --json
+  [ "$status" -eq 1 ]
+  jq -e 'any(.findings[]; .id=="V-OCI-WIRED-MISMATCH") and any(.findings[]; .id=="V-PROBE-SURFACE")' <<< "$output"
+}
+
+@test "AC-13f: protocol fixtures reject malformed responses, hung servers and pagination errors" {
+  run python3 "$EIDOLONS_ROOT/cli/tests/test_mcp_probe.py"
+  [ "$status" -eq 0 ]
 }
 
 # ─── AC-14: R2 (the read-back) must be pinned ON ITS OWN ───────────────────

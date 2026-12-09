@@ -223,7 +223,7 @@ else
 fi
 
 # ─── Render template + jq-merge ──────────────────────────────────────────
-# Render the atlas-aci template by substituting all placeholders (sed, no eval).
+# Render the atlas-aci template by substituting placeholders in decoded JSON strings.
 # Then jq-merge the rendered entry into any existing .mcp.json so that sibling
 # MCP server entries (e.g. crystalium) are preserved rather than overwritten.
 #
@@ -237,23 +237,16 @@ MCP_JSON="$PROJECT_ROOT/.mcp.json"
 
 say "Rendering template: $TEMPLATE_FILE"
 
-# Use | as the sed delimiter so absolute paths (which contain /) are safe.
-# Five substitution passes: PROJECT_ROOT, PROJECT_SLUG, IMAGE_DIGEST, UID_GID, HOME.
-# UID_GID is always the HOST user's id -u:id -g — never hardcoded — so the
-# rendered --user pin matches whoever actually runs this generator. Without it,
-# the distroless atlas-aci image's default UID (65532) cannot write through the
-# bind-mounted .atlas/memex/ directory even though the host owns it.
-UID_GID="$(id -u):$(id -g)"
-_RENDERED="$(sed \
-  -e "s|__PROJECT_ROOT__|${PROJECT_ROOT}|g" \
-  -e "s|__PROJECT_SLUG__|${PROJECT_SLUG}|g" \
-  -e "s|__IMAGE_DIGEST__|${IMAGE_DIGEST}|g" \
-  -e "s|__UID_GID__|${UID_GID}|g" \
-  -e "s|__HOME__|${HOME}|g" \
-  "$TEMPLATE_FILE")"
+_RENDERED="$(_mcp_render_oci_template "$TEMPLATE_FILE" "$PROJECT_ROOT" "$PROJECT_SLUG" "$IMAGE_DIGEST")" \
+  || die "Failed to render the Atlas-ACI MCP template"
 _RENDERED="$(_mcp_runtime_apply "atlas-aci" "$PROJECT_ROOT" "$_RENDERED")" \
   || die "Failed to apply the Atlas-ACI MCP resource profile"
 
+_CODEX_TMP=""
+if _mcp_host_is_wired codex "$PROJECT_ROOT" atlas-aci; then
+  _CODEX_TMP="$(_mcp_codex_stage atlas-aci "$PROJECT_ROOT" "$_RENDERED")" || exit 1
+  trap 'rm -f "$_CODEX_TMP"' EXIT
+fi
 _MCP_TMP="$(mktemp)"
 
 if [ ! -f "$MCP_JSON" ]; then
@@ -304,6 +297,11 @@ else
   Re-run with --force to overwrite it, or fix the JSON manually.
   Note: --force never deletes .atlas/memex/codegraph.db."
   fi
+fi
+
+if [ -n "$_CODEX_TMP" ]; then
+  _mcp_codex_publish "$PROJECT_ROOT" "$_CODEX_TMP" || exit 1
+  trap - EXIT
 fi
 
 # ─── Summary ──────────────────────────────────────────────────────────────

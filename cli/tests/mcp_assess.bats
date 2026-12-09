@@ -446,3 +446,21 @@ EOF
   run bash -c "yq eval -o=json '.mcps[] | select(.name==\"tonberry\") | .enforcement_signals.change_count' eidolons.mcp.lock"
   [ "$output" = "14" ]
 }
+
+@test "mcp assess --project-root records enforcement only in the selected project" {
+  setup_mcp_env
+  seed_tonberry_lock
+  mkdir "other project"
+  cp eidolons.mcp.lock "other project/"
+  cp eidolons.mcp.lock caller.lock
+  # The hook must receive the entire target path as one argument.
+  cat > "$BATS_TEST_TMPDIR/check-root.sh" <<'STUB'
+[ "$#" -eq 1 ] && [ "$1" = "$PWD" ] || exit 1
+printf '%s' '{"recommended_mode":"block"}'
+STUB
+  export EIDOLONS_MCP_ASSESS_CMD='bash "$BATS_TEST_TMPDIR/check-root.sh"'
+  run eidolons mcp assess tonberry --project-root "other project"
+  [ "$status" -eq 0 ]
+  cmp eidolons.mcp.lock caller.lock
+  [ "$(yq '.mcps[0].enforcement' 'other project/eidolons.mcp.lock')" = block ]
+}

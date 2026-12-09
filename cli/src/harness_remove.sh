@@ -39,6 +39,8 @@ set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$SELF_DIR/lib.sh"
+. "$SELF_DIR/lib_context.sh"
+. "$SELF_DIR/lib_harness_ecm.sh"
 
 HARNESS_SHIM_DIR=".eidolons/harness/hooks"
 # The CLAUDE_PROJECT_DIR-anchored command form written by harness_install.sh
@@ -86,20 +88,8 @@ if [[ "$_lock_schema" == "absent" ]]; then
   exit 0
 fi
 
-# ── ECM P2 Track E: read managed flags BEFORE any lock mutation ───────────
-# Don't-clobber-aware removal: only strip a value we (eidolons) actually
-# wrote. Read once, up front, since the context: lock key itself gets
-# stripped later in this same run (AC-RM-2) — after that point these flags
-# would no longer be recoverable from the lock.
-_ecm_compactthreshold_managed_lock="false"
-_ecm_codex_autocompact_managed_lock="false"
-_ecm_statusline_managed_lock="false"
-if [[ -f "$PROJECT_LOCK" ]]; then
-  _ecm_lock_json="$(yaml_to_json "$PROJECT_LOCK" 2>/dev/null || echo '{}')"
-  _ecm_compactthreshold_managed_lock="$(printf '%s' "$_ecm_lock_json" | jq -r '.context.compactthreshold_managed // false' 2>/dev/null || echo false)"
-  _ecm_codex_autocompact_managed_lock="$(printf '%s' "$_ecm_lock_json" | jq -r '.context.codex_autocompact_managed // false' 2>/dev/null || echo false)"
-  _ecm_statusline_managed_lock="$(printf '%s' "$_ecm_lock_json" | jq -r '.context.statusline_managed // false' 2>/dev/null || echo false)"
-fi
+ecm_read_install
+ecm_remove_managed
 
 # ── Remove shim files ──────────────────────────────────────────────────────
 if [[ -d "$HARNESS_SHIM_DIR" ]]; then
@@ -176,41 +166,6 @@ if [[ -f "$SETTINGS_JSON" ]]; then
   fi
 fi
 
-# ── ECM P2 Track E: strip compactThreshold from .claude/settings.json ────
-# P1 gap fix (AC-RM-1). Don't-clobber-aware: only strip when THIS install
-# actually wrote it (compactthreshold_managed=true in the lock, read above,
-# before the lock's context: key itself gets stripped later in this run).
-# A foreign pre-existing value (managed=false) is left untouched.
-if [[ -f "$SETTINGS_JSON" ]] && [[ "$_ecm_compactthreshold_managed_lock" == "true" ]]; then
-  if jq empty "$SETTINGS_JSON" 2>/dev/null && jq -e 'has("compactThreshold")' "$SETTINGS_JSON" >/dev/null 2>&1; then
-    _ct_tmp="$(mktemp)"
-    if jq 'del(.compactThreshold)' "$SETTINGS_JSON" > "$_ct_tmp" 2>/dev/null; then
-      mv "$_ct_tmp" "$SETTINGS_JSON"
-      ok "Removed compactThreshold from .claude/settings.json (ECM managed, AC-RM-1)"
-    else
-      rm -f "$_ct_tmp"
-      warn "could not strip compactThreshold from $SETTINGS_JSON — leaving as-is (fail-open)"
-    fi
-  fi
-fi
-
-# ── ecm-statusline-rollout: strip statusLine from .claude/settings.json ──
-# Don't-clobber-aware: only strip when THIS install actually wrote it
-# (statusline_managed=true in the lock, read above). A foreign pre-existing
-# statusLine (managed=false) is left byte-unchanged (AC-SL-5).
-if [[ -f "$SETTINGS_JSON" ]] && [[ "$_ecm_statusline_managed_lock" == "true" ]]; then
-  if jq empty "$SETTINGS_JSON" 2>/dev/null && jq -e 'has("statusLine")' "$SETTINGS_JSON" >/dev/null 2>&1; then
-    _sl_tmp="$(mktemp)"
-    if jq 'del(.statusLine)' "$SETTINGS_JSON" > "$_sl_tmp" 2>/dev/null; then
-      mv "$_sl_tmp" "$SETTINGS_JSON"
-      ok "Removed statusLine from .claude/settings.json (ECM managed, AC-SL-4)"
-    else
-      rm -f "$_sl_tmp"
-      warn "could not strip statusLine from $SETTINGS_JSON — leaving as-is (fail-open)"
-    fi
-  fi
-fi
-
 # ── Remove .codex/hooks.json ──────────────────────────────────────────────
 CODEX_HOOKS=".codex/hooks.json"
 if [[ -f "$CODEX_HOOKS" ]]; then
@@ -256,50 +211,12 @@ if [[ -f "$CURSOR_HOOKS" ]]; then
   fi
 fi
 
-# ── ECM P2 Track E: strip model_auto_compact_token_limit from codex config ──
-# (AC-RM-3). Don't-clobber-aware: only strip when lock-recorded managed=true.
-CODEX_CONFIG_TOML=".codex/config.toml"
-if [[ -f "$CODEX_CONFIG_TOML" ]] && [[ "$_ecm_codex_autocompact_managed_lock" == "true" ]]; then
-  if grep -q '^model_auto_compact_token_limit' "$CODEX_CONFIG_TOML" 2>/dev/null; then
-    _toml_tmp="$(mktemp)"
-    # NOTE: 'grep -v' exits 1 (not an error) when EVERY line matches the
-    # dropped pattern (i.e. the managed line was the file's only content) —
-    # that is the common case here and must NOT be read as a write failure.
-    # Capture the real exit code via '||' so 'set -e' does not abort on it;
-    # only rc>=2 is an actual grep error.
-    _toml_grep_rc=0
-    grep -v '^model_auto_compact_token_limit' "$CODEX_CONFIG_TOML" > "$_toml_tmp" 2>/dev/null || _toml_grep_rc=$?
-    if [[ "$_toml_grep_rc" -le 1 ]]; then
-      mv "$_toml_tmp" "$CODEX_CONFIG_TOML"
-      ok "Removed model_auto_compact_token_limit from .codex/config.toml (ECM managed, AC-RM-3)"
-    else
-      rm -f "$_toml_tmp"
-      warn "could not strip model_auto_compact_token_limit from $CODEX_CONFIG_TOML — leaving as-is (fail-open)"
-    fi
-  fi
-fi
-
 # ── Remove .github/hooks/eidolons.json (copilot sessionStart adapter) ────
 COPILOT_HOOKS_FILE=".github/hooks/eidolons.json"
 if [[ -f "$COPILOT_HOOKS_FILE" ]]; then
   rm -f "$COPILOT_HOOKS_FILE"
   rmdir ".github/hooks" 2>/dev/null || true
   ok "Removed .github/hooks/eidolons.json"
-fi
-
-# ── ECM P2 Track E: strip the copilot ECM marker block (AC-RM-4) ─────────
-# Marker-bounded (never hand-rolled awk); sibling content around the block
-# is preserved byte-identically (upsert_marker_block/remove_marker_block
-# contract, lib.sh:1290).
-remove_marker_block ".github/copilot-instructions.md" "ecm-context"
-
-# ── ECM P2 Track E: remove the cursor ECM static floor (AC-RM-5) ─────────
-# Dedicated file (not the sync-owned eidolons-cortex.mdc) — a clean rm -f.
-CURSOR_ECM_MDC=".cursor/rules/eidolons-context.mdc"
-if [[ -f "$CURSOR_ECM_MDC" ]]; then
-  rm -f "$CURSOR_ECM_MDC"
-  rmdir ".cursor/rules" 2>/dev/null || true
-  ok "Removed .cursor/rules/eidolons-context.mdc"
 fi
 
 # ── Remove opencode advisory plugin (strict R18/R-plugin) ────────────────

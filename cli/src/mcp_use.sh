@@ -100,6 +100,8 @@ mcp_resolve_kind "$name" > /dev/null
 # Assert the requested version is published in the catalogue.
 mcp_assert_version_published "$name" "$ver"
 
+mcp_enter_project "$project_root"
+
 # No-op idempotency: if already at the requested version, skip re-install.
 current="$(mcp_lock_entry "$name" | jq -r '.version // ""')"
 if [ "$current" = "$ver" ]; then
@@ -115,17 +117,9 @@ fi
 say "Switching ${name}: ${current} → ${ver}"
 
 if [ "$no_pull" = "true" ]; then
-  if [ -n "$project_root" ]; then
-    bash "$SELF_DIR/mcp_install.sh" "${name}@${ver}" --force --no-pull --project-root "$project_root"
-  else
-    bash "$SELF_DIR/mcp_install.sh" "${name}@${ver}" --force --no-pull
-  fi
+  bash "$SELF_DIR/mcp_install.sh" "${name}@${ver}" --force --no-pull
 else
-  if [ -n "$project_root" ]; then
-    bash "$SELF_DIR/mcp_install.sh" "${name}@${ver}" --force --project-root "$project_root"
-  else
-    bash "$SELF_DIR/mcp_install.sh" "${name}@${ver}" --force
-  fi
+  bash "$SELF_DIR/mcp_install.sh" "${name}@${ver}" --force
 fi
 
 ok "${name} switched to ${ver}."

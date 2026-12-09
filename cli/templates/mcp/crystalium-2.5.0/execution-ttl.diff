@@ -1,0 +1,98 @@
+diff --git a/aetheryte/retrieve.py b/aetheryte/retrieve.py
+index ba64a1d461477c06875b24ed9af3bed82db4f371..e007b059415f3079510288e27c24ad2bff25549b 100644
+--- a/aetheryte/retrieve.py
++++ b/aetheryte/retrieve.py
+@@ -33,0 +34 @@ from crystalium.schemas import Budget, RecallResult, SlotBreakdown, CrystalSumma
++from crystalium.storage.relational import execution_expiry_is_future
+@@ -602,2 +603,2 @@ class Aetheryte:
+-            # Active := status == "active" AND temporal.t_valid_to is unset. Off ->
+-            # always True (byte-identical to W5). Defined here — moved up again by
++            # An execution record can be active until its TTL, if not superseded.
++            # Off -> always True (byte-identical to W5). Defined here — moved up again by
+@@ -609,0 +611,2 @@ class Aetheryte:
++            validity_as_of = datetime.now(timezone.utc)
++
+@@ -614,0 +618 @@ class Aetheryte:
++                is_execution = crystal.get("layer") == "execution"
+@@ -620,3 +624,10 @@ class Aetheryte:
+-                    except Exception:
+-                        temporal = {}
+-                return temporal.get("t_valid_to") is None
++                    except ValueError:
++                        return not is_execution
++                if not isinstance(temporal, dict):
++                    return False
++                expires_at = temporal.get("t_valid_to")
++                if not is_execution:
++                    return expires_at is None
++                return temporal.get("superseded_by") in (None, "") and (
++                    expires_at is None or execution_expiry_is_future(expires_at, validity_as_of)
++                )
+diff --git a/storage/relational.py b/storage/relational.py
+index 6bd31af60a5fdf03e2f80025911ac9b2d65f2c2c..3d8889f1766aa9d253fb08c00ba0fa603b018a56 100644
+--- a/storage/relational.py
++++ b/storage/relational.py
+@@ -44,0 +45,11 @@ _SCOPE_KEY_PATHS: dict[str, str] = {"plan": "$.plan", "project": "$.project"}
++_EXPORT_CURRENT_TEMPORAL_SQL = """
++    (json_extract(temporal, '$.superseded_by') IS NULL
++     OR json_extract(temporal, '$.superseded_by') = '')
++    AND
++    (json_extract(temporal, '$.t_valid_to') IS NULL
++     OR (layer != 'execution' AND json_extract(temporal, '$.t_valid_to') = '')
++     OR (layer = 'execution' AND execution_expiry_is_future(
++         json_extract(temporal, '$.t_valid_to')
++     )))
++"""
++
+@@ -188,0 +200,11 @@ def _now_iso() -> str:
++def execution_expiry_is_future(value: object, as_of: datetime) -> bool:
++    """Check the execution TTL against the read time, excluding invalid timestamps."""
++    if not isinstance(value, str):
++        return False
++    try:
++        expires_at = datetime.fromisoformat(value)
++    except ValueError:
++        return False
++    return expires_at.tzinfo is not None and expires_at > as_of
++
++
+@@ -894,0 +917,11 @@ class RelationalStore:
++    def _connect_for_export(self) -> sqlite3.Connection:
++        conn = self._connect()
++        as_of = datetime.now(timezone.utc)
++        conn.create_function(
++            "execution_expiry_is_future",
++            1,
++            lambda value: execution_expiry_is_future(value, as_of),
++            deterministic=True,
++        )
++        return conn
++
+@@ -929 +961,0 @@ class RelationalStore:
+-        # §5.3 default filter: exclude superseded unless include_superseded
+@@ -931,8 +963 @@ class RelationalStore:
+-            conditions.append(
+-                "(json_extract(temporal, '$.superseded_by') IS NULL "
+-                "OR json_extract(temporal, '$.superseded_by') = '')"
+-            )
+-            conditions.append(
+-                "(json_extract(temporal, '$.t_valid_to') IS NULL "
+-                "OR json_extract(temporal, '$.t_valid_to') = '')"
+-            )
++            conditions.append(_EXPORT_CURRENT_TEMPORAL_SQL)
+@@ -963 +988 @@ class RelationalStore:
+-        with self._connect() as conn:
++        with self._connect_for_export() as conn:
+@@ -994,8 +1019 @@ class RelationalStore:
+-            conditions.append(
+-                "(json_extract(temporal, '$.superseded_by') IS NULL "
+-                "OR json_extract(temporal, '$.superseded_by') = '')"
+-            )
+-            conditions.append(
+-                "(json_extract(temporal, '$.t_valid_to') IS NULL "
+-                "OR json_extract(temporal, '$.t_valid_to') = '')"
+-            )
++            conditions.append(_EXPORT_CURRENT_TEMPORAL_SQL)
+@@ -1019 +1037 @@ class RelationalStore:
+-        with self._connect() as conn:
++        with self._connect_for_export() as conn:

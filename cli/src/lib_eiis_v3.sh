@@ -36,7 +36,11 @@ _eiis_v3_pointer_write() {
     printf '%s\n' '---'
     printf 'name: %s\n' "$name"
     printf 'description: %s\n' "$description"
-    [[ -z "$tools_csv" ]] || printf 'tools: [%s]\n' "$tools_csv"
+    # Omission inherits the parent's tools. Only Claude agent descriptors
+    # use this allowlist, including classes with zero built-in capabilities.
+    if [[ "$path" == .claude/agents/*.md ]]; then
+      printf 'tools: [%s]\n' "$tools_csv"
+    fi
     printf '%s\n' 'generated_by: eidolons' '---' ''
     printf 'Load `%s` and `%s`. This file is a disposable discovery adapter.\n' "$persona" "$spec"
     [[ -z "$display" ]] || { _eiis_v3_naming_instruction "$display"; printf '\n'; }

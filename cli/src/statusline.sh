@@ -339,8 +339,9 @@ ZONE="unknown"
 if [ -n "$PAYLOAD" ] && [ "${EIDOLONS_STATUSLINE_NO_METER:-0}" != "1" ]; then
   _bin="$(_eidolons_bin 2>/dev/null || printf '')"
   if [ -n "$_bin" ]; then
-    # Writes .eidolons/.context/meter.json AND echoes it back — one call, both jobs.
-    _meter="$(printf '%s' "$PAYLOAD" | "$_bin" context status --stdin --json 2>/dev/null || printf '')"
+    # Let the meter's single manifest read enforce project opt-in. A disabled
+    # feed still renders the HUD via the local fallback below.
+    _meter="$(printf '%s' "$PAYLOAD" | EIDOLONS_STATUSLINE_FEED=1 "$_bin" context status --stdin --json 2>/dev/null || printf '')"
     if [ -n "$_meter" ] && [ "$HAVE_JQ" = "1" ]; then
       _z="$(printf '%s' "$_meter" | jq -r '.zone // "unknown"' 2>/dev/null || printf 'unknown')"
       [ -n "$_z" ] && ZONE="$_z"

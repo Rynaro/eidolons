@@ -1,0 +1,32 @@
+{
+  "esl_version": "1.1",
+  "change_id": "mcp-crystalium-2-5-1",
+  "status": "proposed",
+  "tier": "lite",
+  "maker": "vivi",
+  "checker": "kupo",
+  "acceptance_checks": [
+    {
+      "id": "AC-1",
+      "then": "Publish Crystalium 2.5.1 for both Linux architectures and match the upstream source.",
+      "verify_method": "Verify the release attestation, tag, tree, tar SHA-256 and the linux/amd64 and linux/arm64 OCI index digest."
+    },
+    {
+      "id": "AC-2",
+      "then": "Keep the source roster, stable MCP digest, lock and local launchers aligned.",
+      "verify_method": "Run make schema PUBLISH=crystalium@2.5.1 and compare the rendered digest with GHCR."
+    },
+    {
+      "id": "AC-3",
+      "then": "Recall and graph export include only the active plan on both supported images.",
+      "verify_method": "Run both live Crystalium round trips with EIDOLONS_TEST_LIVE_MCP=1."
+    },
+    {
+      "id": "AC-4",
+      "then": "All five MCPs remain usable after the upgrade.",
+      "verify_method": "Run strict live discovery and call a tool on each server through Codex."
+    }
+  ],
+  "spec_ref": "spec.md",
+  "has_code": true
+}

@@ -15,12 +15,8 @@
 #   3  INDETERMINATE — could not verify (no .mcp.json, unreadable catalogue,
 #      no jq). NOT a pass. --strict promotes 3 -> 1.
 #
-# 'verify' executes no server — no docker or network. Codex comparison uses
-# the optional read-only Python 3.11+ TOML helper; all other probes use shell/jq
-# (F4). That property is what makes it safe to run against an untrusted checkout.
-# --probe (a live tools/list probe, V-PROBE-SURFACE) is not implemented in this
-# release and is a hard usage error rather than an accepted no-op — see the
-# parser. A check that cannot run is never scored as a pass.
+# Default verification is offline. Only --probe may start a server. It uses
+# generated definitions and requires exact published pins and matching argv.
 #
 # stdout/stderr P0 (R11): all say/ok/info/warn/die go to stderr. stdout is
 # reserved for the human table (plain mode) or the JSON report (--json mode).
@@ -55,13 +51,14 @@ Options:
   --strict              Promote INDETERMINATE and advisory findings that name
                          an unverifiable state (V-NOT-WIRED, V-UNPINNED-TAG) to
                          BLOCK. Never relaxes a check that is already BLOCK.
-  --probe                Live tools/list probe (V-PROBE-SURFACE). NOT IMPLEMENTED
-                         in this release: passing it is a usage error (exit 2),
-                         deliberately, so it can never be mistaken for a pass.
-  --project-root PATH   Resolve .mcp.json relative to PATH (default: cwd).
+  --probe               Launch matching published servers in a trusted project
+                        and check their advertised tools (Python 3, 45s each).
+                        Does not call tools. Failure or no target exits 1.
+  --project-root PATH   Use PATH for both the lock and host wiring (default: cwd).
   -h, --help            Show this help.
 
 What it checks (per lock entry):
+  V-PROBE-SURFACE            refused, failed or incomplete discovery    BLOCK
   V-GRANT-DRIFT               managed agent tool grant differs           BLOCK
   V-HOST-CONFIG-DRIFT         declared host runtime projection differs    BLOCK
   V-OCI-CONFIG-DRIFT          generated runtime fields differ           BLOCK
@@ -88,6 +85,7 @@ EOF
 }
 
 JSON=false
+PROBE=false
 STRICT=false
 PROJECT_ROOT=""
 NAME_FILTER=""
@@ -96,27 +94,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --json)   JSON=true; shift ;;
     --strict) STRICT=true; shift ;;
-    # --probe (F4 / E): V-PROBE-SURFACE is NOT implemented in this release (filed
-    # as a follow-up; its systematic form belongs in nexus CI at digest-bump time).
-    # It is a hard usage error, NOT an accepted no-op — and it fails HERE, before
-    # any report is emitted, so no caller can read a verdict that omitted it.
-    #
-    # An earlier draft accepted the flag and merely info'd, reasoning that this
-    # kept it "forward-compatible for scripts written against the eventual
-    # implementation". That is the exact defect this whole change exists to kill:
-    # the note goes to STDERR, which CI routinely discards, so `mcp verify --probe`
-    # would exit 0 on a clean project and read as "the served tool surface was
-    # verified" when nothing was probed at all. A check that cannot run must never
-    # be scored as a pass — least of all by the verb whose entire job is enforcing
-    # that rule. When the probe lands the flag simply starts working, and no caller
-    # has been silently lied to in the meantime.
-    --probe)
-      printf 'eidolons mcp verify: --probe (V-PROBE-SURFACE) is not implemented in this release.\n' >&2
-      printf '  It would execute each server and compare its live tools/list against the\n' >&2
-      printf '  catalogue. Refusing to exit 0 as though the surface had been verified.\n' >&2
-      printf '  Re-run without --probe to check wiring integrity (digest/path axes).\n' >&2
-      exit 2
-      ;;
+    --probe)  PROBE=true; shift ;;
     --project-root)
       [ -z "${2:-}" ] && { echo "--project-root requires an argument" >&2; exit 2; }
       PROJECT_ROOT="$2"
@@ -145,9 +123,8 @@ if [ -n "$NAME_FILTER" ]; then
   [ -n "$_kind_check" ] || { printf "MCP '%s' not found in catalogue. Try: eidolons mcp list\n" "$NAME_FILTER" >&2; exit 2; }
 fi
 
-PROJECT_ROOT="${PROJECT_ROOT:-$(pwd)}"
-PROJECT_ROOT="$(cd "$PROJECT_ROOT" 2>/dev/null && pwd)" \
-  || { printf 'project root does not exist: %s\n' "$PROJECT_ROOT" >&2; exit 2; }
+mcp_enter_project "$PROJECT_ROOT" || exit 2
+PROJECT_ROOT="$PWD"
 
 MCP_JSON="${PROJECT_ROOT}/.mcp.json"
 
@@ -312,7 +289,7 @@ _verify_oci_entry() {
 
   local expected_config
   expected_config="$(_mcp_oci_expected_config "$name" "$lock_version" "$PROJECT_ROOT" "$lock_digest" 2>/dev/null || true)"
-  if [ -n "$expected_config" ] && ! (cd "$PROJECT_ROOT" && _mcp_wiring_secondary check "$name" "$expected_config") >/dev/null 2>&1; then
+  if [ -n "$expected_config" ] && ! _mcp_wiring_secondary check "$name" "$expected_config" >/dev/null 2>&1; then
     _add_finding "V-HOST-CONFIG-DRIFT" "block" "$name" \
       "'${name}' declared host projection differs from its generated runtime definition." \
       "eidolons mcp sync --dry-run; eidolons mcp sync --repair-wiring"
@@ -366,6 +343,23 @@ _verify_binary_entry() {
     _add_finding "V-BIN-WIRED-MISMATCH" "block" "$name" \
       "'${name}' wired command (${wired_command:-<empty>}) != locked target (${lock_target})." \
       "eidolons mcp install ${name}@${lock_version} --force"
+  fi
+  if [ "$name" = junction ] && [ -n "$lock_target" ]; then
+    local expected
+    if expected="$(_mcp_wiring_junction_config "$lock_target")"; then
+      if ! jq -e --argjson expected "$expected" '
+        .mcpServers.junction.args == $expected.args
+      ' "$MCP_JSON" >/dev/null 2>&1; then
+        _add_finding "V-HOST-CONFIG-DRIFT" "block" "$name" \
+          "Junction arguments in .mcp.json differ from the generated MCP launch arguments." \
+          "eidolons mcp sync --dry-run; eidolons mcp sync --repair-wiring"
+      fi
+    fi
+    if [ -z "$expected" ] || ! _mcp_wiring_secondary check "$name" "$expected" >/dev/null 2>&1; then
+      _add_finding "V-HOST-CONFIG-DRIFT" "block" "$name" \
+        "Junction host settings differ from the locked binary configuration." \
+        "eidolons mcp sync --dry-run; eidolons mcp sync --repair-wiring"
+    fi
   fi
 }
 
@@ -431,7 +425,7 @@ _process_name() {
   local grant_targets grant_host grant_file grant_tools grant_glob grant_legacy
   grant_glob="$(mcp_catalogue_get_field "$name" '.exposes_tools.glob')"
   grant_legacy="mcp__$(printf '%s' "$name" | tr '-' '_')__*"
-  grant_targets="$(cd "$PROJECT_ROOT" && mcp_wiring_grant_targets "$name")"
+  grant_targets="$(mcp_wiring_grant_targets "$name")"
   while IFS="$(printf '\t')" read -r grant_host grant_file; do
     [ "$grant_host" = claude-code ] || continue
     grant_file="${PROJECT_ROOT}/${grant_file}"
@@ -450,6 +444,70 @@ _process_name() {
     binary)    _verify_binary_entry "$name" "$lock_entry" "$lock_version" ;;
     *) : ;;
   esac
+}
+
+# A project can supply both a lock and a command. Reconstruct the invocation
+# from this CLI's catalogue, launcher and cache. Do not run project overrides.
+_probe_definition() {
+  local name="$1" cat_entry="$2" pin version digest target expected
+  pin="$(printf '%s' "$LOCK_JSON" | jq -ce --arg n "$name" --argjson cat "$cat_entry" '
+    [.mcps[] | select(.name == $n)] | select(length == 1) | .[0] |
+    select(.kind == $cat.kind and $cat.versions.releases[.version] != null) |
+    select(if .kind == "binary" then .name == "junction" else
+      .kind == "oci-image" and .source.image == $cat.source.image and
+      .integrity.value == $cat.versions.releases[.version].digest end)
+  ')" || return 1
+  version="$(printf '%s' "$pin" | jq -r '.version')"
+  if [ "$name" = junction ]; then
+    target="$(printf '%s' "$pin" | jq -r '.target')"
+    case "$target" in
+      "$CACHE_DIR/junction@$version/junction"|"$CACHE_DIR/junction@$version/bin/junction") ;;
+      *) return 1 ;;
+    esac
+    [ -f "$target" ] && [ -x "$target" ] || return 1
+    expected="$(_mcp_wiring_junction_config "$target")" || return 1
+  else
+    digest="$(printf '%s' "$pin" | jq -r '.integrity.value')"
+    expected="$(_mcp_oci_expected_config "$name" "$version" "$PROJECT_ROOT" "$digest")" || return 1
+  fi
+  jq -sce --arg n "$name" --argjson e "$expected" '
+    select(length == 1) | .[0].mcpServers[$n] |
+    select(.command == $e.command and .args == $e.args and
+           (.env // {}) == ($e.env // {}) and (.type // "stdio") == "stdio"
+           and .disabled != true and .enabled != false and .cwd == null) | $e
+  ' "$MCP_JSON"
+}
+
+PROBES='[]'
+_probe_name() {
+  local name="$1" catalogue definition tools required missing status=ok reason=""
+  catalogue="$(mcp_catalogue_get "$name")"
+  if [ -z "$catalogue" ] || ! definition="$(_probe_definition "$name" "$catalogue" 2>/dev/null)"; then
+    reason="Refusing to launch. Expected one published pin and matching generated stdio configuration."
+  elif ! command -v python3 >/dev/null 2>&1; then
+    reason="Python 3 is required for live discovery."
+  elif ! tools="$(printf '%s' "$definition" | python3 -I "$SELF_DIR/mcp_probe.py" "$name" 2>&1)"; then
+    reason="$tools"
+    tools='[]'
+  else
+    # Host aliases can differ from the wire name. Junction's permanent
+    # planning stub is metadata and is deliberately absent from the allowlist.
+    required="$(printf '%s' "$catalogue" | jq -c '
+      . as $c | .exposes_tools.list | map(. as $host |
+        ([$c.exposes_tools.canonical_operations[]? | select(.host_tool == $host) | .name][0]
+         // ltrimstr("mcp__" + $c.name + "__")))')"
+    missing="$(printf '%s' "$required" | jq -c --argjson got "$tools" '. - $got')"
+    if [ "$required" = '[]' ] || [ "$missing" != '[]' ]; then
+      reason="Incomplete tool discovery. Missing $missing"
+    fi
+  fi
+  if [ -n "$reason" ]; then
+    status=failed
+    _add_finding V-PROBE-SURFACE block "$name" "$reason" "Check local dependencies, server version and wiring."
+  fi
+  PROBES="$(printf '%s' "$PROBES" | jq -c --arg n "$name" --arg s "$status" \
+    --argjson t "${tools:-[]}" --argjson m "${missing:-[]}" \
+    '. + [{name:$n, status:$s, tools:$t, missing:$m}]')"
 }
 
 # ─── Build the name set to check ─────────────────────────────────────────────
@@ -472,11 +530,11 @@ fi
 while IFS= read -r _name; do
   [ -z "$_name" ] && continue
   _process_name "$_name"
+  if [ "$PROBE" = true ]; then _probe_name "$_name"; fi
 done <<< "$NAMES_TO_CHECK"
-
-# (--probe is rejected at argument-parse time — see the parser above. It must fail
-# BEFORE any report is emitted, so that no caller can read a verdict which
-# silently omitted the probe they asked for.)
+if [ "$PROBE" = true ] && [ "$PROBES" = '[]' ]; then
+  _add_finding V-PROBE-SURFACE block "" "No locked servers available for live discovery."
+fi
 
 # ─── Aggregate + emit ─────────────────────────────────────────────────────────
 FINDINGS_ARR="$(printf '%s' "$FINDINGS_JSONL" | jq -s '[.[] | select(. != null)]')"
@@ -494,10 +552,15 @@ fi
 if [ "$JSON" = "true" ]; then
   printf '%s' "$FINDINGS_ARR" | jq \
     --argjson bc "$N_BLOCK" --argjson wc "$N_WARN" --argjson ic "$N_INDET" --argjson ec "$EXIT_CODE" \
-    '{findings: ., summary: {block: $bc, warn: $wc, indeterminate: $ic, exit_code: $ec}}'
+    --arg probe "$PROBE" --argjson probes "$PROBES" \
+    '{findings: ., summary: {block: $bc, warn: $wc, indeterminate: $ic, exit_code: $ec}}
+      + (if $probe == "true" then {probes:$probes} else {} end)'
 else
   echo "eidolons mcp verify — wired reality (.mcp.json) vs locked intent (eidolons.mcp.lock)"
   echo ""
+  if [ "$PROBE" = true ]; then
+    printf '%s' "$PROBES" | jq -r '.[] | "\(.name)  \(.status)  \(.tools | length) tools"'
+  fi
   _n_findings="$(printf '%s' "$FINDINGS_ARR" | jq 'length')"
   if [ "$_n_findings" -eq 0 ]; then
     echo "No findings."

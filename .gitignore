@@ -68,3 +68,10 @@ secrets/
 .install_ref
 .install_commit
 .roster_ref
+
+# Local Atlas graph, extraction cache and source snapshots
+/.atlas/
+
+# Machine-specific MCP launchers regenerated from eidolons.mcp.lock
+/.mcp.json
+/.codex/config.toml

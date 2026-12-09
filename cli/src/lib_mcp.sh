@@ -49,6 +49,17 @@ mcp_catalogue_file() {
   echo "$NEXUS/roster/mcps.yaml"
 }
 
+# Lock, grant and manifest helpers are project-relative. Select the project
+# before any of them run, including read-only checks and no-op decisions.
+mcp_enter_project() {
+  local root="${1:-$PWD}"
+  case "$root" in /*) ;; *) root="./$root" ;; esac
+  CDPATH= cd -- "$root" 2>/dev/null || {
+    warn "Cannot enter MCP project directory: $root"
+    return 1
+  }
+}
+
 mcp_lockfile() {
   echo "./eidolons.mcp.lock"
 }
@@ -188,9 +199,28 @@ _mcp_runtime_apply() {
   local name="$1"
   local project_root="$2"
   local rendered="$3"
-  local receipt args scope keepalive launcher
+  local receipt args scope keepalive launcher pin backport
   receipt="$(_mcp_runtime_resolve "$name" "$project_root")" || return 1
   args="$(_mcp_runtime_args "$receipt")" || return 1
+  # The default BGE-M3 weights alone exceed the standard 2 GiB limit.
+  # Keep lexical recall available on small profiles without a cold model
+  # download killing the stdio process. Full and unlimited keep hybrid recall.
+  if [ "$name" = crystalium ] && printf '%s' "$receipt" | jq -e '
+    .resource_profile == "minimal" or .resource_profile == "standard"' >/dev/null; then
+    args="$(printf '%s' "$args" | jq -c '. + ["-e", "HF_HUB_OFFLINE=1"]')" || return 1
+  fi
+  # Only the published 2.5.0 build needs the execution TTL backport.
+  # Use the installed CLI's adapter, never code from the consuming project.
+  if [ "$name" = crystalium ]; then
+    pin="$(mcp_catalogue_get_field crystalium '.versions.releases["2.5.0"].digest')"
+    if [ -n "$pin" ] && printf '%s' "$rendered" | jq -e --arg pin "$pin" '
+      .mcpServers.crystalium.args | index("ghcr.io/rynaro/crystalium@" + $pin) != null' >/dev/null; then
+      backport="$(cd "$_LIB_MCP_DIR/../templates/mcp/crystalium-2.5.0" && pwd)" || return 1
+      args="$(printf '%s' "$args" | jq -c --arg dir "$backport" '. + ["-v", ($dir + ":/opt/eidolons:ro")]')" || return 1
+      rendered="$(printf '%s' "$rendered" | jq -ce '
+        .mcpServers.crystalium.args |= (.[0:index("python")] + ["python","/opt/eidolons/serve.py","serve"])')" || return 1
+    fi
+  fi
   scope="$(printf '%s' "$receipt" | jq -r '.container_scope // "client"')"
   keepalive="$(mcp_catalogue_get_field "$name" '.runtime.keepalive')"
   keepalive="${keepalive:-server}"
@@ -232,7 +262,15 @@ mcp_lock_read() {
     echo '{}'
     return 0
   fi
-  yaml_to_json "$lf" 2>/dev/null || echo '{}'
+  yaml_to_json "$lf" 2>/dev/null | jq --arg home "$EIDOLONS_HOME" '
+    if (.mcps | type) == "array" then
+      .mcps |= map(
+        if .name == "junction" and .kind == "binary"
+          and (.version | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+([-.][0-9A-Za-z.-]+)?$"))
+          and (.target == ("$EIDOLONS_HOME/cache/junction@" + .version + "/junction")
+            or .target == ("$EIDOLONS_HOME/cache/junction@" + .version + "/bin/junction"))
+        then .target |= ($home + .[14:]) else . end)
+    else . end' || echo '{}'
 }
 
 # mcp_lock_entry NAME — emit the JSON object for one installed MCP; empty on miss.
@@ -355,7 +393,8 @@ mcp_driver_oci_image_assess() {
   # one-shot assess path, which the generic fake-docker shim does not model).
   if [ -n "${EIDOLONS_MCP_ASSESS_CMD:-}" ]; then
     local _out
-    if _out="$(eval "${EIDOLONS_MCP_ASSESS_CMD}" "$project_root" 2>/dev/null)"; then
+    # Keep project paths as data, even when the override is a shell command.
+    if _out="$(bash -c "${EIDOLONS_MCP_ASSESS_CMD}"' "$1"' _ "$project_root" 2>/dev/null)"; then
       printf '%s' "$_out"
       return 0
     fi
@@ -431,8 +470,23 @@ mcp_lock_write_from_array() {
   # Sort array by name (lexicographic) and write as YAML.
   # We write YAML manually because yq write is not a hard dep at runtime.
   local sorted_json
+  # A portable receipt is opt-in: retain its representation on later writes,
+  # including writes for unrelated MCPs and version changes. Never rewrite a
+  # custom target or infer portability from a machine-specific receipt.
+  local portable_junction
+  portable_junction="$(yaml_to_json "$lf" 2>/dev/null | jq -r '
+    any(.mcps[]?; .name == "junction" and .kind == "binary"
+      and (.version | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+([-.][0-9A-Za-z.-]+)?$"))
+      and (.target == ("$EIDOLONS_HOME/cache/junction@" + .version + "/junction")
+        or .target == ("$EIDOLONS_HOME/cache/junction@" + .version + "/bin/junction")))' 2>/dev/null || true)"
   sorted_json="$(printf '%s' "$new_arr" \
-    | jq 'sort_by(.name) | map(.hosts_wired |= sort)')"
+    | jq --arg home "$EIDOLONS_HOME" --arg portable "$portable_junction" '
+      sort_by(.name) | map(.hosts_wired |= ((. // []) | sort)
+        | if $portable == "true" and .name == "junction" and .kind == "binary"
+          and (.version | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+([-.][0-9A-Za-z.-]+)?$"))
+          and (.target == ($home + "/cache/junction@" + .version + "/junction")
+            or .target == ($home + "/cache/junction@" + .version + "/bin/junction"))
+          then .target |= ("$EIDOLONS_HOME" + .[($home | length):]) else . end)')" || return 1
 
   # Build the lockfile in a tmpfile first, then atomically replace.
   local tmpfile
@@ -837,15 +891,27 @@ mcp_driver_oci_image_pull() {
   return 1
 }
 
-# _mcp_host_is_wired HOST [PROJECT_ROOT]
-# Returns 0 (true) if HOST is in hosts.wire of eidolons.yaml in PROJECT_ROOT.
-# PROJECT_ROOT defaults to $(pwd). Bash 3.2 safe.
+# _mcp_host_is_wired HOST [PROJECT_ROOT] [MCP_NAME]
+# A manifest wins. Without one, retain only this server's existing host
+# projections through repair, reinstall and version switches. Lock data
+# selects from fixed host destinations and never supplies a write path.
 _mcp_host_is_wired() {
   local host="$1"
   local project_root="${2:-$(pwd)}"
-  local manifest="${project_root}/eidolons.yaml"
+  local manifest="${project_root}/eidolons.yaml" name="${3:-}" target
   if [ ! -f "$manifest" ]; then
-    return 1
+    [ -n "$name" ] && [ -f "$project_root/eidolons.mcp.lock" ] || return 1
+    case "$host" in
+      codex) target=.codex/config.toml ;;
+      cursor) target=.cursor/mcp.json ;;
+      opencode) target=opencode.json ;;
+      *) return 1 ;;
+    esac
+    yaml_to_json "$project_root/eidolons.mcp.lock" | jq -e --arg n "$name" --arg path "$target" '
+      any(.mcps[]?; .name == $n and
+        (.hosts_wired | type == "array" and index($path) != null))
+    ' >/dev/null 2>&1
+    return $?
   fi
   yaml_to_json "$manifest" \
     | jq -e --arg h "$host" '(.hosts.wire // []) | any(. == $h)' \
@@ -898,7 +964,7 @@ _mcp_merge_into_json_file() {
   fi
 
   if printf '%s\n' "$rendered" \
-    | jq -s '.[0].mcpServers as $new | (.[1] // {}) | .mcpServers = ((.mcpServers // {}) + $new)' \
+    | jq -s '.[0].mcpServers as $new | (.[1] // {}) | .mcpServers = ((.mcpServers // {}) * $new)' \
         - "$target" \
     > "$tmp" 2>/dev/null; then
     # Canonical no-op guard (matches harness_install.sh's `jq -cS` pattern):
@@ -989,156 +1055,66 @@ _mcp_merge_into_opencode_json() {
   fi
 }
 
-# _mcp_codex_config_toml_merge NAME PROJECT_ROOT RENDERED_JSON
-# Writes/updates the [mcp_servers.<name>] table in .codex/config.toml using
-# a marker-bounded managed-section rewrite. The generated values are TOML, not
-# JSON: in particular, TOML inline tables use `=` rather than `:`.
-# Markers: # eidolon:mcp start / # eidolon:mcp end
-# Rebuild-from-lock strategy: reads all installed MCPs from eidolons.mcp.lock
-# and regenerates the full managed section (AC-R11-3, R11-6).
-# Only called when codex is in hosts.wire.
-# Bash 3.2 compatible.
-_mcp_codex_config_toml_merge() {
-  local name="$1"
-  local project_root="$2"
-  local rendered_json="$3"
-
-  local toml_file="${project_root}/.codex/config.toml"
-  mkdir -p "${project_root}/.codex"
-
-  # Print [ASSUMPTION A3] info at install time.
-  info "  [ASSUMPTION A3] .codex/config.toml project-scope mcp_servers assumed allowed; verify with 'eidolons doctor'"
-
-  # Build the managed section content from ALL installed MCPs (rebuild-from-lock).
-  # This handles multi-MCP coexistence and makes uninstall trivially correct.
-  local lock_file="${project_root}/eidolons.mcp.lock"
-  local section_file
-  section_file="$(mktemp)"
-
-  # First, build the entry for the current MCP being installed from rendered_json.
-  # We build a map of name→rendered for all installed MCPs.
-  # For the current install, use rendered_json directly.
-  # For other already-installed MCPs, read from the lockfile target (.mcp.json)
-  # and re-derive from the template. Since we only have rendered_json for the
-  # current MCP, we read all installed names from the lock and derive their
-  # TOML tables from the lockfile info (command + args).
-
-  # Helper: build a single TOML table block for mcp_servers entry.
-  # Uses jq to extract command/args/env from the rendered JSON.
-  _build_toml_table_for_rendered() {
-    local mcp_name="$1"
-    local rjson="$2"
-    local entry_json
-    entry_json="$(printf '%s' "$rjson" | jq -c --arg n "$mcp_name" '.mcpServers[$n] // empty' 2>/dev/null)"
-    if [ -z "$entry_json" ]; then
-      return 0
-    fi
-    local cmd args_json
-    cmd="$(printf '%s' "$entry_json" | jq -r '.command // ""' 2>/dev/null)"
-    args_json="$(printf '%s' "$entry_json" | jq -c '.args // []' 2>/dev/null)"
-    local env_json
-    env_json="$(printf '%s' "$entry_json" | jq -c '.env // empty' 2>/dev/null)"
-
-    # jq's JSON string syntax is also valid TOML basic-string syntax.
-    # It prevents a command or environment value from escaping its assignment.
-    printf '[mcp_servers.%s]\n' "$mcp_name"
-    printf 'command = %s\n' "$(jq -Rn --arg value "$cmd" '$value')"
-    printf 'args = %s\n' "$args_json"
-    if [ -n "$env_json" ] && [ "$env_json" != "null" ]; then
-      # Convert object entries to a TOML inline table. Quoting keys permits
-      # normal environment-variable names as well as vendor-specific names.
-      printf 'env = {'
-      printf '%s' "$env_json" | jq -r 'to_entries | sort_by(.key)[] | "\(.key|@json) = \(.value|tostring|@json)"' \
-        | awk 'BEGIN { first=1 } { if (!first) printf ", "; printf "%s", $0; first=0 }'
-      printf '}\n'
-    fi
-    printf '\n'
-  }
-
-  # Build the current table directly into a file. Do not capture its stdout:
-  # command substitution strips trailing newlines and previously joined tables
-  # and markers onto the preceding assignment.
-  _build_toml_table_for_rendered "$name" "$rendered_json" > "$section_file"
-
-  # Build tables for all other already-installed MCPs from lockfile.
-  if [ -f "$lock_file" ]; then
-    local other_names
-    other_names="$(yaml_to_json "$lock_file" 2>/dev/null \
-      | jq -r --arg n "$name" '.mcps // [] | map(select(.name != $n)) | .[].name' 2>/dev/null || true)"
-    for _oname in $other_names; do
-      [ -z "$_oname" ] && continue
-      # Read the other MCP's .mcp.json entry from the project's .mcp.json.
-      local other_mcp_json="${project_root}/.mcp.json"
-      if [ -f "$other_mcp_json" ]; then
-        local other_entry_json
-        other_entry_json="$(jq -c --arg n "$_oname" '.mcpServers[$n] // empty' "$other_mcp_json" 2>/dev/null || true)"
-        if [ -n "$other_entry_json" ] && [ "$other_entry_json" != "null" ]; then
-          # Wrap as mcpServers object for the helper.
-          local other_rendered
-          other_rendered="$(jq -n --arg n "$_oname" --argjson e "$other_entry_json" '{mcpServers: {($n): $e}}')"
-          _build_toml_table_for_rendered "$_oname" "$other_rendered" >> "$section_file"
-        fi
-      fi
-    done
-  fi
-
-  # Markers are deliberately own lines so a future rewrite can find them.
-  local managed_file
-  managed_file="$(mktemp)"
-  {
-    printf '%s\n' '# eidolon:mcp start'
-    cat "$section_file"
-    printf '%s\n' '# eidolon:mcp end'
-  } > "$managed_file"
-
-  if [ ! -f "$toml_file" ]; then
-    mv "$managed_file" "$toml_file"
-    rm -f "$section_file"
-    ok "${name} .codex/config.toml managed section written"
-    return 0
-  fi
-
-  local start_lines end_lines start_line end_line final_file
-  start_lines="$(grep -c '^# eidolon:mcp start$' "$toml_file" 2>/dev/null || true)"
-  end_lines="$(grep -c '^# eidolon:mcp end$' "$toml_file" 2>/dev/null || true)"
-  if [ "$start_lines" = "0" ] && [ "$end_lines" = "0" ]; then
-    # No owned region yet: append the new region after user content.
-    final_file="$(mktemp)"
-    cat "$toml_file" > "$final_file"
-    [ -s "$final_file" ] && printf '\n' >> "$final_file"
-    cat "$managed_file" >> "$final_file"
-  elif [ "$start_lines" = "1" ] && [ "$end_lines" = "1" ]; then
-    start_line="$(grep -n '^# eidolon:mcp start$' "$toml_file" | cut -d: -f1)"
-    end_line="$(grep -n '^# eidolon:mcp end$' "$toml_file" | cut -d: -f1)"
-    if [ "$start_line" -ge "$end_line" ]; then
-      rm -f "$section_file" "$managed_file"
-      warn ".codex/config.toml has inverted Eidolons MCP markers; refusing to rewrite it"
-      return 1
-    fi
-    # Replace in place; bytes outside the marker-bounded region remain in
-    # their original order, including user content following the region.
-    final_file="$(mktemp)"
-    if [ "$start_line" -gt 1 ]; then
-      sed -n "1,$((start_line - 1))p" "$toml_file" > "$final_file"
-    else
-      : > "$final_file"
-    fi
-    cat "$managed_file" >> "$final_file"
-    sed -n "$((end_line + 1)),\$p" "$toml_file" >> "$final_file"
-  else
-    rm -f "$section_file" "$managed_file"
-    warn ".codex/config.toml has incomplete or duplicate Eidolons MCP markers; refusing to rewrite it"
+# Stage a scoped Codex update before touching project configuration. A same-name
+# server outside the markers belongs to the user, even under --force.
+_mcp_codex_stage() {
+  local name="$1" root="$2" rendered="$3" target="$2/.codex/config.toml" tmp entry
+  entry="$(printf '%s' "$rendered" | jq -ce --arg n "$name" '.mcpServers[$n]')" || return 1
+  mkdir -p "$root/.codex" || return 1
+  tmp="$(mktemp "${target}.XXXXXX")" || return 1
+  if ! printf '%s' "$entry" | python3 "$_LIB_MCP_DIR/mcp_codex_wiring.py" "$target" "$name" --install > "$tmp"; then
+    rm -f "$tmp"
+    warn "$name: cannot safely update Codex settings in $target"
     return 1
   fi
+  printf '%s' "$tmp"
+}
 
-  if cmp -s "$toml_file" "$final_file"; then
-    info ".codex/config.toml managed section unchanged (no-op)"
-    rm -f "$section_file" "$final_file" "$managed_file"
+_mcp_codex_publish() {
+  local target="$1/.codex/config.toml" tmp="$2"
+  if cmp -s "$target" "$tmp"; then
+    rm -f "$tmp"
   else
-    chmod --reference="$toml_file" "$final_file" 2>/dev/null || true
-    mv "$final_file" "$toml_file"
-    rm -f "$section_file" "$managed_file"
-    ok "${name} .codex/config.toml managed section updated"
+    mv "$tmp" "$target" || { rm -f "$tmp"; return 1; }
+    ok "Updated Codex MCP settings in $target"
+  fi
+}
+
+_mcp_codex_config_toml_merge() {
+  local tmp
+  tmp="$(_mcp_codex_stage "$@")" || return 1
+  _mcp_codex_publish "$2" "$tmp"
+}
+
+# Do not publish a Codex candidate if the primary JSON merge fails.
+_mcp_write_project_config() {
+  local name="$1" root="$2" rendered="$3" force="${4:-false}" tmp=""
+  if _mcp_host_is_wired codex "$root" "$name"; then
+    tmp="$(_mcp_codex_stage "$name" "$root" "$rendered")" || return 1
+  fi
+  if ! _mcp_merge_into_json_file "$rendered" "$root/.mcp.json" "$name" "$force"; then
+    [ -z "$tmp" ] || rm -f "$tmp"
+    return 1
+  fi
+  [ -z "$tmp" ] || _mcp_codex_publish "$root" "$tmp"
+}
+
+# Remove only the lock-selected server from a managed Codex region. Keep
+# user-owned entries, including a same-name server outside the markers.
+_mcp_codex_config_toml_remove() {
+  local name="$1" target=".codex/config.toml" tmp
+  [ -f "$target" ] || return 0
+  grep -qE '^[[:space:]]*# eidolon:mcp (start|end)[[:space:]]*$' "$target" || return 0
+  tmp="$(mktemp "${target}.XXXXXX")" || return 1
+  if ! python3 "$_LIB_MCP_DIR/mcp_codex_wiring.py" "$target" "$name" --remove > "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if cmp -s "$tmp" "$target"; then
+    rm -f "$tmp"
+  else
+    mv "$tmp" "$target" || { rm -f "$tmp"; return 1; }
+    info "Removed ${name} from ${target}"
   fi
 }
 
@@ -1189,35 +1165,21 @@ _mcp_oci_confirm_wired() {
   [ -n "$actual" ] && [ "$actual" = "$expected" ]
 }
 
-# _mcp_oci_render_and_merge NAME PROJECT_ROOT DIGEST TEMPLATE_PATH [FORCE]
-# Internal helper: renders a template with placeholder substitution and
-# jq-merges the resulting server entry into PROJECT_ROOT/.mcp.json.
-# FORCE (optional, "true") forces a re-write even when content is unchanged.
-#
-# Placeholder substitution (all safe for bash 3.2; uses sed, no eval):
-#   __HOME__          → $HOME
-#   __PROJECT_ROOT__  → resolved absolute project root path
-#   __PROJECT_SLUG__  → slug derived from basename($PROJECT_ROOT)
-#   __IMAGE_DIGEST__  → OCI digest from catalogue (e.g. sha256:...)
-#   __UID_GID__       → "$(id -u):$(id -g)" of the HOST user running this driver —
-#                       NEVER hardcoded. Distroless OCI images (tonberry, atomos,
-#                       atlas-aci) default to a fixed non-root UID (65532) inside
-#                       the container; without a matching --user pin, every write
-#                       through a bind-mounted workspace fails with EACCES/EPERM
-#                       even though the host directory is owned by the invoking
-#                       user. See templates under cli/templates/mcp/*.mcp.json.tmpl.
-#
-# Merge semantics (idempotent by construction — see INV-1 in _mcp_binary_merge_mcp_json):
-#   - Missing .mcp.json → write fresh file (normalised through jq for canonical form).
-#   - Present valid JSON → jq-merge new server entry; all sibling keys preserved.
-#   - Present invalid JSON → warn + skip (soft-fail; no data loss).
-#
-# All log output goes to stderr per the lib.sh invariant; only paths are emitted
-# to stdout by callers that capture them.
-# Bash 3.2 compatible: no declare -A, no ${var,,}, no readarray/mapfile, no &>>.
+# Substitute in decoded JSON strings once. User paths are data even if they
+# contain quotes, backslashes, sed delimiters or another placeholder.
+_mcp_render_oci_template() {
+  local tmpl="$1" root="$2" slug="$3" digest="$4"
+  jq -ce --arg PROJECT_ROOT "$root" --arg PROJECT_SLUG "$slug" \
+    --arg IMAGE_DIGEST "$digest" --arg UID_GID "$(id -u):$(id -g)" --arg HOME "$HOME" '
+    $ARGS.named as $values |
+    walk(if type == "string" then
+      gsub("__(?<key>PROJECT_ROOT|PROJECT_SLUG|IMAGE_DIGEST|UID_GID|HOME)__"; $values[.key])
+    else . end)' "$tmpl"
+}
+
 _mcp_oci_expected_config() {
   local name="$1" version="$2" project_root="$3"
-  local digest tmpl_rel tmpl _basename _project_slug _uid_gid expected actual
+  local digest tmpl_rel tmpl _basename _project_slug expected
   digest="${4:-}"
   if [ -z "$digest" ] && [ -f "${project_root}/eidolons.mcp.lock" ]; then
     digest="$(yaml_to_json "${project_root}/eidolons.mcp.lock" | jq -r --arg n "$name" --arg v "$version" '(.mcps // [])[] | select(.name == $n and .version == $v) | .integrity.value // empty')"
@@ -1232,14 +1194,7 @@ _mcp_oci_expected_config() {
 
   _basename="$(basename "$project_root")"
   _project_slug="$(printf '%s' "$_basename" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed -e 's|^-||' -e 's|-$||')"
-  _uid_gid="$(id -u):$(id -g)"
-  expected="$(sed \
-    -e "s|__PROJECT_ROOT__|${project_root}|g" \
-    -e "s|__PROJECT_SLUG__|${_project_slug}|g" \
-    -e "s|__IMAGE_DIGEST__|${digest}|g" \
-    -e "s|__UID_GID__|${_uid_gid}|g" \
-    -e "s|__HOME__|${HOME}|g" \
-    "$tmpl")"
+  expected="$(_mcp_render_oci_template "$tmpl" "$project_root" "$_project_slug" "$digest")" || return 1
   expected="$(_mcp_runtime_apply "$name" "$project_root" "$expected")" || return 1
   printf '%s' "$expected" | jq -c --arg n "$name" '.mcpServers[$n]'
 }
@@ -1280,20 +1235,8 @@ _mcp_oci_render_and_merge() {
     | tr -cs 'a-z0-9' '-' \
     | sed -e 's|^-||' -e 's|-$||')"
 
-  # Render: substitute all known placeholders via sed (| delimiter — safe for paths).
-  # Order: longest/most-specific first to avoid partial matches.
-  # __UID_GID__ is always the HOST user's id -u:id -g — never a hardcoded value —
-  # so the rendered --user pin matches whoever actually runs the driver.
-  local _uid_gid
-  _uid_gid="$(id -u):$(id -g)"
   local rendered
-  rendered="$(sed \
-    -e "s|__PROJECT_ROOT__|${project_root}|g" \
-    -e "s|__PROJECT_SLUG__|${_project_slug}|g" \
-    -e "s|__IMAGE_DIGEST__|${digest}|g" \
-    -e "s|__UID_GID__|${_uid_gid}|g" \
-    -e "s|__HOME__|${HOME}|g" \
-    "$tmpl")"
+  rendered="$(_mcp_render_oci_template "$tmpl" "$project_root" "$_project_slug" "$digest")" || return 1
   rendered="$(_mcp_runtime_apply "$name" "$project_root" "$rendered")" \
     || { warn "${name}: failed to apply MCP resource profile"; return 1; }
 
@@ -1303,24 +1246,19 @@ _mcp_oci_render_and_merge() {
   # written. Propagate explicitly rather than lean on implicit `set -e`
   # through the call chain (both hold here, but the explicit form is the
   # actual contract, not an accident of shell option state).
-  _mcp_merge_into_json_file "$rendered" "${project_root}/.mcp.json" "${name}" "$force" || return 1
+  _mcp_write_project_config "$name" "$project_root" "$rendered" "$force" || return 1
 
   # Write .cursor/mcp.json when cursor is in hosts.wire (R10). Secondary
   # target: soft-fail — a broken .cursor/mcp.json must not block the primary
   # .mcp.json write above from being confirmed and locked (`|| true` keeps
   # this call's own R1 non-zero return from aborting the whole function).
-  if _mcp_host_is_wired "cursor" "$project_root"; then
+  if _mcp_host_is_wired "cursor" "$project_root" "$name"; then
     mkdir -p "${project_root}/.cursor"
     _mcp_merge_into_json_file "$rendered" "${project_root}/.cursor/mcp.json" "${name} .cursor" "$force" || true
   fi
 
-  # Write .codex/config.toml managed section when codex is in hosts.wire (R11).
-  if _mcp_host_is_wired "codex" "$project_root"; then
-    _mcp_codex_config_toml_merge "$name" "$project_root" "$rendered"
-  fi
-
   # Write opencode.json under .mcp key when opencode is in hosts.wire (R16).
-  if _mcp_host_is_wired "opencode" "$project_root"; then
+  if _mcp_host_is_wired "opencode" "$project_root" "$name"; then
     _mcp_merge_into_opencode_json "$rendered" "${project_root}/opencode.json" "${name}"
   fi
 }
@@ -1335,7 +1273,7 @@ _mcp_oci_render_and_merge() {
 # For all other oci-image MCPs (e.g. crystalium): runs Docker pre-flight directly
 # via lib_mcp_atlas_aci.sh helpers, then calls _mcp_oci_render_and_merge.
 #
-# Placeholder substitution (bash 3.2 safe, sed-only, no eval):
+# Placeholder substitution (bash 3.2 safe, jq, no eval):
 #   __HOME__          → $HOME
 #   __PROJECT_ROOT__  → absolute project root
 #   __PROJECT_SLUG__  → slug from basename(project root)
@@ -1343,7 +1281,7 @@ _mcp_oci_render_and_merge() {
 #
 # Idempotency: re-running install with the same version/digest produces an
 # identical .mcp.json (jq-merge of the same entry = no diff).
-mcp_driver_oci_image_install() {
+mcp_driver_oci_image_install() (
   local name="$1"
   local version="$2"
   shift 2
@@ -1360,11 +1298,9 @@ mcp_driver_oci_image_install() {
     esac
   done
 
-  project_root="${project_root:-$(pwd)}"
-
-  # Resolve to absolute path.
-  project_root="$(cd "$project_root" 2>/dev/null && pwd)" \
-    || { warn "mcp_driver_oci_image_install: project root does not exist: ${project_root}"; return 1; }
+  # Scope the directory change to this driver when sourced independently.
+  mcp_enter_project "$project_root" || return 1
+  project_root="$PWD"
 
   # Get the digest for the requested version from catalogue.
   local digest
@@ -1438,17 +1374,24 @@ mcp_driver_oci_image_install() {
       fi
     fi
     # Idempotency early-exit (no-op guard): if not --force, the .mcp.json entry
-    # already exists AND its baked-in digest matches the freshly-resolved digest,
-    # skip the render+merge entirely so .mcp.json is not re-written (no mtime
-    # churn → no harness MCP re-prompt). A genuine digest bump, --force, a
+    # matches the digest, runtime and expected mounts, skip publishing a new
+    # .mcp.json (no mtime churn or harness re-prompt). A digest bump, --force, a
     # missing .mcp.json, or a missing digest all fall through to re-render.
     if [ "$force" = "false" ] && [ -n "$digest" ]; then
       local existing_mcpjson_digest
       existing_mcpjson_digest="$(_mcp_oci_mcpjson_digest "$name" "$project_root")"
       if [ -n "$existing_mcpjson_digest" ] \
          && [ "$existing_mcpjson_digest" = "$digest" ] \
-         && [ "$runtime_current" = "true" ]; then
+         && [ "$runtime_current" = "true" ] \
+         && _mcp_oci_config_is_current "$name" "$version" "$project_root" "$digest"; then
         info "${name}: .mcp.json digest unchanged (${digest}) — unchanged, skipping render"
+        # A host may have been added since the first registration.
+        if _mcp_host_is_wired codex "$project_root" "$name"; then
+          local projected
+          projected="$(_mcp_oci_expected_config "$name" "$version" "$project_root" "$digest" \
+            | jq -ce --arg n "$name" '{mcpServers:{($n):.}}')" || return 1
+          _mcp_codex_config_toml_merge "$name" "$project_root" "$projected" || return 1
+        fi
       else
         _mcp_oci_render_and_merge "$name" "$project_root" "${digest:-}" "$tmpl_rel" "$force" \
           || { warn "${name}: .mcp.json write failed — the lock will NOT be updated."; return 1; }
@@ -1487,13 +1430,13 @@ mcp_driver_oci_image_install() {
   # Drop the aspirational .github/agents/* entry (no writer exists — it was a lie).
   local _hw_json
   _hw_json='[".mcp.json"]'
-  if _mcp_host_is_wired "cursor" "$project_root"; then
+  if _mcp_host_is_wired "cursor" "$project_root" "$name"; then
     _hw_json="$(printf '%s' "$_hw_json" | jq '. + [".cursor/mcp.json"]')"
   fi
-  if _mcp_host_is_wired "codex" "$project_root"; then
+  if _mcp_host_is_wired "codex" "$project_root" "$name"; then
     _hw_json="$(printf '%s' "$_hw_json" | jq '. + [".codex/config.toml"]')"
   fi
-  if _mcp_host_is_wired "opencode" "$project_root"; then
+  if _mcp_host_is_wired "opencode" "$project_root" "$name"; then
     _hw_json="$(printf '%s' "$_hw_json" | jq '. + ["opencode.json"]')"
   fi
   # Sort for canonical order.
@@ -1529,7 +1472,7 @@ mcp_driver_oci_image_install() {
   entry="$(mcp_lock_carry_enforcement "$name" "$entry")"
 
   mcp_lock_upsert "$name" "$entry"
-}
+)
 
 # mcp_driver_oci_image_refresh NAME VERSION
 # Re-pull the image at the locked digest. Does NOT regenerate .mcp.json.
@@ -1583,10 +1526,57 @@ mcp_driver_oci_image_refresh() {
   ok "${name} refresh complete"
 }
 
+# Delete only JSON projections receipted by this install whose executable or
+# image still matches the lock. The primary projection also supports older
+# locks that recorded only the target.
+_mcp_remove_json_projections() {
+  local name="$1" root="$2" entry="$3"
+  local path key target tmp
+  for path in .mcp.json .cursor/mcp.json opencode.json; do
+    target="$root/$path"
+    [ -f "$target" ] || continue
+    if [ "$path" != ".mcp.json" ] &&
+       ! printf '%s' "$entry" | jq -e --arg path "$path" '(.hosts_wired // []) | index($path) != null' >/dev/null; then
+      continue
+    fi
+    key=mcpServers
+    [ "$path" != "opencode.json" ] || key=mcp
+    tmp="$(mktemp "${target}.XXXXXX")" || return 1
+    if ! jq -s --arg n "$name" --arg key "$key" --argjson lock "$entry" '
+      def owns($argv):
+        if $lock.kind == "binary" then
+          ($lock.target // "") != "" and $argv == [$lock.target, "mcp", "serve"]
+        elif $lock.kind == "oci-image" then
+          ($lock.source.image // "") != "" and ($lock.integrity.value // "") != "" and
+          ($argv | index($lock.source.image + "@" + $lock.integrity.value) != null) and
+          ($argv[0:2] == ["docker", "run"] or
+            (($argv[0] // "" | endswith("/mcp_launch.sh")) and
+              $argv[1:3] == [$n, "--keepalive"] and $argv[4:6] == ["--", "run"]))
+        else false end;
+      if length != 1 or (.[0] | type) != "object" then error("invalid configuration")
+      else .[0] end |
+      .[$key][$n] as $server |
+      select(($server | type) == "object") |
+      (if $key == "mcp" then $server.command
+       else [$server.command] + ($server.args // []) end) as $argv |
+      select(($argv | type) == "array" and owns($argv)) |
+      del(.[$key][$n])
+    ' "$target" > "$tmp" 2>/dev/null; then
+      warn "Could not safely inspect $path — preserving existing wiring"
+      rm -f "$tmp"
+    elif [ -s "$tmp" ]; then
+      mv "$tmp" "$target" || { rm -f "$tmp"; return 1; }
+      info "Removed ${name} from ${path}"
+    else
+      rm -f "$tmp"
+    fi
+  done
+}
+
 # mcp_driver_oci_image_uninstall NAME [--project-root PATH]
 # Remove marker-bounded sections for atlas-aci from host files. Does NOT
 # delete the Docker image or .atlas/memex/codegraph.db.
-mcp_driver_oci_image_uninstall() {
+mcp_driver_oci_image_uninstall() (
   local name="$1"
   shift
 
@@ -1598,7 +1588,9 @@ mcp_driver_oci_image_uninstall() {
     esac
   done
 
-  project_root="${project_root:-$(pwd)}"
+  # Scope the directory change to this driver when sourced independently.
+  mcp_enter_project "$project_root" || return 1
+  project_root="$PWD"
 
   # Check if installed at all.
   local entry
@@ -1608,56 +1600,12 @@ mcp_driver_oci_image_uninstall() {
     return 0
   fi
 
-  # Remove the marker key from .mcp.json (if it exists and is valid JSON).
-  local mcp_json="${project_root}/.mcp.json"
-  if [ -f "$mcp_json" ] && command -v jq >/dev/null 2>&1; then
-    local tmp
-    tmp="$(mktemp)"
-    if jq 'del(.mcpServers["'"${name}"'"])' "$mcp_json" > "$tmp" 2>/dev/null; then
-      mv "$tmp" "$mcp_json"
-      info "Removed ${name} from .mcp.json"
-    else
-      rm -f "$tmp"
-      warn "Could not parse .mcp.json — manual cleanup may be required"
-    fi
-    # Remove the _eidolon sentinel key if atlas-aci was the last entry.
-    local remaining
-    remaining="$(jq '.mcpServers | length' "$mcp_json" 2>/dev/null || echo 0)"
-    if [ "$remaining" -eq 0 ]; then
-      info ".mcp.json now has no MCP servers; leaving the empty shell"
-    fi
-  fi
-
-  # Remove from .cursor/mcp.json if present.
-  local cursor_mcp="${project_root}/.cursor/mcp.json"
-  if [ -f "$cursor_mcp" ] && command -v jq >/dev/null 2>&1; then
-    local tmp2
-    tmp2="$(mktemp)"
-    if jq 'del(.mcpServers["'"${name}"'"])' "$cursor_mcp" > "$tmp2" 2>/dev/null; then
-      mv "$tmp2" "$cursor_mcp"
-      info "Removed ${name} from .cursor/mcp.json"
-    else
-      rm -f "$tmp2"
-    fi
-  fi
-
-  # Remove from opencode.json if present (R16 AC-5: delete only .mcp[$name]).
-  local opencode_json="${project_root}/opencode.json"
-  if [ -f "$opencode_json" ] && command -v jq >/dev/null 2>&1; then
-    local tmp_oc
-    tmp_oc="$(mktemp)"
-    if jq 'del(.mcp["'"${name}"'"])' "$opencode_json" > "$tmp_oc" 2>/dev/null; then
-      mv "$tmp_oc" "$opencode_json"
-      info "Removed ${name} from opencode.json"
-    else
-      rm -f "$tmp_oc"
-    fi
-  fi
+  _mcp_remove_json_projections "$name" "$project_root" "$entry" || return 1
 
   # Remove lockfile entry.
   mcp_lock_remove "$name"
   ok "${name} uninstalled"
-}
+)
 
 # mcp_driver_oci_image_version NAME → installed version (from lockfile) to stdout.
 mcp_driver_oci_image_version() {
@@ -1906,27 +1854,21 @@ _mcp_binary_merge_mcp_json() {
     return 1
   fi
 
-  # Render: substitute __JUNCTION_BIN__ with the resolved binary path (INV-3: sed, no eval).
-  rendered="$(sed -e "s|__JUNCTION_BIN__|${bin}|g" "$tmpl")"
+  rendered="$(jq -ce --arg bin "$bin" '.mcpServers.junction.command = $bin' "$tmpl")" || return 1
 
   # Write .mcp.json (primary target). Propagate failure explicitly (R1/R3) —
   # the caller's read-back-confirm gate depends on this being loud.
-  _mcp_merge_into_json_file "$rendered" "${project_root}/.mcp.json" "${name}" || return 1
+  _mcp_write_project_config "$name" "$project_root" "$rendered" || return 1
 
   # Write .cursor/mcp.json when cursor is in hosts.wire (R10). Secondary
   # target: soft-fail so it never blocks the primary .mcp.json confirm+lock.
-  if _mcp_host_is_wired "cursor" "$project_root"; then
+  if _mcp_host_is_wired "cursor" "$project_root" "$name"; then
     mkdir -p "${project_root}/.cursor"
     _mcp_merge_into_json_file "$rendered" "${project_root}/.cursor/mcp.json" "${name} .cursor" || true
   fi
 
-  # Write .codex/config.toml managed section when codex is in hosts.wire (R11).
-  if _mcp_host_is_wired "codex" "$project_root"; then
-    _mcp_codex_config_toml_merge "$name" "$project_root" "$rendered"
-  fi
-
   # Write opencode.json under .mcp key when opencode is in hosts.wire (R16).
-  if _mcp_host_is_wired "opencode" "$project_root"; then
+  if _mcp_host_is_wired "opencode" "$project_root" "$name"; then
     _mcp_merge_into_opencode_json "$rendered" "${project_root}/opencode.json" "${name}"
   fi
 }
@@ -1998,7 +1940,7 @@ mcp_driver_binary_install() {
       # lock entry is a RECEIPT, not an ORDER. Order matters: upserting the
       # lock first (the old shape) would have already asserted "installed"
       # before .mcp.json was ever touched on this run.
-      _mcp_binary_merge_mcp_json "$name" "$existing_bin" "$(pwd)"
+      _mcp_binary_merge_mcp_json "$name" "$existing_bin" "$(pwd)" || return 1
       if ! _mcp_binary_confirm_wired "$name" "$(pwd)" "$existing_bin"; then
         warn "${name}: install did not confirm — .mcp.json's wired command does not match ${existing_bin}. The lock was NOT updated."
         return 1
@@ -2054,7 +1996,7 @@ mcp_driver_binary_install() {
   # R3 (the cure, ESL change mcp-verify-lock-vs-artifact): merge THEN
   # read-back-confirm BEFORE mcp_lock_upsert. A lock entry is a RECEIPT, not
   # an ORDER — nothing may assert "installed" except the artifact itself.
-  _mcp_binary_merge_mcp_json "$name" "$bin" "$(pwd)"
+  _mcp_binary_merge_mcp_json "$name" "$bin" "$(pwd)" || return 1
   if ! _mcp_binary_confirm_wired "$name" "$(pwd)" "$bin"; then
     warn "${name}: install did not confirm — .mcp.json's wired command does not match ${bin}. The lock was NOT updated."
     return 1
@@ -2086,13 +2028,13 @@ _mcp_binary_upsert_lock() {
   # append opencode.json iff opencode wired (R16 AC-4).
   local _hw_json
   _hw_json='[".mcp.json"]'
-  if _mcp_host_is_wired "cursor"; then
+  if _mcp_host_is_wired "cursor" "$PWD" "$name"; then
     _hw_json="$(printf '%s' "$_hw_json" | jq '. + [".cursor/mcp.json"]')"
   fi
-  if _mcp_host_is_wired "codex"; then
+  if _mcp_host_is_wired "codex" "$PWD" "$name"; then
     _hw_json="$(printf '%s' "$_hw_json" | jq '. + [".codex/config.toml"]')"
   fi
-  if _mcp_host_is_wired "opencode"; then
+  if _mcp_host_is_wired "opencode" "$PWD" "$name"; then
     _hw_json="$(printf '%s' "$_hw_json" | jq '. + ["opencode.json"]')"
   fi
   _hw_json="$(printf '%s' "$_hw_json" | jq 'sort')"
@@ -2150,7 +2092,8 @@ mcp_driver_binary_refresh() {
 }
 
 # mcp_driver_binary_uninstall NAME
-# Remove all junction@* cache dirs and the .eidolons/harness/ marker dir.
+# Project uninstall owns the registration and marker. Multiple projects can
+# point at the same cached executable, including the very same version.
 mcp_driver_binary_uninstall() {
   local name="$1"
 
@@ -2160,14 +2103,6 @@ mcp_driver_binary_uninstall() {
     info "${name} not installed (nothing to remove)"
     return 0
   fi
-
-  local dir
-  for dir in "${CACHE_DIR}/junction@"*/; do
-    if [ -d "$dir" ]; then
-      rm -rf "${dir%/}"
-      info "Removed cache: ${dir%/}"
-    fi
-  done
 
   # Remove ONLY the Junction marker (manifest.json), never the shared
   # .eidolons/harness/ dir — host-hook shims under hooks/ (installed by
@@ -2180,112 +2115,7 @@ mcp_driver_binary_uninstall() {
     info "Removed Junction marker (preserved any harness hook shims)"
   fi
 
-  # Remove the junction server entry from .mcp.json (symmetric with install).
-  local mcp_json="./.mcp.json"
-  if [ -f "$mcp_json" ] && command -v jq >/dev/null 2>&1; then
-    local tmp
-    tmp="$(mktemp)"
-    if jq 'del(.mcpServers["'"${name}"'"])' "$mcp_json" > "$tmp" 2>/dev/null; then
-      mv "$tmp" "$mcp_json"
-      info "Removed ${name} from .mcp.json"
-    else
-      rm -f "$tmp"
-      warn "Could not parse .mcp.json — manual cleanup may be required"
-    fi
-  fi
-
-  # Remove from .cursor/mcp.json if present (R10 AC-5, binary symmetric).
-  local cursor_mcp="./.cursor/mcp.json"
-  if [ -f "$cursor_mcp" ] && command -v jq >/dev/null 2>&1; then
-    local tmp2
-    tmp2="$(mktemp)"
-    if jq 'del(.mcpServers["'"${name}"'"])' "$cursor_mcp" > "$tmp2" 2>/dev/null; then
-      mv "$tmp2" "$cursor_mcp"
-      info "Removed ${name} from .cursor/mcp.json"
-    else
-      rm -f "$tmp2"
-    fi
-  fi
-
-  # Remove from opencode.json if present (R16 AC-5: delete only .mcp[$name]).
-  local opencode_json="./opencode.json"
-  if [ -f "$opencode_json" ] && command -v jq >/dev/null 2>&1; then
-    local tmp_oc2
-    tmp_oc2="$(mktemp)"
-    if jq 'del(.mcp["'"${name}"'"])' "$opencode_json" > "$tmp_oc2" 2>/dev/null; then
-      mv "$tmp_oc2" "$opencode_json"
-      info "Removed ${name} from opencode.json"
-    else
-      rm -f "$tmp_oc2"
-    fi
-  fi
-
-  # Remove from .codex/config.toml managed section if present (R11 AC-6).
-  local codex_toml="./.codex/config.toml"
-  if [ -f "$codex_toml" ] && grep -qF "# eidolon:mcp start" "$codex_toml" 2>/dev/null; then
-    # Rebuild managed section without this MCP: read remaining MCPs from lockfile
-    # (before the remove), strip our entry from the mcp.json and re-run the helper.
-    # Simpler: strip the entire managed section and re-write without the removed MCP.
-    # Since we're about to remove the lockfile entry, rebuild from current lock minus this name.
-    local tmp_toml
-    tmp_toml="$(mktemp)"
-    awk '
-      /^# eidolon:mcp start/ { skip=1; next }
-      /^# eidolon:mcp end/ { skip=0; next }
-      !skip { print }
-    ' "$codex_toml" > "$tmp_toml"
-    local user_content
-    user_content="$(cat "$tmp_toml")"
-    rm -f "$tmp_toml"
-    # Check if any other MCPs remain in lockfile (excluding current name).
-    local remaining_mcps
-    remaining_mcps="$(yaml_to_json "$(mcp_lockfile)" 2>/dev/null \
-      | jq -r --arg n "$name" '.mcps // [] | map(select(.name != $n)) | .[].name' 2>/dev/null || true)"
-    if [ -z "$remaining_mcps" ]; then
-      # No other MCPs: just strip the managed section.
-      if [ -n "$user_content" ]; then
-        printf '%s\n' "$user_content" > "$codex_toml"
-      else
-        rm -f "$codex_toml"
-      fi
-      info "Removed ${name} managed section from .codex/config.toml"
-    else
-      # Other MCPs remain: rebuild section from their .mcp.json entries.
-      local other_section=""
-      for _oname in $remaining_mcps; do
-        [ -z "$_oname" ] && continue
-        local other_entry
-        other_entry="$(jq -c --arg n "$_oname" '.mcpServers[$n] // empty' "./.mcp.json" 2>/dev/null || true)"
-        if [ -n "$other_entry" ] && [ "$other_entry" != "null" ]; then
-          local other_rendered
-          other_rendered="$(jq -n --arg n "$_oname" --argjson e "$other_entry" '{mcpServers: {($n): $e}}')"
-          local cmd args_json env_json
-          cmd="$(printf '%s' "$other_entry" | jq -r '.command // ""')"
-          args_json="$(printf '%s' "$other_entry" | jq -c '.args // []')"
-          env_json="$(printf '%s' "$other_entry" | jq -c '.env // empty' 2>/dev/null || true)"
-          other_section="${other_section}[mcp_servers.${_oname}]
-command = \"${cmd}\"
-args = ${args_json}
-"
-          if [ -n "$env_json" ] && [ "$env_json" != "null" ]; then
-            other_section="${other_section}env = ${env_json}
-"
-          fi
-          other_section="${other_section}
-"
-        fi
-      done
-      local new_section
-      new_section="# eidolon:mcp start
-${other_section}# eidolon:mcp end"
-      if [ -n "$user_content" ]; then
-        printf '%s\n%s\n' "$user_content" "$new_section" > "$codex_toml"
-      else
-        printf '%s\n' "$new_section" > "$codex_toml"
-      fi
-      info "Updated .codex/config.toml managed section (removed ${name})"
-    fi
-  fi
+  _mcp_remove_json_projections "$name" "$PWD" "$entry" || return 1
 
   mcp_lock_remove "$name"
   ok "${name} uninstalled"

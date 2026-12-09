@@ -779,6 +779,28 @@ _dd28_nexus_with_routing() {
   [[ "$output" =~ "D14 routing shape: routing.yaml conforms to the 1.1 shape" ]]
 }
 
+@test "D14 rejects unknown phase members, duplicate classes and ambiguous verbs" {
+  local nexus="$BATS_TEST_TMPDIR/phases"
+  _dd28_nexus_with_routing "$nexus" '
+routing_version: "1.1"
+eidolons:
+  atlas: {capability_class: scout}
+phases:
+  - {eidolon: atlas, verbs: [map]}
+  - {eidolon: atlas, verbs: [trace]}
+  - {eidolon: missing, verbs: [map]}
+'
+  scaffold_full atlas
+  write_agent_md atlas 5
+  write_spec_md atlas
+  write_host_agent_correct atlas
+  EIDOLONS_NEXUS="$nexus" run eidolons doctor --deep
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"phase references unknown eidolon: missing"* ]]
+  [[ "$output" == *"duplicate phase class: scout"* ]]
+  [[ "$output" == *"duplicate phase verb: map"* ]]
+}
+
 @test "DD-29: D14 FAIL — bad degraded_mode value exits 1 with diagnostic" {
   local custom_nexus="$BATS_TEST_TMPDIR/dd29-nexus"
   _dd28_nexus_with_routing "$custom_nexus" '

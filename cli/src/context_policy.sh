@@ -17,7 +17,7 @@
 # unconditionally, independent of --json.
 #
 # Determinism (AC-2): the --json verdict is a pure function of
-# (meter.json, roster/context-policy.yaml, --subagent) — no wall-clock or
+# (meter.json, effective policy, --subagent) — no wall-clock or
 # other non-deterministic field is included in it (the policy-log entry
 # carries its own timestamp separately).
 #
@@ -39,11 +39,12 @@ Usage: eidolons context policy [OPTIONS]
 Options:
   --meter <path>   Meter JSON to evaluate (default: .eidolons/.context/meter.json,
                     or meter-<session-id>.json when --subagent is set)
-  --session-id <id> Session id (used to resolve the default subagent meter path)
+  --session-id <id> Ignore a meter from a different session. With --subagent,
+                    also select the session-specific meter path.
   --subagent        Evaluate as a subagent session (D3): skip the P1
                     budget-ceiling row, and remap handoff_fresh/wrap_up
                     verdicts to finish_and_return.
-  --policy <path>   Policy file (default: roster/context-policy.yaml, nexus-shipped)
+  --policy <path>   Explicit policy, overriding the project depth cap.
   --json            Emit the verdict as JSON on stdout (default: human line)
   -h, --help        Show this help
 
@@ -70,13 +71,25 @@ while [ $# -gt 0 ]; do
 done
 
 PROJECT_ROOT="$(pwd)"
-[ -n "$METER_PATH" ] || METER_PATH="$(context_meter_path "$PROJECT_ROOT" "$SESSION_ID" "$SUBAGENT")"
-[ -n "$POLICY_PATH" ] || POLICY_PATH="$(context_policy_file)"
+_keyed_meter=false
+if [ -z "$METER_PATH" ]; then
+  METER_PATH="$(context_meter_path "$PROJECT_ROOT" "$SESSION_ID" "$SUBAGENT")"
+  if [ "$SUBAGENT" = 1 ] && [ -n "$SESSION_ID" ]; then _keyed_meter=true; fi
+fi
+ECM_PROJECT_DEPTH_CAP=null
+if [ -z "$POLICY_PATH" ]; then
+  POLICY_PATH="$(context_policy_file)"
+  context_load_project || true
+fi
 
 _ctx_json="{}"
 if [ -f "$METER_PATH" ]; then
-  _ctx_json="$(cat "$METER_PATH" 2>/dev/null || echo '{}')"
-  printf '%s' "$_ctx_json" | jq empty >/dev/null 2>&1 || _ctx_json="{}"
+  # A legacy subagent meter can carry its identity in its filename alone.
+  # The shared main meter needs an exact match when a session was requested.
+  _ctx_json="$(jq -cse --arg sid "$SESSION_ID" --argjson keyed "$_keyed_meter" '
+    select(length == 1) | .[0] | objects
+    | select($sid == "" or .session_id == $sid or ($keyed and .session_id == null))
+  ' "$METER_PATH" 2>/dev/null)" || _ctx_json="{}"
 fi
 
 if [ ! -f "$POLICY_PATH" ]; then
@@ -96,11 +109,11 @@ read -r -d '' POLICY_JQ <<'JQ' || true
 | ($m.tool_result_share_est // 0) as $trs
 | ($subagent | not) as $eval_budget
 | (if $eval_budget then (($m.budget.ceiling_tokens // null) != null) else false end) as $ceiling_set
-| (if $ceiling_set then (($m.budget.spent_tokens_est // 0) >= ($m.budget.ceiling_tokens // 0)) else false end) as $spent_gte
+| (if $ceiling_set then (($m.budget.spent_tokens_est | type) == "number" and $m.budget.spent_tokens_est >= $m.budget.ceiling_tokens) else false end) as $spent_gte
 | (
     if ($ceiling_set and $spent_gte) then { rule: "P1", operation: "wrap_up" }
     elif ($zone == "critical") then { rule: "P2", operation: "handoff_fresh" }
-    elif ($zone == "red" and $cc < ($L.compaction_depth_cap // 2)) then { rule: "P3", operation: "compact" }
+    elif ($zone == "red" and $cc < ($project_cap // $L.compaction_depth_cap // 2)) then { rule: "P3", operation: "compact" }
     elif ($zone == "red") then { rule: "P4", operation: "handoff_fresh" }
     elif ($zone == "amber" and $trs >= ($L.tool_result_share_prune // 0.40)) then { rule: "P5", operation: "prune_tool_results" }
     elif ($zone == "amber") then { rule: "P6", operation: "externalize" }
@@ -130,6 +143,7 @@ _subagent_bool=false
 
 VERDICT="$(printf '%s' "$POLICY_JSON" | jq \
   --argjson ctx "$_ctx_json" \
+  --argjson project_cap "$ECM_PROJECT_DEPTH_CAP" \
   --argjson subagent "$_subagent_bool" \
   "$POLICY_JQ" 2>/dev/null)" || VERDICT=""
 

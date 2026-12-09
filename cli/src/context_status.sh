@@ -42,11 +42,10 @@ Options:
                               transcript_path / session_id from it.
   --session-id <id>          Session id (subagent meter-file keying, D3).
   --subagent                 This is a subagent session (own meter file, D3).
-  --window-tokens <n>        Context window size (default: 200000, or the
-                              stdin payload's context_window.context_window_size).
+  --window-tokens <n>        Window size (default: host, same session, then 200000).
   --tool-result-share <0-1>  tool_result_share_est (default: inherited or 0).
   --compaction-count <n>     compaction_count (default: inherited or 0).
-  --budget-ceiling <n>       budget.ceiling_tokens (default: inherited or null).
+  --budget-ceiling <n>       Override the project budget or inherited session ceiling.
   --json                     Also print the written meter JSON to stdout.
   -h, --help                 Show this help
 
@@ -86,31 +85,30 @@ done
 PROJECT_ROOT="$(pwd)"
 
 # ── Optional stdin payload (statusline JSON or hook event JSON) ───────────
-_stdin_json=""
 if [ "$READ_STDIN" = "true" ]; then
-  _stdin_json="$(cat 2>/dev/null || true)"
+  # Parse the event once, retaining only the four scalar telemetry fields.
+  # The non-whitespace separator preserves empty fields and literal backslashes.
+  _fields="$(jq -sr '
+    def scalar: if type == "number" or type == "string" then tostring else "" end
+      | if test("[[:cntrl:]]") then "" else . end;
+    select(length == 1) | .[0] | objects
+    | [.context_window.used_percentage, .transcript_path, .session_id,
+       .context_window.context_window_size] | map(scalar) | join("\u001f")
+  ' 2>/dev/null)" || _fields=""
+  IFS=$'\037' read -r _pct _path _sid _window <<< "$_fields"
+  [ -n "$USED_PCT" ] || USED_PCT="$_pct"
+  [ -n "$TRANSCRIPT" ] || TRANSCRIPT="$_path"
+  [ -n "$SESSION_ID" ] || SESSION_ID="$_sid"
+  [ -n "$WINDOW_TOKENS" ] || WINDOW_TOKENS="$_window"
 fi
 
-_extract_stdin() {
-  local field="$1"
-  [ -n "$_stdin_json" ] || { printf ''; return 0; }
-  printf '%s' "$_stdin_json" | jq -r "$field // empty" 2>/dev/null || printf ''
-}
-
-if [ -z "$USED_PCT" ] && [ -n "$_stdin_json" ]; then
-  USED_PCT="$(_extract_stdin '.context_window.used_percentage')"
+ECM_PROJECT_BUDGET=inherit
+# A stale host registration must not keep writing after project opt-out.
+# Standalone HUD use outside an Eidolons project and explicit CLI calls work
+# as before. Check before context_meter_path creates the sidecar directory.
+if ! context_load_project && [ "${EIDOLONS_STATUSLINE_FEED:-0}" = 1 ] && [ -f eidolons.yaml ]; then
+  exit 0
 fi
-if [ -z "$TRANSCRIPT" ] && [ -n "$_stdin_json" ]; then
-  TRANSCRIPT="$(_extract_stdin '.transcript_path')"
-fi
-if [ -z "$SESSION_ID" ] && [ -n "$_stdin_json" ]; then
-  SESSION_ID="$(_extract_stdin '.session_id')"
-fi
-if [ -z "$WINDOW_TOKENS" ] && [ -n "$_stdin_json" ]; then
-  WINDOW_TOKENS="$(_extract_stdin '.context_window.context_window_size')"
-fi
-
-[ -n "$WINDOW_TOKENS" ] || WINDOW_TOKENS="$ECM_DEFAULT_WINDOW_TOKENS"
 
 # ── Inherit prior meter fields (compaction_count, budget ceiling, etc.) ────
 METER_PATH="$(context_meter_path "$PROJECT_ROOT" "$SESSION_ID" "$SUBAGENT")"
@@ -118,45 +116,32 @@ _prev_compaction=0
 _prev_ceiling=null
 _prev_age=0
 _prev_tool_result_share=0
-# R2: a prior meter that is not valid JSON is treated as ABSENT (inherit
-# defaults) rather than partially read. Without this, a corrupt file makes
-# `jq -r '...' 2>/dev/null || echo 0` capture BOTH jq's partial stdout AND the
-# `|| echo 0` fallback (jq prints what it parsed, then exits 5 on the trailing
-# garbage) -> a two-line value where --argjson below demands a single JSON
-# scalar -> the compose fails -> METER_JSON="" -> the kernel bails BEFORE ever
-# reaching the write -> the corrupt file can never be overwritten.
-#
-# ONE jq invocation does both jobs: it validates the whole file (jq exits
-# non-zero on trailing garbage) AND extracts all four inherited fields. On any
-# failure the `||` discards jq's partial stdout wholesale and the defaults above
-# stand, so the write below heals the file unconditionally.
-#
-# HOT PATH (CC3, prompt_path_ms <= 300): this is 1 spawn, not 4. The statusline
-# feeds the meter on EVERY render (refreshInterval 2s) and the harness hook on
-# every prompt, so each `jq` fork is paid constantly — and fork/exec is dear on
-# macOS. Do not "clarify" this back into a validate-then-read-thrice sequence.
+_prev_window="$ECM_DEFAULT_WINDOW_TOKENS"
+# Main sessions share meter.json. Inherit only for equal IDs, including
+# anonymous -> anonymous. A missing ID cannot bridge two named sessions.
+# Slurp once so trailing garbage or multiple documents cannot leak partial
+# output into the next meter. One jq spawn preserves the CC3 hot path.
 if [ -f "$METER_PATH" ]; then
-  _prev_triple="$(jq -r '[(.compaction_count // 0),
-                          (.budget.ceiling_tokens // "null"),
-                          (.externalize_age_turns // 0),
-                          (.tool_result_share_est // 0)] | @tsv' \
-                    "$METER_PATH" 2>/dev/null)" || _prev_triple=""
-  # A multi-document file (two valid objects concatenated) would exit 0 and emit
-  # two lines; treat that as corrupt too rather than inheriting from the first.
-  # Command substitution removes trailing newlines, so testing against a
-  # command-substituted newline made the old glob match every non-empty value.
-  # A literal newline remains only for multi-document jq output.
-  case "$_prev_triple" in ''|*$'\n'*) _prev_triple="" ;; esac
-  if [ -n "$_prev_triple" ]; then
-    IFS="$(printf '\t')" read -r _prev_compaction _prev_ceiling _prev_age _prev_tool_result_share <<EOF
-$_prev_triple
-EOF
+  _previous="$(jq -sr --arg sid "$SESSION_ID" --argjson window "$_prev_window" '
+    def uint: type == "number" and . >= 0 and . == floor;
+    select(length == 1) | .[0] | objects
+    | select((.session_id // "") == $sid)
+    | [(.compaction_count | if uint then . else 0 end),
+       (.budget.ceiling_tokens | if uint then . else "null" end),
+       (.externalize_age_turns | if uint then . else 0 end),
+       (.tool_result_share_est | if type == "number" and . >= 0 and . <= 1 then . else 0 end),
+       (.window_tokens | if uint and . > 0 then . else $window end)] | @tsv
+  ' "$METER_PATH" 2>/dev/null)" || _previous=""
+  if [ -n "$_previous" ]; then
+    IFS=$'\t' read -r _prev_compaction _prev_ceiling _prev_age _prev_tool_result_share _prev_window <<< "$_previous"
   fi
 fi
 
+[[ "$WINDOW_TOKENS" =~ ^[1-9][0-9]*$ ]] || WINDOW_TOKENS="$_prev_window"
 [ -n "$COMPACTION_COUNT" ] || COMPACTION_COUNT="$_prev_compaction"
 if [ -z "$BUDGET_CEILING" ]; then
-  BUDGET_CEILING="$_prev_ceiling"
+  BUDGET_CEILING="$ECM_PROJECT_BUDGET"
+  [ "$BUDGET_CEILING" != "inherit" ] || BUDGET_CEILING="$_prev_ceiling"
 fi
 [ -n "$TOOL_RESULT_SHARE" ] || TOOL_RESULT_SHARE="$_prev_tool_result_share"
 
@@ -191,14 +176,12 @@ _util_json=null
 [ -n "$UTILIZATION" ] && _util_json="$UTILIZATION"
 _tokens_json=null
 [ -n "$USED_TOKENS_EST" ] && _tokens_json="$USED_TOKENS_EST"
-_session_json=null
-[ -n "$SESSION_ID" ] && _session_json="\"$SESSION_ID\""
 _ceiling_json="$BUDGET_CEILING"
 case "$_ceiling_json" in ''|null) _ceiling_json=null ;; esac
 
 METER_JSON="$(jq -n \
   --arg ecm_version "0.1" \
-  --argjson session_id "$_session_json" \
+  --arg session_id "$SESSION_ID" \
   --argjson window_tokens "$WINDOW_TOKENS" \
   --argjson used_tokens_est "$_tokens_json" \
   --argjson utilization "$_util_json" \
@@ -211,7 +194,7 @@ METER_JSON="$(jq -n \
   --arg updated_at "$UPDATED_AT" \
   '{
     ecm_version: $ecm_version,
-    session_id: $session_id,
+    session_id: (if $session_id == "" then null else $session_id end),
     window_tokens: $window_tokens,
     used_tokens_est: $used_tokens_est,
     utilization: $utilization,

@@ -89,7 +89,7 @@ write_manifest() {
   applied="$(_mcp_runtime_apply crystalium "$TEST_PROJECT" "$rendered")"
   [ "$(printf '%s' "$applied" | jq -r '.mcpServers.crystalium.command')" = "docker" ]
   args="$(printf '%s' "$applied" | jq -c '.mcpServers.crystalium.args')"
-  [ "$args" = '["run","--cpus","1.00","--memory","2g","--memory-swap","2g","--pids-limit","256","--rm","-i","example@sha256:abc","serve"]' ]
+  [ "$args" = '["run","--cpus","1.00","--memory","2g","--memory-swap","2g","--pids-limit","256","-e","HF_HUB_OFFLINE=1","--rm","-i","example@sha256:abc","serve"]' ]
   [ "$(printf '%s' "$args" | jq '[.[] | select(. == "--memory")] | length')" -eq 1 ]
 }
 
@@ -101,7 +101,7 @@ write_manifest() {
   [ "$(printf '%s' "$applied" | jq -r '.mcpServers.crystalium.command')" = "$EIDOLONS_ROOT/cli/src/mcp_launch.sh" ]
   [ -x "$(printf '%s' "$applied" | jq -r '.mcpServers.crystalium.command')" ]
   # crystalium ships a shell -> keepalive shell; the docker argv follows "--" verbatim.
-  [ "$(printf '%s' "$applied" | jq -c '.mcpServers.crystalium.args')" = '["crystalium","--keepalive","shell","--","run","--cpus","1.00","--memory","2g","--memory-swap","2g","--pids-limit","256","--rm","-i","example@sha256:abc","serve"]' ]
+  [ "$(printf '%s' "$applied" | jq -c '.mcpServers.crystalium.args')" = '["crystalium","--keepalive","shell","--","run","--cpus","1.00","--memory","2g","--memory-swap","2g","--pids-limit","256","-e","HF_HUB_OFFLINE=1","--rm","-i","example@sha256:abc","serve"]' ]
 }
 
 @test "distroless OCI MCPs use the server keepalive" {
@@ -178,4 +178,43 @@ write_manifest() {
   mcp_lock_upsert crystalium "$(_mcp_runtime_resolve crystalium "$TEST_PROJECT" | jq --argjson b "$base" '. as $r | $b | .runtime = $r')"
   run _mcp_runtime_is_current crystalium "$TEST_PROJECT"
   [ "$status" -eq 0 ]
+}
+
+@test "Crystalium small profiles avoid cold downloads and larger profiles retain online model loading" {
+  local profile config
+  for profile in minimal standard full unlimited; do
+    write_manifest "$profile"
+    config="$(_mcp_oci_expected_config crystalium 2.5.0 "$PWD")"
+    jq -e '.args[-2:] == ["/opt/eidolons/serve.py","serve"] and
+           any(.args[]; endswith("/crystalium-2.5.0:/opt/eidolons:ro"))' <<< "$config"
+    case "$profile" in
+      minimal|standard) jq -e '.args | index("HF_HUB_OFFLINE=1") != null' <<< "$config" ;;
+      *) jq -e '.args | index("HF_HUB_OFFLINE=1") == null' <<< "$config" ;;
+    esac
+  done
+  config="$(_mcp_oci_expected_config crystalium 2.1.0 "$PWD")"
+  jq -e '.args[-1] == "serve" and (.args[-2] | contains("file=sys.stderr")) and
+         all(.args[]; contains("/opt/eidolons") | not)' <<< "$config"
+}
+
+crystalium_live_roundtrip() {
+  [ "${EIDOLONS_TEST_LIVE_MCP:-}" = 1 ] || skip "opt in with EIDOLONS_TEST_LIVE_MCP=1 and a cached image"
+  write_manifest standard "" client
+  local config
+  config="$(HOME="$TEST_PROJECT" _mcp_oci_expected_config crystalium "$1" "$TEST_PROJECT")"
+  mkdir -p "$TEST_PROJECT/.crystalium/project"
+  # Use the generated client transport with a disposable HOME. No network,
+  # image acquisition, real memory, session sharing or project-supplied argv.
+  printf '%s' "$config" | jq -ce --arg data "$TEST_PROJECT/.crystalium/project:/root/.crystalium/project" '
+    select(.command=="docker" and (.args | index($data) != null)) |
+    .args |= (.[0:1] + ["--network","none","--pull","never"] + .[1:])
+  ' | python3 "$EIDOLONS_ROOT/cli/tests/crystalium_roundtrip.py"
+}
+
+@test "Crystalium 2.5.0 adapter keeps only the unexpired execution revision" {
+  crystalium_live_roundtrip 2.5.0
+}
+
+@test "Crystalium 2.5.1 keeps only the unexpired execution revision" {
+  crystalium_live_roundtrip 2.5.1
 }

@@ -1,0 +1,29 @@
+plan:
+  change_id: live-mcp-validation
+  baseline: 36a809bb7fe1ff805409bfb5f521245df92fde08
+  maker: vivi
+  checker: vigil
+  steps:
+    - id: AC-1
+      deliverable: Probe published MCP transports and compare paginated tools with the catalogue.
+      files: [cli/src/mcp_verify.sh, cli/src/mcp_probe.py]
+      tests: [mcp_verify, test_mcp_probe]
+    - id: AC-2
+      deliverable: Verify and restore Junction arguments within managed configuration.
+      files: [cli/src/lib_mcp_wiring.sh, cli/src/mcp_verify.sh]
+      tests: [mcp_junction_args, mcp_sync, mcp_use]
+    - id: AC-3
+      deliverable: Restrict Atlas index writes and keep Crystalium usable under bounded profiles.
+      files: [cli/src/harness_hook.sh, cli/src/lib_mcp.sh, cli/templates/mcp/crystalium.mcp.json.tmpl, cli/templates/mcp/crystalium-2.5.0/serve.py, cli/templates/mcp/crystalium-2.5.0/execution-ttl.diff]
+      tests: [harness, mcp_resources, crystalium_roundtrip, test_recall_active_only]
+    - id: AC-4
+      depends_on: [AC-1, AC-2, AC-3]
+      deliverable: Verify the five locked transports in the checkout and a disposable consumer.
+      files: [.mcp.json, eidolons.mcp.lock, docs/mcp.md, docs/cli-reference.md]
+      tests: [mcp_verify, mcp_wiring, mcp_launch]
+  validation:
+    commands:
+      - make lint schema token-budget
+      - make test
+      - EIDOLONS_NEXUS=$PWD cli/eidolons mcp verify --strict --probe --json
+    evidence: verification.md

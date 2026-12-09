@@ -13,7 +13,7 @@
 #   connected client) or "server" (distroless: the serve command idles on an
 #   open stdin). Default "server".
 catalogue_version: "1.4"
-updated_at: "2026-11-11T00:00:00Z"
+updated_at: "2026-12-09T00:53:26Z"
 mcps:
   - name: atlas-aci
     display_name: "Atlas-ACI"
@@ -204,10 +204,13 @@ mcps:
       type: ghcr
       image: "ghcr.io/rynaro/crystalium"
     versions:
-      latest: "2.5.0"
+      latest: "2.5.1"
       pins:
-        stable: "2.5.0"
+        stable: "2.5.1"
       releases:
+        "2.5.1":
+          digest: "sha256:bf0fe1b80b86d7499db3c49a05f36daacfb1eaae27aab90bbbf5d7f2a0a6feeb"
+          released_at: "2026-12-09T00:53:26Z"
         "2.5.0":
           digest: "sha256:8a6ce6dafc95b036e4cda752e42a3c54d8b0b5ad96cb0d62a391b0aefb100ae0"
           released_at: "2026-10-19T23:29:18Z"

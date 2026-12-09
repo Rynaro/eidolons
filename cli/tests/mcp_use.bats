@@ -222,3 +222,19 @@ EOF
   # Must NOT contain "older than" (that error belongs to mcp_upgrade).
   [[ ! "$output" =~ "older than" ]]
 }
+
+@test "mcp use: a lock-only version switch retains the server's Codex projection and receipt" {
+  setup_fake_curl_and_gh
+  seed_junction_lock_at_version 0.2.0
+  sed 's|hosts_wired: \[\]|hosts_wired: [".mcp.json", ".codex/config.toml"]|' eidolons.mcp.lock > updated.lock
+  mv updated.lock eidolons.mcp.lock
+  run eidolons mcp sync --repair-wiring
+  [ "$status" -eq 0 ]
+  grep -F 'junction@0.2.0/junction' .codex/config.toml
+  run eidolons mcp use junction@0.4.0
+  [ "$status" -eq 0 ]
+  grep -F 'junction@0.4.0/junction' .codex/config.toml
+  grep -F '.codex/config.toml' eidolons.mcp.lock
+  run eidolons mcp verify junction --strict --json
+  [ "$status" -eq 0 ]
+}

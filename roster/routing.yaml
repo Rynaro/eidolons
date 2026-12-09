@@ -60,7 +60,7 @@ eidolons:
     # happen", "walk me through Y", "investigate Z") scored 0 and dead-ended in
     # `clarify`. Additions below are all READ-ONLY intent, so a false positive
     # lands on the safest member of the roster.
-    trigger_verbs: ["map", "trace", "find where", "who calls", "call graph", "list entrypoints", "entrypoints", "audit", "explore", "where is", "scout", "understand the codebase", "make sense of", "where does", "how does", "how is", "walk me through", "investigate", "analyze", "inspect", "survey", "what depends on", "what uses", "read through", "look into", "understand how", "understand", "review the", "figure out how", "show me how", "what calls"]
+    trigger_verbs: ["map", "trace", "find where", "who calls", "call graph", "list entrypoints", "entrypoints", "audit", "explore", "where is", "scout", "understand the codebase", "make sense of", "where does", "how does", "how is", "walk me through", "investigate", "analyze", "inspect", "survey", "what depends on", "what uses", "read through", "look into", "understand how", "understand", "review the", "figure out how", "show me how", "explain what", "explain how", "tell me how", "what calls"]
     refuse_verbs: ["implement", "fix", "edit", "write", "commit", "deploy", "migrate", "refactor", "patch"]
     downstream: ["ramza", "vivi", "idg"]
   ramza:
@@ -308,6 +308,16 @@ signals:
     match: ["import", "lockfile", "lint autofix", "typo", "rename", "one-line", "single-line", "fixture", "snapshot", "dependency pin", "pin the version", "grep-replace", "search-replace", "path fix", "config key"]
     boost: { kupo: 0.15 }
     note: "localized micro-task marker → prefer the executor over the coder (Kupo-vs-Vivi tiebreak)"
+
+# Clause-leading verbs that explicitly request a phase. Order follows the
+# full pipeline. Incidental keyword matches alone never extend a template.
+phases:
+  - { eidolon: atlas, verbs: [scan, inspect, map, trace, explore, audit, investigate, analyze, survey, scout] }
+  - { eidolon: vigil, verbs: [diagnose, debug] }
+  - { eidolon: forge, verbs: [reason, compare, evaluate, weigh, deliberate, decide] }
+  - { eidolon: ramza, verbs: [spec, plan, design, decompose] }
+  - { eidolon: vivi, verbs: [implement, build, fix, refactor, patch, optimize, migrate] }
+  - { eidolon: idg, verbs: [document, summarize, chronicle, synthesize] }
 
 # ─── Chain templates (EIDOLONS.md §"Chain Templates") ───────────────────────────
 # Selected when ≥2 capability classes co-trigger. `requires_classes` lists the

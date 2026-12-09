@@ -1029,6 +1029,72 @@ mcp_wiring_reapply_all() {
   rm -f "$tmp_mcps"
 }
 
+# A checkout can carry a lock without a consumer manifest. Before changing
+# anything, validate all pins against the closed catalogue and locate the exact
+# cached Junction release. Never execute a command supplied by the checkout.
+# OCI rendering and runtime receipts then use the normal repair path below.
+mcp_wiring_prepare_relocation() {
+  local mode="$1" lock catalogue version cached bin old config expected entry
+  [ -f "$(mcp_lockfile)" ] || die "Offline wiring requires eidolons.mcp.lock or eidolons.yaml."
+  lock="$(mcp_lock_read)"
+  catalogue="$(yaml_to_json "$(mcp_catalogue_file)")"
+  if ! printf '%s' "$lock" | jq -e --argjson cat "$catalogue" '
+    (.mcps | type == "array" and length > 0) and
+    (.mcps | length == (unique_by(.name) | length)) and
+    all(.mcps[]; . as $pin |
+      any($cat.mcps[];
+        .name == $pin.name and .kind == $pin.kind and
+        (.versions.releases[$pin.version] != null) and
+        (if .kind == "binary" then .name == "junction"
+         else .kind == "oci-image" and .source.image == $pin.source.image and
+              .versions.releases[$pin.version].digest == $pin.integrity.value
+         end)))
+  ' >/dev/null 2>&1; then
+    die "Offline wiring requires distinct, published MCP pins matching the catalogue."
+  fi
+
+  config='{}'
+  if [ -f .mcp.json ]; then
+    config="$(jq -sce 'select(length == 1) | .[0] |
+      select(type == "object" and (.mcpServers == null or (.mcpServers | type == "object")))
+    ' .mcp.json 2>/dev/null)" || die "Invalid .mcp.json. Preserving existing wiring."
+    # An unrelated transport may use the same name. Only relocate generated
+    # commands. Junction must additionally match its receipt or the local pin.
+    if ! printf '%s' "$config" | jq -e --argjson pins "$lock" '
+      .mcpServers as $servers |
+      all($pins.mcps[]; . as $pin | $servers[$pin.name] as $server |
+        $server == null or
+        (if $pin.kind == "binary" then ($server.command | type == "string" and length > 0)
+         else ($server.command == "docker" or ($server.command | endswith("/mcp_launch.sh"))) and
+              ($server.args | type == "array" and
+                index($pin.source.image + "@" + $pin.integrity.value) != null)
+         end))
+    ' >/dev/null 2>&1; then
+      die "Unrecognized MCP command. Preserving user-owned .mcp.json wiring."
+    fi
+  fi
+  entry="$(printf '%s' "$lock" | jq -c '.mcps[] | select(.name == "junction")')"
+  [ -n "$entry" ] || return 0
+  version="$(printf '%s' "$entry" | jq -r '.version')"
+  cached="$CACHE_DIR/junction@$version"
+  bin="$cached/junction"
+  if [ ! -f "$bin" ] || [ ! -x "$bin" ]; then bin="$cached/bin/junction"; fi
+  if [ ! -f "$bin" ] || [ ! -x "$bin" ]; then
+    warn "junction@$version is missing from the local cache. Offline repair cannot install it."
+    [ "$mode" = preview ] && return 0
+    return 1
+  fi
+  old="$(printf '%s' "$entry" | jq -r '.target // empty')"
+  expected="$(_mcp_wiring_junction_config "$bin")" || return 1
+  _mcp_wiring_junction_primary "$mode" "$expected" "$old" || return 1
+  [ "$old" != "$bin" ] || return 0
+  info "junction@$version: binary wiring drift (lock target)"
+  [ "$mode" = repair ] || return 0
+  _mcp_binary_confirm_wired junction "$PWD" "$bin" || return 1
+  entry="$(printf '%s' "$entry" | jq --arg bin "$bin" '.target = $bin')"
+  mcp_lock_upsert junction "$entry"
+}
+
 # Read-only preview or explicit, offline repair of installed generated wiring.
 # Never install/upgrade an artifact or adopt user grants. Update only the runtime
 # receipt after successful repair; retain selected artifact and enforcement evidence.
@@ -1055,7 +1121,16 @@ mcp_wiring_reconcile() {
         mv "$temp" "$target"
       fi
     fi
-    if [ "$kind" = "oci-image" ]; then
+    if [ "$kind" = binary ] && [ "$name" = junction ]; then
+      target="$(mcp_lock_entry "$name" | jq -r '.target // empty')"
+      if [ -n "$target" ]; then
+        expected="$(_mcp_wiring_junction_config "$target")" || return 1
+        if manifest_exists; then
+          _mcp_wiring_junction_primary "$mode" "$expected" || return 1
+        fi
+        _mcp_wiring_secondary "$mode" "$name" "$expected" || return 1
+      fi
+    elif [ "$kind" = "oci-image" ]; then
       expected="$(_mcp_oci_expected_config "$name" "$version" "$(pwd)")" || return 1
       _mcp_wiring_secondary "$mode" "$name" "$expected" || return 1
       if ! _mcp_runtime_is_current "$name" "$(pwd)"; then
@@ -1106,18 +1181,55 @@ mcp_wiring_reconcile() {
   done <<< "$names"
 }
 
+_mcp_wiring_junction_config() {
+  jq -ce --arg bin "$1" '.mcpServers.junction | .command = $bin' \
+    "$_LIB_MCP_WIRING_DIR/../templates/mcp/junction.mcp.json.tmpl"
+}
+
+# The locked command establishes ownership. During relocation the previous
+# locked path is also accepted so both generated fields can move together.
+_mcp_wiring_junction_primary() {
+  local mode="$1" expected="$2" previous="${3:-}" config='{}' temp
+  if [ -f .mcp.json ]; then
+    config="$(jq -sce 'select(length == 1) | .[0] |
+      select(type == "object" and (.mcpServers == null or (.mcpServers | type == "object")))
+    ' .mcp.json 2>/dev/null)" || die "Invalid .mcp.json. Preserving existing wiring."
+  fi
+  if ! printf '%s' "$config" | jq -e --argjson expected "$expected" --arg previous "$previous" '
+    .mcpServers.junction |
+    . == null or ((.command | type == "string" and length > 0) and
+      (.command == $expected.command or .command == $previous))
+  ' >/dev/null 2>&1; then
+    die "Junction command differs from its receipt. Preserving user-owned .mcp.json wiring."
+  fi
+  if printf '%s' "$config" | jq -e --argjson expected "$expected" '
+    .mcpServers.junction | .command == $expected.command and .args == $expected.args
+  ' >/dev/null; then
+    return 0
+  fi
+  info "junction: binary wiring drift (.mcp.json)"
+  [ "$mode" = repair ] || return 0
+  temp="$(mktemp .mcp.json.XXXXXX)" || return 1
+  if ! printf '%s' "$config" | jq --argjson expected "$expected" '
+    .mcpServers.junction = ((.mcpServers.junction // {}) * $expected)
+  ' > "$temp" || ! mv "$temp" .mcp.json; then
+    rm -f "$temp"
+    return 1
+  fi
+}
+
 # Preview/repair host projections using their existing ownership boundaries.
 # JSON extras survive recursive merge; Codex owns only its marked MCP region.
 _mcp_wiring_secondary() {
   local mode="$1" name="$2" expected="$3" host target temp wanted
   local drift=0
   for host in cursor opencode codex; do
-    _mcp_host_is_wired "$host" "$(pwd)" || continue
     case "$host" in
       cursor) target=.cursor/mcp.json ;;
       opencode) target=opencode.json ;;
       codex) target=.codex/config.toml ;;
     esac
+    _mcp_host_is_wired "$host" "$PWD" "$name" || continue
     temp="$(mktemp)"
     if [ "$host" = codex ]; then
       if ! printf '%s' "$expected" | python3 "$_LIB_MCP_WIRING_DIR/mcp_codex_wiring.py" "$target" "$name" > "$temp"; then

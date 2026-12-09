@@ -76,12 +76,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ -n "$project_root" ]; then
-  [ -d "$project_root" ] || die "--project-root is not a directory: $project_root"
-  project_root="$(cd "$project_root" && pwd)"
-else
-  project_root="$(pwd)"
-fi
+mcp_enter_project "$project_root"
+project_root="$PWD"
 
 # Parse name[@version].
 case "$name_ver" in
@@ -118,9 +114,9 @@ case "$kind" in
   binary)
     # --no-pull is accepted and ignored for kind=binary (no OCI concept here).
     if [ "$force" = "true" ]; then
-      (cd "$project_root" && mcp_driver_binary_install "$mcp_name" "$mcp_ver" --force)
+      mcp_driver_binary_install "$mcp_name" "$mcp_ver" --force
     else
-      (cd "$project_root" && mcp_driver_binary_install "$mcp_name" "$mcp_ver")
+      mcp_driver_binary_install "$mcp_name" "$mcp_ver"
     fi
     ;;
   script)
@@ -135,7 +131,7 @@ esac
 # Apply after the per-kind driver returns success.
 # Soft failure: mcp_wiring_apply_for_mcp warns on individual file errors but
 # never aborts the parent command (see spec §10.4).
-(cd "$project_root" && mcp_wiring_apply_for_mcp "$mcp_name")
+mcp_wiring_apply_for_mcp "$mcp_name"
 
 # ─── ESL auto-assess self-escalation (M4-S1) ─────────────────────────────────
 # When the installed MCP is tonberry, fire 'eidolons mcp assess tonberry' once so

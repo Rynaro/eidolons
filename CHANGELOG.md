@@ -8,6 +8,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [4.10.0] — 2026-12-08 — Portable dispatch and live MCP validation
+
+### Added
+- `eidolons mcp verify --probe` checks live MCP tool discovery against published registrations. The default check stays offline.
+
+### Changed
+- Routing preserves explicit phases and named peers. Hooks send a shorter delegation instruction with the operation limits. SessionStart shares a 4,000-character budget across routing, policy and recall.
+- Offline MCP preview and repair can relocate projects with only a published lockfile. Managed Codex TOML edits now require Python 3.11+ for validation.
+- The nexus now tracks a portable Junction path and ignores generated launchers. After cloning the nexus, run `EIDOLONS_NEXUS="$PWD" ./cli/eidolons mcp sync --repair-wiring` to generate them from the lock.
+- Upgrade the default Crystalium pin to [2.5.1](https://github.com/Rynaro/crystalium/releases/tag/v2.5.1) (`sha256:bf0fe1b80b86d7499db3c49a05f36daacfb1eaae27aab90bbbf5d7f2a0a6feeb`) with a fix that keeps unexpired execution plans visible to recall and graph export.
+
+### Fixed
+- Offline repair restores missing Junction launch arguments. Atlas indexing runs offline with writes limited to its cache. Crystalium keeps logs off the MCP stream and avoids downloading embedding weights on smaller profiles. A compatibility adapter applies the execution-plan fix for existing Crystalium 2.5.0 locks.
+- Read-only instructions suppress edit routes and ESL proposals. TRANCE requires both stakes and complexity. Blocking ECL verification requires a successful check.
+- ECM respects project opt-out, updates managed host thresholds on reinstall and isolates meter state by session. Large tool results stay out of hook environment variables.
+- MCP operations honor the target project, preserve unrelated host settings and encode paths safely. Claude agent descriptors explicitly declare empty built-in tool lists when applicable.
+
 ## [4.9.0] — 2026-11-23 — OpenAI model refresh and atlas-aci graph query deadlines
 
 This minor release updates the standard and deep Codex defaults. With atlas-aci 3.1.0, graph queries and symbol searches have a configurable 20-second deadline.

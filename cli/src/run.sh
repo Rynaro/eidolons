@@ -37,7 +37,7 @@ Options:
   --verify <envelope>    Verify an incoming ECL hand-off envelope BEFORE routing
                          (mechanical SHA-256 gate; records the verdict on the
                          artifact). In block mode a failure refuses to route.
-  --verify-block         Run the --verify gate in block mode (ECL §6.2.2)
+  --verify-block         Require --verify <envelope> and a passing verdict
   --hook <host> --post-tool-use
                          ECM P1 meter-refresh hook mode (harness-internal):
                          reads the PostToolUse event JSON on stdin, refreshes
@@ -51,7 +51,7 @@ complexity flag AND a stakes flag both hold (never automatic).
 Examples:
   eidolons run "map the auth flow"
   eidolons run "ATLAS, please patch this file"          # → refusal reroute
-  eidolons run "design and implement the --json flag"   # → SPECTRA → APIVR-Δ
+  eidolons run "design and implement the --json flag"   # → RAMZA → Vivi
   eidolons run "map the entire monorepo" --surface-modules 9 --trance
 EOF
 }
@@ -64,6 +64,7 @@ SURFACE_MODULES=0
 TRANCE_TOKEN=false
 PRIOR_FAILURE=false
 VERIFY_ENVELOPE=""
+VERIFY_REQUIRED=false
 VERIFY_MODE="${EIDOLONS_ECL_VERIFY_MODE:-warn}"
 HOOK_HOST=""
 HOOK_SESSION_START=false
@@ -78,8 +79,13 @@ while [[ $# -gt 0 ]]; do
     --surface-modules) SURFACE_MODULES="${2:-0}"; shift 2 ;;
     --trance)          TRANCE_TOKEN=true; shift ;;
     --prior-failure)   PRIOR_FAILURE=true; shift ;;
-    --verify)          VERIFY_ENVELOPE="${2:-}"; shift 2 ;;
-    --verify-block)    VERIFY_MODE="block"; shift ;;
+    --verify)
+      if [[ -z "${2:-}" || "$2" == -* ]]; then
+        warn "--verify requires an envelope path"
+        exit 2
+      fi
+      VERIFY_ENVELOPE="$2"; shift 2 ;;
+    --verify-block)    VERIFY_MODE="block"; VERIFY_REQUIRED=true; shift ;;
     --hook)            HOOK_HOST="${2:-}"; shift 2 ;;
     --session-start)   HOOK_SESSION_START=true; shift ;;
     --stdin)           HOOK_STDIN=true; shift ;;
@@ -91,6 +97,56 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "$VERIFY_REQUIRED" == true && -z "$VERIFY_ENVELOPE" ]]; then
+  warn "--verify-block requires --verify <envelope>"
+  exit 2
+fi
+
+if [[ -n "$VERIFY_ENVELOPE" && -n "$HOOK_HOST" &&
+      ( "$HOOK_SESSION_START" == true || "$HOOK_POST_TOOL_USE" == true ) ]]; then
+  warn "--verify requires a routing request, not a session or tool event"
+  exit 2
+fi
+
+# ── ECL verification pre-step (roadmap #2) ────────────────────────────────────
+# When --verify <envelope> is given, mechanically verify the incoming hand-off
+# BEFORE routing. In block mode a tamper/integrity failure refuses to route at
+# all (ECL §6.2.2 enforced at the orchestration layer); in warn mode the verdict
+# is recorded on the artifact but routing proceeds.
+VERIFY_VERDICT=""
+if [[ -n "$VERIFY_ENVELOPE" ]]; then
+  # `|| _vrc=$?` keeps `set -e` from exiting on a block-mode failure (exit 3)
+  # before we can act on the verdict.
+  _vrc=0
+  _vjson="$(bash "$SELF_DIR/verify_envelope.sh" "$VERIFY_ENVELOPE" --mode "$VERIFY_MODE" --json 2>/dev/null)" || _vrc=$?
+  VERIFY_VERDICT="$(printf '%s' "$_vjson" | jq -r '.verdict // "error"' 2>/dev/null || echo "error")"
+  if [[ "$_vrc" -ne 0 || ( "$VERIFY_MODE" == block && "$VERIFY_VERDICT" != pass ) ]]; then
+    # A requested block gate is fail-closed: malformed input, an unavailable
+    # verifier, or an integrity rejection must never fall through to dispatch.
+    # Preserve the verifier's integrity code (3); use 2 for malformed/error.
+    if [[ "$_vrc" -eq 3 ]]; then
+      warn "ecl verify blocked [$VERIFY_VERDICT]: refusing to route a hand-off that fails integrity ($VERIFY_ENVELOPE). Correct the upstream artifact or re-run in warn mode."
+      exit 3
+    fi
+    warn "ecl verify failed [$VERIFY_VERDICT]: refusing to route because the requested verification gate did not complete ($VERIFY_ENVELOPE)."
+    exit 2
+  fi
+fi
+
+# Tool output can be larger than the OS argument/environment limit and
+# can contain secrets. Only these telemetry fields cross the exec boundary.
+_hook_telemetry() {
+  jq -cse '
+    select(length == 1) | .[0] | objects
+    | {session_id: (.session_id | select(type == "string" and length <= 512) // null),
+       transcript_path: (.transcript_path | select(type == "string" and length <= 4096) // null),
+       context_window: {
+         used_percentage: (.context_window.used_percentage | numbers // null),
+         context_window_size: (.context_window.context_window_size | numbers // null)
+       }}
+  ' 2>/dev/null
+}
+
 # ── Hook: session-start mode (no prompt required) ──────────────────────────
 if [[ -n "$HOOK_HOST" && "$HOOK_SESSION_START" == "true" ]]; then
   export HOOK_HOST HOOK_MODE="session_start" HOOK_EVENT_NAME="SessionStart"
@@ -101,9 +157,9 @@ fi
 
 # ── Hook: PostToolUse mode (ECM P1, T-F) — meter refresh; inject only on a
 # zone transition (evidence C6). No prompt required; reads the tool-call
-# event JSON on stdin and hands it to harness_hook.sh untouched. ─────────────
+# event on stdin. Discard tool data before launching the adapter. ───────────
 if [[ -n "$HOOK_HOST" && "$HOOK_POST_TOOL_USE" == "true" ]]; then
-  _ptu_stdin="$(cat 2>/dev/null || true)"
+  _ptu_stdin="$(_hook_telemetry)" || exit 0
   export HOOK_HOST HOOK_MODE="post_tool_use" HOOK_EVENT_NAME="PostToolUse"
   export ARTIFACT_JSON="" PROMPT="" HOOK_STDIN_INPUT="$_ptu_stdin"
   bash "$SELF_DIR/harness_hook.sh"
@@ -113,9 +169,11 @@ fi
 # ── Hook: stdin mode — read prompt from event JSON on stdin ───────────────
 HOOK_STDIN_INPUT=""
 if [[ -n "$HOOK_HOST" && "$HOOK_STDIN" == "true" ]]; then
-  HOOK_STDIN_INPUT="$(cat 2>/dev/null || true)"
-  if command -v jq >/dev/null 2>&1 && [[ -n "$HOOK_STDIN_INPUT" ]]; then
-    _stdin_prompt="$(printf '%s' "$HOOK_STDIN_INPUT" | jq -r '.prompt // empty' 2>/dev/null || true)"
+  _event="$(cat 2>/dev/null || true)"
+  if command -v jq >/dev/null 2>&1 && [[ -n "$_event" ]]; then
+    HOOK_STDIN_INPUT="$(printf '%s' "$_event" | _hook_telemetry)" || exit 0
+    _stdin_prompt="$(printf '%s' "$_event" | jq -r '.prompt // empty' 2>/dev/null || true)"
+    unset _event
     if [[ -n "$_stdin_prompt" ]]; then
       PROMPT="$_stdin_prompt"
     fi
@@ -138,31 +196,6 @@ if [[ -z "${PROMPT// }" ]]; then
 fi
 
 [[ -f "$ROUTING_FILE" ]] || die "Routing data not found: $ROUTING_FILE"
-
-# ── ECL verification pre-step (roadmap #2) ────────────────────────────────────
-# When --verify <envelope> is given, mechanically verify the incoming hand-off
-# BEFORE routing. In block mode a tamper/integrity failure refuses to route at
-# all (ECL §6.2.2 enforced at the orchestration layer); in warn mode the verdict
-# is recorded on the artifact but routing proceeds.
-VERIFY_VERDICT=""
-if [[ -n "$VERIFY_ENVELOPE" ]]; then
-  # `|| _vrc=$?` keeps `set -e` from exiting on a block-mode failure (exit 3)
-  # before we can act on the verdict.
-  _vrc=0
-  _vjson="$(bash "$SELF_DIR/verify_envelope.sh" "$VERIFY_ENVELOPE" --mode "$VERIFY_MODE" --json 2>/dev/null)" || _vrc=$?
-  VERIFY_VERDICT="$(printf '%s' "$_vjson" | jq -r '.verdict // "error"' 2>/dev/null || echo "error")"
-  if [[ "$_vrc" -ne 0 ]]; then
-    # A requested block gate is fail-closed: malformed input, an unavailable
-    # verifier, or an integrity rejection must never fall through to dispatch.
-    # Preserve the verifier's integrity code (3); use 2 for malformed/error.
-    if [[ "$_vrc" -eq 3 ]]; then
-      warn "ecl verify blocked [$VERIFY_VERDICT]: refusing to route a hand-off that fails integrity ($VERIFY_ENVELOPE). Correct the upstream artifact or re-run in warn mode."
-      exit 3
-    fi
-    warn "ecl verify failed [$VERIFY_VERDICT]: refusing to route because the requested verification gate did not complete ($VERIFY_ENVELOPE)."
-    exit 2
-  fi
-fi
 
 ROUTING_JSON="$(yaml_to_json "$ROUTING_FILE")"
 
@@ -201,27 +234,6 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
 . as $R
 | $R.thresholds as $T
 | ($R.eidolons | to_entries) as $entries
-# Step 1 — classify: count distinct trigger phrases per Eidolon; flag named.
-| ($entries | map(
-    .key as $nm | .value as $v
-    | { name: $nm,
-        class: $v.capability_class,
-        default_for_class: ($v.default_for_class // null),
-        model_tier: ($v.suggested_tier // $v.model_tier // "standard"),
-        downstream: ($v.downstream // []),
-        refuse: ($v.refuse_verbs // []),
-        # Explicit negative intent is an authority boundary, not a weak
-        # routing hint. A read-only audit that says "do not implement" must
-        # not wake a coder merely because it contains an implementation verb.
-        prohibited_write: ($prompt | test("\\b(do not|don't|never|without)\\b[^.!?]{0,80}\\b(fix|implement|build|patch|write|change|edit|modify|refactor|delete)\\b")),
-        raw: (if ($v.capability_class == "coder" and ($prompt | test("\\b(do not|don't|never|without)\\b[^.!?]{0,80}\\b(fix|implement|build|patch|write|change|edit|modify|refactor|delete)\\b")))
-              then 0 else ([ $v.trigger_verbs[] | select(. as $t | hasword($prompt; $t)) ] | length) end),
-        named: (hasword($prompt; $nm) and (($v.capability_class != "coder") or (($prompt | test("\\b(do not|don't|never|without)\\b[^.!?]{0,80}\\b(fix|implement|build|patch|write|change|edit|modify|refactor|delete)\\b")) | not))) })) as $s0
-# base curve + explicit-name bonus
-| ($s0 | map(. + {
-    base: ((if .raw==0 then 0 elif .raw==1 then 0.8 elif .raw==2 then 0.9 else 0.97 end)
-           + (if .named then 0.5 else 0 end))
-  })) as $s1
 # Step 1b — confidence signals (+ --prior-failure context).
 #
 # FORM PREDICATES (routing-recall-gap round 2). Two signals need to know
@@ -307,19 +319,77 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
 | ((($p_first | endswith("?")) or $is_opener)
    and ($is_modal_request | not)
    and ($is_imperative_head | not)) as $is_question
+# Use one authority decision for scoring, refusal, fallback and the host.
+# Keep negated edits out of the scout's refusal test. Never derive a grant
+# from the selected member, a model tier or an installed tool.
+| "\\b(fix|implement|build|patch|write|change|edit|modify|refactor|delete|create|remove|rename|replace|update|add|extend|optimize|migrate|rewrite|bump|swap|append|wire|clean up|make tests pass|hook up|port the|pin dependency|pin the version|autofix lint|correct the spelling|point the import|search-replace|grep-replace)\\b" as $write
+| ($prompt | gsub("’"; "'")) as $normalized
+| "\\b(do not|don't|never|without)\\s+" as $negative
+# A prohibition on delivery alone still permits a requested local edit.
+| (["commit","deploy"] | map(. as $op | select($normalized | test($negative + $op + "\\b")))) as $restricted
+| ($normalized | gsub($negative + "(commit|deploy)\\b"; " ")) as $local_intent
+| (($local_intent | test("\\b(read[ -]only|no ((file|code|source|repository) )?(writes?|edits?|changes?|modifications?))\\b"))
+   or ($local_intent | test($negative + "([^,;.!?]{0,80}\\s)?(" + $write + "|\\b(changing|editing|modifying|writing|mak(e|ing) (any )?((code|file) )?changes|touch(ing)? (the )?(files|code)|code)\\b)"))) as $forbids_write
+# A how-to question can join topics with "and" without requesting work.
+# Leave a following independent directive ("then implement it") intact.
+| ($local_intent | gsub("\\b(how (to|can i|do i|should i|would i|can we|do we)|whether to)\\b.*?(?=[,;.!?\\n]|\\bthen\\b|$)"; "")) as $directives
+# Recognize actions at clause heads. Strip optional courtesy and attribution
+# tokens so "have APIVR-Δ implement" and "Vivi implement" work.
+| ($R.eidolons | keys) as $members
+| ([$directives | splits("[,;.!?\\n]|\\b(and|then|but)\\b")
+    | sub("^\\s*((please|then|and|can you|could you|would you|will you|can we|could we|you need to|have|ask|i want you to|i need you to|we need to|i need to|let's|just)\\s+)*"; "")
+    | if (([scan("^[a-z]+")][0]) as $first | $members | index($first) != null)
+      then sub("^[a-z]+(-[Δδ])?[: ]+\\s*(to\\s+)?"; "") else . end
+    | select(length > 0)]) as $clauses
+| [$clauses[] | scan("^[a-z]+")] as $heads
+| [ $R.phases[]? | select(.verbs | any(. as $v | $heads | index($v) != null))
+    | .eidolon ] as $explicit
+# A verb mentioned in advice or a failure report grants nothing.
+| ($clauses | any(test("^" + $write) or test("^code\\s+"))) as $requests_write
+| ($is_question and ($requests_write | not)) as $inquiry
+| ($forbids_write or ($requests_write | not)) as $read_only
+# Preserve the established forensic chain on a build failure report.
+# Its proposed fix still requires permission before a host may edit.
+| ((($forbids_write or $inquiry) | not) and $heads == ["the"] and
+   ($local_intent | test("^the build (broke|failed|fails)\\b"))) as $build_failure
+| (if $read_only and ($build_failure | not) then ($local_intent | gsub($write; " "))
+   else $local_intent end) as $intent
+# Step 1 — classify. Phase verbs also recognize narrow imperatives such as
+# "scan" and "reason" that would be too broad as whole-prompt triggers.
+| ($entries | map(
+    .key as $nm | .value as $v
+    | (($read_only and ($v.capability_class == "executor" or
+                        ($v.capability_class == "coder" and ($build_failure | not))))
+       or ($v.capability_class == "coder" and ($v.refuse_verbs // [] | any(. as $r | hasword($intent; $r))))) as $blocked
+    | { name: $nm,
+        class: $v.capability_class,
+        default_for_class: ($v.default_for_class // null),
+        model_tier: ($v.suggested_tier // $v.model_tier // "standard"),
+        downstream: ($v.downstream // []),
+        refuse: ($v.refuse_verbs // []),
+        prohibited_write: $blocked,
+        raw: (if $blocked then 0 else
+          [([ $v.trigger_verbs[] | select(. as $t | hasword($intent; $t)) ] | length),
+           (if ($explicit | index($nm)) != null then 1 else 0 end)] | max end),
+        named: (($blocked | not) and hasword($intent; $nm)) })) as $s0
+# base curve + explicit-name bonus
+| ($s0 | map(. + {
+    base: ((if .raw==0 then 0 elif .raw==1 then 0.8 elif .raw==2 then 0.9 else 0.97 end)
+           + (if .named then 0.5 else 0 end))
+  })) as $s1
 | ([ $prompt | split(" ")[]
      | select((test("[A-Za-z]") and test("/"))
               or test("^[A-Za-z0-9_.-]+\\.[A-Za-z0-9]+$")) ] | length > 0) as $has_path
 | ([ $R.signals[]
      | select((.match as $m | any($m[]; . as $mp | hasword($prompt; $mp)))
               or (.id == "prior_apivr_failure" and $ctx.prior_failure))
-     | select((.requires_question_form // false) | not or $is_question)
+     | select(((.requires_question_form // false) | not) or $inquiry)
      | select((.skip_if_path // false) | not or ($has_path | not)) ]) as $fired
 | (([ $fired[] | .boost | to_entries[] ]
      | group_by(.key)
      | map({key: .[0].key, value: (map(.value) | add)})
      | from_entries)) as $boost
-| ($s1 | map(. + { score: (if ((.prohibited_write == true) and (.class == "coder"))
+| ($s1 | map(. + { score: (if .prohibited_write
                                 then 0 else (.base + ($boost[.name] // 0)) end) })) as $scored
 | ($scored | sort_by(-.score)) as $ranked
 # default_for_class tiebreak (V15): among members tied at the TOP score (e.g. two
@@ -346,7 +416,7 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
    then ([ $ranked[] | select(.name == $declared_fallback_name) ] | .[0])
    else null end) as $declared_fallback_entry
 | ($declared_fallback_entry != null
-   and (($declared_fallback_entry.refuse | any(. as $r | hasword($prompt; $r))) | not)) as $declared_fallback_usable
+   and (($declared_fallback_entry.refuse | any(. as $r | hasword($intent; $r))) | not)) as $declared_fallback_usable
 | (if $gate_triggered
    then (if $declared_fallback_usable
          then $declared_fallback_entry
@@ -365,9 +435,8 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
 | ([ $contenders[] | .class ] | unique) as $classes
 # Step 4 inputs — flags. Stakes = a stakes-marked signal OR explicit TRANCE token.
 | (($fired | any(.stakes == true)) or ($ctx.trance_token == true)) as $stakes
-| (($ctx.surface_files >= $T.surface_files)
-   or ($ctx.surface_modules >= $T.surface_modules)
-   or ($ctx.trance_token == true)) as $complexity
+| (($ctx.surface_files > $T.surface_files)
+   or ($ctx.surface_modules > $T.surface_modules)) as $complexity
 # Chain template — only when ≥2 capability classes co-trigger AND a template's
 # requires_classes ⊆ present classes (most specific wins); else null.
 | (if ($classes | length) >= 2
@@ -375,9 +444,21 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
            | select([.requires_classes[] | . as $c | ($classes | index($c))] | all)
            | . + {spec: (.requires_classes | length)} ]
          | sort_by(-.spec) | if length > 0 then .[0] else null end)
-   else null end) as $chain
-| (reduce ($scored | sort_by(-.score)[]) as $candidate ({};
-     if ($candidate.named and (($candidate.refuse | any(. as $r | hasword($prompt; $r))) | not))
+   else null end) as $matched
+# Fill only genuinely requested missing phases, in the roster's pipeline
+# order. Keep implicit steps such as the planner in decide-then-implement.
+| [ $explicit[] as $step | $R.eidolons[$step].capability_class as $class
+    | select($classes | index($class) != null) | $class ] as $wanted
+| (($matched.steps // []) | map($R.eidolons[.].capability_class)) as $covered
+| (if ($wanted | length) >= 2 and (($wanted - $covered) | length) > 0
+   then { name: "explicit-phases", when: "ordered requested phases",
+          steps: [ $R.phases[].eidolon as $step
+                   | $R.eidolons[$step].capability_class as $class
+                   | select(($wanted + $covered) | index($class) != null)
+                   | $step ] }
+   else $matched end) as $chain
+| (reduce ($scored | sort_by(.score)[]) as $candidate ({};
+     if ($candidate.named and (($candidate.refuse | any(. as $r | hasword($intent; $r))) | not))
      then .[$candidate.class] = $candidate.name else . end)) as $named_for_class
 | (if $chain == null then null
    else $chain + {resolved_steps: [ $chain.steps[] as $step
@@ -386,11 +467,11 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
    end) as $resolved_chain
 # Step 3 — refusal immutability: a NAMED Eidolon that refuses (V11) OR the top
 # Eidolon refusing reroutes to the highest-scoring NON-refusing Eidolon.
-| ([ $scored[] | select(.named and (.refuse | any(. as $r | hasword($prompt; $r)))) ]
+| ([ $scored[] | select(.named and (.refuse | any(. as $r | hasword($intent; $r)))) ]
    | if length > 0 then .[0] else null end) as $named_refuser
-| ($top.refuse | any(. as $r | hasword($prompt; $r))) as $top_refuses
+| ($top.refuse | any(. as $r | hasword($intent; $r))) as $top_refuses
 | (if ($named_refuser != null or $top_refuses)
-   then ([ $ranked[] | select((.refuse | any(. as $r | hasword($prompt; $r))) | not) ]
+   then ([ $ranked[] | select(.score >= $T.tau_standard) | select((.refuse | any(. as $r | hasword($intent; $r))) | not) ]
          | if length > 0 then .[0] else null end)
    else null end) as $reroute
 | ($named_refuser // $top) as $refuser
@@ -424,7 +505,7 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
        clarification_request: null,
        refusal_rerouting: true,
        assumptions: ["[DECISION] \($refuser.name) would refuse this intent; rerouted to \($reroute.name)"] }
-   elif $top.score >= $T.tau_standard
+   elif ($top_refuses | not) and $top.score >= $T.tau_standard
    then  # single dispatch (V1, V4, V6, V9)
      { decision: "dispatch",
        selected: [$top.name],
@@ -446,14 +527,16 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
        escalation: null,
        fallthrough_reason: $fallthrough_reason,
        confidence: ($top.score | if . > 1 then 1 else . end),
-       clarification_request: "No Eidolon scored ≥ \($T.tau_standard). Clarify: (1) read-only or write? (2) which file/area? (3) decision, build, or debug?",
+       clarification_request: (if $forbids_write
+         then "Read-only. No edits or mutating tools. Which area, if any, should be inspected?"
+         else "No Eidolon scored ≥ \($T.tau_standard). Clarify: (1) read-only or write? (2) which file/area? (3) decision, build, or debug?" end),
        refusal_rerouting: false,
        assumptions: ["below tau_standard; not dispatching"] }
    end) as $base
 # Step 4 — tier. Default standard. TRANCE only when complexity AND stakes hold,
 # and never for a clarify/empty selection.
 | ($base + {
-    tier: (if ($complexity and $stakes and (($base.selected | length) > 0)) then "trance" else "standard" end)
+    tier: (if ($complexity and $stakes and $base.confidence >= ($T.tau_trance // 0.8) and (($base.selected | length) > 0)) then "trance" else "standard" end)
   }) as $withtier
 | $withtier
 | . + { assumptions: (.assumptions
@@ -466,6 +549,13 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
 | (if (.tier == "trance") and ($R.trance != null)
    then . + { model_tier_lead: $R.trance.lead_tier, model_tier_workers: $R.trance.workers_tier }
    else . end)
+| . + {route_contract: {
+    version: "1.0",
+    requested_operations: (if $requests_write then ["read", "write"] else ["read"] end),
+    forbidden_operations: ($restricted + (if $forbids_write then ["write"] else [] end)),
+    authorized_operations: (if $requests_write and ($read_only | not) then ["read", "write"] else ["read"] end),
+    enforcement: "advisory-until-host-enforced"
+  }}
 | { _scores: ($ranked | map({name, class, score: (.score | if . > 1 then 1 else . end), raw, named})) } + .
 JQ
 
@@ -489,7 +579,7 @@ ARTIFACT="$(printf '%s' "$ROUTING_JSON" | jq \
 # EIDOLONS_NEXUS, installed -> $EIDOLONS_HOME/nexus). Fail-open: a
 # missing/non-executable extractor, or any extractor failure, keeps the
 # existing clarify behavior — the router must never crash on this branch.
-_GILGAMESH_DECISION="$(printf '%s' "$ARTIFACT" | jq -r '.decision')"
+_GILGAMESH_DECISION="$(printf '%s' "$ARTIFACT" | jq -r 'select(.route_contract.forbidden_operations | index("write") == null) | .decision')"
 if [[ "$_GILGAMESH_DECISION" == "clarify" ]]; then
   _PREDICATE_EXTRACTOR="$NEXUS/scripts/dispatch-predicate-extractor.sh"
   if [[ -x "$_PREDICATE_EXTRACTOR" ]]; then
@@ -525,23 +615,6 @@ if [[ -n "$VERIFY_ENVELOPE" ]]; then
     '. + {incoming_verify: {verdict:$vv, mode:$vm, envelope:$ve}}')"
 fi
 
-# ── PL-02 — explicit authorization contract and semantic decision digest ─────
-# Routing may infer a useful worker, but it must not turn that inference into
-# authority.  Make the requested and prohibited operation sets visible to every
-# adapter.  In particular, a negative write instruction is represented as an
-# explicit boundary even if a downstream host cannot enforce it itself.
-_ROUTE_AUTHORIZATION="$(jq -n --arg prompt "$PROMPT_LC" '
-  ($prompt | test("\\b(fix|implement|build|patch|write|change|edit|modify|refactor|delete|create|remove)\\b")) as $requests_write
-  | ($prompt | test("\\b(do not|don.t|never|without)\\b[^.!?]{0,80}\\b(fix|implement|build|patch|write|change|edit|modify|refactor|delete|create|remove)\\b")) as $forbids_write
-  | {
-      version: "1.0",
-      requested_operations: (if $requests_write then ["read", "write"] else ["read"] end),
-      forbidden_operations: (if $forbids_write then ["write"] else [] end),
-      authorized_operations: (if $forbids_write then ["read"] elif $requests_write then ["read", "write"] else ["read"] end),
-      enforcement: "advisory-until-host-enforced"
-    }
-')"
-
 # A receipt is evidence about configured capability, never a grant of write
 # authority.  Keep only a path/state reference here so the route stays portable
 # and the semantic digest does not depend on receipt observation timestamps.
@@ -549,9 +622,8 @@ _READINESS_PATH=".eidolons/.readiness/receipt.json"
 _READINESS_STATE="missing"
 [[ -f "$_READINESS_PATH" ]] && _READINESS_STATE="present"
 ARTIFACT="$(printf '%s' "$ARTIFACT" | jq \
-  --argjson authorization "$_ROUTE_AUTHORIZATION" \
   --arg readiness_path "$_READINESS_PATH" --arg readiness_state "$_READINESS_STATE" \
-  '. + {route_contract: ($authorization + {capability_evidence:{receipt:$readiness_path,state:$readiness_state}})}')"
+  '.route_contract.capability_evidence = {receipt:$readiness_path,state:$readiness_state}')"
 
 # Hash the canonical decision, excluding diagnostic scores and transport-only
 # verification envelope data.  This is deliberately a route semantic digest,
@@ -588,7 +660,7 @@ _telemetry_dispatch_stamp() {
   if [[ -n "$HOOK_STDIN_INPUT" ]] && command -v jq >/dev/null 2>&1; then
     local _sid_from_hook
     _sid_from_hook="$(printf '%s' "$HOOK_STDIN_INPUT" | jq -r '.session_id // empty' 2>/dev/null || true)"
-    if [[ -n "$_sid_from_hook" ]]; then
+    if [[ "$_sid_from_hook" =~ ^[a-zA-Z0-9_.-]+$ ]]; then
       _sid="$_sid_from_hook"
     fi
   fi

@@ -871,7 +871,10 @@ EOF
   run bash "$EIDOLONS_ROOT/cli/src/mcp_uninstall.sh" junction
   [ "$status" -eq 0 ]
   # The managed section or config.toml should not contain junction entry.
-  ! grep -qF "[mcp_servers.junction]" .codex/config.toml 2>/dev/null || true
+  if [ -f .codex/config.toml ]; then
+    run grep -F '[mcp_servers.junction]' .codex/config.toml
+    [ "$status" -eq 1 ]
+  fi
 }
 
 # OCI driver cursor test (R10-1).
@@ -1187,4 +1190,127 @@ _assert_identity_mount_args() {
   [ -f ".mcp.json" ]
 
   _assert_identity_mount_args atomos "$PWD"
+}
+
+@test "mcp --project-root scopes OCI install, use and uninstall to the selected project" {
+  setup_fake_docker_for_oci
+  local target="other project"
+  mkdir -p "$target"
+  (cd "$target" && seed_manifest_with_hosts codex)
+  printf 'mcps: []\n' > eidolons.mcp.lock
+  cp eidolons.mcp.lock caller.lock
+
+  run eidolons mcp install atomos@0.2.0 --no-pull --project-root "$target"
+  [ "$status" -eq 0 ]
+  cmp eidolons.mcp.lock caller.lock
+  [ ! -e .mcp.json ] && [ ! -e .codex ]
+  [ "$(yq '.mcps[0].version' "$target/eidolons.mcp.lock")" = 0.2.0 ]
+  grep -qF '[mcp_servers.atomos]' "$target/.codex/config.toml"
+
+  run eidolons mcp use atomos@0.1.0 --no-pull --project-root "$target"
+  [ "$status" -eq 0 ]
+  cmp eidolons.mcp.lock caller.lock
+  [ "$(yq '.mcps[0].version' "$target/eidolons.mcp.lock")" = 0.1.0 ]
+
+  printf '\n[profiles.personal]\nmodel = "untouched"\n' >> "$target/.codex/config.toml"
+  run eidolons mcp uninstall atomos --project-root "$target"
+  [ "$status" -eq 0 ]
+  cmp eidolons.mcp.lock caller.lock
+  [ ! -e "$target/eidolons.mcp.lock" ]
+  jq -e '.mcpServers | has("atomos") | not' "$target/.mcp.json"
+  python3 -c 'import sys,tomllib; assert tomllib.load(open(sys.argv[1],"rb")) == {"profiles":{"personal":{"model":"untouched"}}}' "$target/.codex/config.toml"
+}
+
+@test "mcp render: metacharacters remain literal in OCI, Codex and Atlas mounts and drift checks" {
+  setup_fake_docker_for_oci
+  local target="$PWD/"'A & B | "literal" \ __HOME__'
+  mkdir -p "$target"
+  (cd "$target" && seed_manifest_with_hosts codex)
+  run eidolons mcp install atomos@0.2.0 --no-pull --project-root "$target"
+  [ "$status" -eq 0 ]
+  (cd "$target" && _assert_identity_mount_args atomos "$PWD")
+  run eidolons mcp install atlas-aci --no-pull --project-root "$target"
+  [ "$status" -eq 0 ]
+  jq -e --arg root "$target" '.mcpServers["atlas-aci"].args |
+    index($root + ":/repo:ro") != null and index($root + "/.atlas/memex:/memex") != null' "$target/.mcp.json"
+  (cd "$target" && python3 - <<'PY'
+import json, tomllib
+with open('.codex/config.toml', 'rb') as f:
+    actual = tomllib.load(f)['mcp_servers']
+with open('.mcp.json') as f:
+    assert actual == json.load(f)['mcpServers']
+PY
+  )
+  run bash -c 'cd "$1"; . "$EIDOLONS_ROOT/cli/src/lib.sh"; . "$EIDOLONS_ROOT/cli/src/lib_mcp.sh"
+    _mcp_oci_config_is_current atomos 0.2.0 "$PWD" &&
+    _mcp_oci_config_is_current atlas-aci "$(mcp_lock_entry atlas-aci | jq -r .version)" "$PWD"' _ "$target"
+  [ "$status" -eq 0 ]
+}
+
+@test "mcp install: user-owned Codex table blocks registration before primary config or lock writes" {
+  setup_fake_docker_for_oci
+  seed_manifest_with_hosts codex
+  mkdir -p .codex
+  printf '[mcp_servers."atomos"]\ncommand = "my-atomos"\n' > .codex/config.toml
+  cp .codex/config.toml before.toml
+  run eidolons mcp install atomos@0.2.0 --no-pull --force
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Codex"* ]]
+  cmp before.toml .codex/config.toml
+  [ ! -e .mcp.json ]
+  [ ! -e eidolons.mcp.lock ]
+}
+
+@test "mcp install: updating one managed Codex server preserves extra settings and other servers" {
+  setup_fake_docker_for_oci
+  seed_manifest_with_hosts codex
+  mkdir -p .codex
+  cat > .codex/config.toml <<'TOML'
+# eidolon:mcp start
+[mcp_servers.atomos]
+command = "old"
+startup_timeout_sec = 75
+[mcp_servers.atomos.env]
+MY_SETTING = "keep"
+[mcp_servers.other]
+command = "untouched"
+# eidolon:mcp end
+[profiles.personal]
+model = "mine"
+TOML
+  run eidolons mcp install atomos@0.2.0 --no-pull
+  [ "$status" -eq 0 ]
+  python3 - <<'PY'
+import json, tomllib
+with open('.codex/config.toml', 'rb') as f:
+    parsed = tomllib.load(f)
+with open('.mcp.json') as f:
+    expected = json.load(f)['mcpServers']['atomos']
+assert parsed['mcp_servers']['atomos'] == dict(expected, startup_timeout_sec=75, env={'MY_SETTING':'keep'})
+assert parsed['mcp_servers']['other'] == {'command':'untouched'}
+assert parsed['profiles']['personal'] == {'model':'mine'}
+PY
+  cp .codex/config.toml before.toml
+  run eidolons mcp install atomos@0.2.0 --no-pull --force
+  [ "$status" -eq 0 ]
+  cmp before.toml .codex/config.toml
+}
+
+@test "mcp render: a same-digest reinstall repairs stale mounts without copying private env to Codex" {
+  setup_fake_docker_for_oci
+  mkdir 'A & B'
+  cd 'A & B'
+  seed_manifest_with_hosts codex
+  run eidolons mcp install atomos@0.2.0 --no-pull
+  [ "$status" -eq 0 ]
+  _assert_identity_mount_args atomos "$PWD"
+  jq '.mcpServers.atomos |= (.env.PRIVATE = "local" | .args |= map(gsub(" & "; " __PROJECT_ROOT__ ")))' .mcp.json > stale
+  mv stale .mcp.json
+  run eidolons mcp install atomos@0.2.0 --no-pull
+  [ "$status" -eq 0 ]
+  _assert_identity_mount_args atomos "$PWD"
+  jq -e '.mcpServers.atomos.env.PRIVATE == "local"' .mcp.json
+  run eidolons mcp install atomos@0.2.0 --no-pull
+  [ "$status" -eq 0 ]
+  ! grep -F PRIVATE .codex/config.toml
 }
