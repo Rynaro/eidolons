@@ -8,6 +8,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.0.0] — 2026-12-09 — Installed-agent routing and canonical planning and coding seats
+
+### Breaking changes
+
+- RAMZA is the canonical planner and Vivi is the canonical coder. SPECTRA and APIVR-Δ have been retired from the catalogue, presets and tool grants. Existing projects can use `eidolons remove spectra` or `eidolons remove apivr` to archive the retired installation and its pins before installing the successor at its own stable release. See the [migration guide](https://github.com/Rynaro/eidolons/blob/v5.0.0/MIGRATION.md).
+- `eidolons run` requires declared and locked members, installed persona and spec files, and an agent adapter for every step on a common host. An unavailable step withholds the entire chain. Use `--host HOST` to select a host and `--preview` to simulate routes from the catalogue.
+- Custom compliance suites must declare `expected_dispatch` as an ordered array for every prompt. Controls use an empty array. Incomplete sessions and missing, extra or reversed dispatches fail. At multiple repeats, `--gate` uses the share of routed prompts that passed every repeat.
+
+### Fixed
+
+- Routing distinguishes a requested planning step from mentions of a plan in a file or task description. Host instructions retain scoped edit restrictions and withhold operations that require approval.
+- Scoped release verification recognizes a valid early match in large lockfiles, including on Ubuntu.
+
 ## [4.11.0] — 2026-12-09 — Repeatable repair evaluation and bounded Atlas search
 
 ### Changed
