@@ -8,6 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.1.0] — 2026-12-09 — Reproducible RAMZA → Vivi qualification
+
+### Added
+
+- Run `eidolons eval chain --out ./chain-run` to qualify RAMZA and Vivi on a Python coding task in two live Codex sessions. The v5.1.0 command installs and verifies the v5.0.0 worker CLI, RAMZA 1.1.0 and Vivi 1.4.0. Each worker checks its CLI path and version before starting. Vivi receives RAMZA’s complete plan.
+- Replay the frozen patch without a model call using `eidolons eval chain --verify ./chain-run --expect-sha256 "$PATCH_SHA256"`. The checker rebuilds a clean baseline and grades the patch in a digest-pinned Docker image. Replay needs only the saved patch, receipt and independently retained digest. [Usage and prerequisites](https://github.com/Rynaro/eidolons/blob/v5.1.0/docs/cli-reference.md#eidolons-eval-chain)
+
 ## [5.0.0] — 2026-12-09 — Installed-agent routing and canonical planning and coding seats
 
 ### Breaking changes

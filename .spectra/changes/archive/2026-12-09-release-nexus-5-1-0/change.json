@@ -1,0 +1,46 @@
+{
+  "esl_version": "1.1",
+  "change_id": "release-nexus-5-1-0",
+  "status": "archived",
+  "tier": "lite",
+  "maker": "vivi",
+  "checker": "kupo",
+  "acceptance_checks": [
+    {
+      "id": "AC-1",
+      "given": "The release candidate is prepared.",
+      "when": "Its version-bearing surfaces are inspected.",
+      "then": "VERSION, CLI output, changelog release heading, and intended tag agree on 5.1.0 / v5.1.0.",
+      "verify_method": "Inspect files and run the CLI version command before tagging."
+    },
+    {
+      "id": "AC-2",
+      "given": "PR #678 introduces the public eval chain command.",
+      "when": "The release notes are reviewed.",
+      "then": "They accurately describe the command, prerequisites, and distinction between release identity and evaluation target.",
+      "verify_method": "Compare release notes with merged code and documentation."
+    },
+    {
+      "id": "AC-3",
+      "given": "The public eval chain command qualifies an earlier route.",
+      "when": "Configuration, tests, and documentation are inspected.",
+      "then": "Its Nexus target remains 5.0.0 and v5.0.0.",
+      "verify_method": "Inspect pinned configuration and run relevant tests."
+    },
+    {
+      "id": "AC-4",
+      "given": "The candidate release is ready for review.",
+      "when": "The workflow and candidate inputs are checked.",
+      "then": "Release version surfaces agree and applicable pre-tag checks pass.",
+      "verify_method": "Inspect workflow and run applicable candidate checks; do not assert post-publication evidence."
+    }
+  ],
+  "spec_ref": "spec.md",
+  "drift_checked": true,
+  "archive_path": "archive/2026-12-09-release-nexus-5-1-0",
+  "has_code": true,
+  "memory_preflight": {
+    "ran": true,
+    "records": 0
+  }
+}
