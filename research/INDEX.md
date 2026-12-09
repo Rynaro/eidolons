@@ -14,6 +14,7 @@ Every design decision in every Eidolon traces back to something in this library.
 | [`production-patterns.md`](production-patterns.md) | Non-paper evidence — documented patterns from Claude Code, Cursor, Aider, DocAgent, SWE-Agent, etc. |
 | [`papers/`](papers/) | One Markdown summary per paper — what it says, what we took from it, which Eidolon uses it |
 | [`context-lifecycle-survey-2026-07.md`](context-lifecycle-survey-2026-07.md) | Tri-cycle survey ingest (session caching, KV compression, compaction, session lifecycle, autonomous policies) — the evidence base for ECM (`docs/specs/ecm/spec.md`) |
+| [December 2026 coding-pipeline review](../.spectra/changes/archive/2026-12-09-repeatable-evaluation/spec.md) | Maps the four research reports to evaluation, Gauge and Atlas changes. Includes the next private-suite experiment. |
 
 ---
 

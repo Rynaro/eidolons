@@ -111,20 +111,20 @@ jobs:
         env:
           EIDOLONS_NEXUS: ${{ github.workspace }}
           EIDOLONS_HOME: ${{ github.workspace }}/.live-eval-home
-          # Only meaningful when steps.gate.outputs.mode == live; harmless
-          # (unused) under --smoke, which never invokes a --fix-hook that
-          # calls `claude`.
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EIDOLONS_EVAL_RESULTS_DIR: ${{ runner.temp }}/eidolons-eval-results
+          SUITE_NAME: ${{ github.event.inputs.suite || 'swe-suite' }}
+          ARMS_FILE: ${{ github.event.inputs.arms_preset || 'evals/arms/h-win.json' }}
+          TEST_WRAPPER: ${{ vars.EIDOLONS_EVAL_TEST_WRAPPER }}
+          ANTHROPIC_API_KEY: ${{ steps.gate.outputs.mode == 'live' && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
           set -euo pipefail
-          SUITE_FILE="evals/${{ github.event.inputs.suite || 'swe-suite' }}.yaml"
-          ARMS_FILE="${{ github.event.inputs.arms_preset || 'evals/arms/h-win.json' }}"
+          SUITE_FILE="evals/$SUITE_NAME.yaml"
           [[ -f "$SUITE_FILE" ]] || { echo "::error::suite file not found: $SUITE_FILE"; exit 1; }
           [[ -f "$ARMS_FILE" ]]  || { echo "::error::arms file not found: $ARMS_FILE"; exit 1; }
 
-          MODE_FLAG=""
+          mode_args=()
           if [[ "${{ steps.gate.outputs.mode }}" == "smoke" ]]; then
-            MODE_FLAG="--smoke"
+            mode_args+=(--smoke)
           fi
 
           # `claude` CLI is required for a LIVE run (the reference hooks in
@@ -133,18 +133,20 @@ jobs:
           # a network install it does not need. Verify this install command
           # against current Claude Code docs before relying on it.
           if [[ "${{ steps.gate.outputs.mode }}" == "live" ]]; then
+            [[ -n "$TEST_WRAPPER" ]] || { echo "::error::set EIDOLONS_EVAL_TEST_WRAPPER to the approved verifier wrapper for this runner"; exit 1; }
+            mode_args+=(--via "$TEST_WRAPPER")
             npm install -g @anthropic-ai/claude-code
             command -v claude >/dev/null 2>&1 || { echo "::error::claude CLI install failed — cannot run live"; exit 1; }
           fi
 
-          bash cli/eidolons eval swe --suite-file "$SUITE_FILE" --matrix "$ARMS_FILE" $MODE_FLAG --json \
+          bash cli/eidolons eval swe --suite-file "$SUITE_FILE" --matrix "$ARMS_FILE" "${mode_args[@]}" --json \
             | tee "$RUNNER_TEMP/matrix-summary.json"
 
-      - name: Upload scorecards (evals/results/) as a build artifact
+      - name: Upload only this invocation’s scorecards
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: eval-scorecards-${{ github.run_id }}
-          path: evals/results/
+          path: ${{ runner.temp }}/eidolons-eval-results/
           if-no-files-found: warn
           retention-days: 90

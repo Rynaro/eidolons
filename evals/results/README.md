@@ -4,66 +4,32 @@ This directory is written by `eidolons eval swe --matrix <arms.json>` and is
 **committed** — it is the persistent, diffable measurement log the H-WIN
 campaign (and any future eval matrix) reads from.
 
-## What lands here
+## One directory per matrix run
 
-For every arm in an `arms.json` (schema: `../../schemas/eval-arms.schema.json`),
-the matrix runner writes one scorecard:
+`eidolons eval swe --matrix` writes to `runs/<run-id>/` under this directory. Each arm gets `<label>.scorecard.json`. The final `matrix.json` marks a completed run and records the SHA-256 of each arm scorecard. Baseline checks this digest before using a stored card. Concurrent invocations reserve separate directories. An interrupted invocation can leave a partial directory, which baseline discovery skips. Use `--no-store` for a dry measurement or `EIDOLONS_EVAL_RESULTS_DIR` to keep the results elsewhere.
 
-```
-evals/results/<UTC-date>-<suite>-<label>.scorecard.json
-```
+A version 1.1 scorecard includes the parsed suite's SHA-256, the arm configuration fingerprint, a digest of the evaluator, sandbox loop and shared CLI library, the effective limits, and one record per requested repeat. The fingerprint covers the declared hook, arm environment, test wrapper, judge and limits. File-backed commands are hashed by content. The scorecard omits the raw commands, environment and test output. Ambient host settings, transitive hook dependencies and the actual provider model still need independent pinning for a production comparison.
 
-- `<UTC-date>` — `date -u '+%Y-%m-%d'` at run start.
-- `<suite>` — the suite file's basename without `.yaml` (e.g. `swe-suite`,
-  `kupo-keep-suite`).
-- `<label>` — the arm's `label` from `arms.json`.
+The editor alone receives arm-specific environment variables. The suite setup, tests and judge use the common caller environment. Fixture setup commands and edit hooks are trusted host programs. A test wrapper covers only the commands delegated to it. An in-checkout holdout is useful for regression testing and does not establish independent protected grading.
 
-After every arm has run, one matrix summary is written alongside them:
+## Outcomes and comparisons
 
-```
-evals/results/<UTC-date>-<suite>-matrix.json
-```
+| Outcome | Meaning |
+|---|---|
+| `accepted` | The broken fixture reached a passing verdict with valid verifier evidence. |
+| `unresolved` | The repair did not reach a passing verdict within the configured attempts. |
+| `rejected` | A protection, holdout or judge rejected the candidate. |
+| `invalid` | The setup, base test, verifier or ledger could not support a measurement. |
 
-It compares every non-control arm against the first `control: true` arm:
-resolved-rate delta, pass^k delta, and a per-task flip table (newly-resolved /
-regressed). Scorecards conform to `../../schemas/eval-scorecard.schema.json`.
+Suites declare the expected base-test failure with `red_exit_code` (default 1). A mismatched base status ends the repeat before an edit hook runs. A failed edit hook invalidates the repeat even when a later command succeeds.
 
-## Token usage and cost tracking (optional)
+Invalid repeats remain in the denominator and set `valid: false`. The command emits evidence and exits 2. Invalid arms do not enter the paired comparison. Smoke runs use the suite's supplied reference fix, so their scores measure the harness itself. An arbitrary edit hook does not prove that a particular model ran.
 
-Scorecards may include optional token usage and estimated cost fields:
+`eidolons eval baseline <suite> [--label <arm>] [--against <older-scorecard>] --json` compares distinct, completed measurements with matching suite, arm, task set, repeat count, mode and declared configuration. A drop in resolution or all-repeat reliability, or any newly unresolved task, exits 5. Invalid, incompatible or missing evidence exits 1. An unchanged or improved measurement exits 0. These descriptive differences do not establish statistical significance.
 
-- `token_usage` — Aggregate token counts (input, output, cache_creation, cache_read)
-- `estimated_cost_usd` — Estimated cost calculated from `roster/pricing.yaml`
-- `pricing_source` — Identifies which pricing file/version was used
+The historical daily files stay readable. `--allow-legacy` explicitly enables comparisons between two compatible version 1.0 cards, labeled `legacy_unpinned`. They lack the fingerprints needed to compare them with new runs.
 
-These fields are also available per-task in the `tasks[]` array. When present,
-`pricing_source` should include the pricing file path, schema version, and the
-`as_of` date the prices were last verified. See the schema for details.
-
-Re-running the same `(date, suite, label)` on the same UTC day overwrites the
-prior file for that day — this store is a daily log, not a run-by-run
-archive. Pass `--no-store` to `eidolons eval swe --matrix` to skip writing
-entirely (useful for local iteration).
-
-## Reading the store
-
-`eidolons eval baseline <suite> [--label <l>] [--against <file>]` diffs the
-two most recent scorecards for a `(suite, label)` pair (or the latest vs an
-explicit `--against` file) and exits non-zero (5) on regression. See
-`eidolons eval baseline --help`.
-
-## ⚠️ Smoke scorecards are NOT capability claims
-
-A scorecard with `harness.smoke: true` was produced by `--matrix --smoke`:
-every arm's fix was the suite's own `gold_fix` reference patch, not a model.
-A 100% `resolved_rate` there proves the ORCHESTRATION works end-to-end
-(arm dispatch → suite run → scorecard shape), never that a model solved an
-unseen task. This is exactly the same honest-scope distinction
-`evals/swe-suite.yaml` and `evals/kupo-keep-suite.yaml` already document for
-the underlying `eidolons eval swe` harness — it just also applies per-arm
-here. Only `harness.smoke: false` scorecards (a real `--fix-hook`, e.g. one
-of `evals/hooks/keep-bare.sh` / `evals/hooks/keep-system.sh`) are evidence
-for a headline claim like H-WIN.
+Optional `token_usage`, `estimated_cost_usd` and `pricing_source` fields are described in [the scorecard schema](../../schemas/eval-scorecard.schema.json). Missing usage or cost means unknown. No frontier pricing or savings are inferred from fixture runs.
 
 ## Compliance scorecards land here too
 

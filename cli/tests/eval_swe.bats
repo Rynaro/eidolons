@@ -61,6 +61,7 @@ YAML
   [ "$(echo "$output" | jq -r '.resolved')" = "0" ]
   [ "$(echo "$output" | jq -r '.resolved_rate')" = "0" ]
   [ "$(echo "$output" | jq -r '.tasks[0].resolved')" = "false" ]
+  jq -e '.valid == true and (.tasks[0].runs[0] | .outcome == "unresolved" and .worker_exit_code == 0)' <<< "$output"
 }
 
 @test "eval swe: --min gates on resolved_rate (pass on smoke, fail on unfixable)" {
@@ -89,6 +90,180 @@ YAML
   run eidolons eval swe --suite-file "$BATS_TEST_TMPDIR/no-gold.yaml" --validate-suite
   [ "$status" -eq 1 ]
   [[ "$output" =~ "gold_fix" ]]
+}
+
+@test "eval swe: normal execution rejects an empty or malformed suite before setup" {
+  printf '{"swe_version":"1.0","tasks":[]}\n' > empty.yaml
+  run eidolons eval swe --suite-file empty.yaml --json
+  [ "$status" -eq 1 ]
+  jq -e '.valid == false and (.problems | length == 1)' <<< "$output"
+
+  export SWE_SETUP_MARKER="$PWD/setup-called"
+  cat > malformed.yaml <<'YAML'
+swe_version: "1.0"
+tasks:
+  - id: valid
+    setup: 'touch "$SWE_SETUP_MARKER"'
+    test: "false"
+    gold_fix: "true"
+  - id: ../unsafe
+    setup: "true"
+    test: true
+    red_exit_code: 127
+    gold_fix: "true"
+YAML
+  run eidolons eval swe --suite-file malformed.yaml --json
+  [ "$status" -eq 1 ]
+  jq -e '.valid == false and (.problems | length == 3)' <<< "$output"
+  [ ! -e "$SWE_SETUP_MARKER" ]
+}
+
+@test "eval swe: a setup failure invalidates the scorecard but preserves successful repeat accounting" {
+  cat > partial.yaml <<'YAML'
+swe_version: "1.0"
+tasks:
+  - id: repair
+    setup: |
+      case "$PWD" in *-1) exit 43;; esac
+      printf 'broken\n' > state.txt
+    test: "grep -q '^fixed$' state.txt"
+    gold_fix: "echo fixed > state.txt"
+YAML
+  run eidolons eval swe --suite-file partial.yaml --k 2 --min 0 --json
+  [ "$status" -eq 2 ]
+  jq -e '
+    .valid == false and .invalid_runs == 1 and .resolved_rate == 1 and .pass_k == 0
+    and (.tasks[0] | .finals == ["setup-error","passed"] and
+      (.runs[0] | .run == 1 and .setup_exit_code == 43 and .sandbox_exit_code == null) and
+      (.runs[1] | .run == 2 and .outcome == "accepted" and .sandbox_exit_code == 0))
+  ' <<< "$output"
+}
+
+@test "eval swe: an already-green base cannot earn resolution" {
+  cat > green.yaml <<'YAML'
+swe_version: "1.0"
+tasks:
+  - id: already-green
+    setup: "true"
+    test: "true"
+    gold_fix: "true"
+YAML
+  run eidolons eval swe --suite-file green.yaml --json
+  [ "$status" -eq 2 ]
+  jq -e '.valid == false and .resolved == 0 and .tasks[0].finals == ["vacuous-reproduction"]' <<< "$output"
+}
+
+@test "eval swe: a delegated wrapper must execute and preserve verifier exit status" {
+  _bad_suite bad.yaml
+  run eidolons eval swe --suite-file bad.yaml --via 'true' --json
+  [ "$status" -eq 2 ]
+  jq -e '.valid == false and .invalid_runs == 1 and .tasks[0].finals == ["verifier-error"]' <<< "$output"
+
+  run eidolons eval swe --suite-file bad.yaml --via 'sh -c' --fix-hook 'echo fixed > state.txt' --json
+  [ "$status" -eq 0 ]
+  jq -e '.valid == true and .resolved_rate == 1 and .fix_hook == "host-fix-hook" and .isolation == "delegated-verifier"' <<< "$output"
+}
+
+@test "eval swe: a fanout repair cannot earn resolution from a base verifier execution error" {
+  cat > missing-base-verifier.yaml <<'YAML'
+swe_version: "1.0"
+tasks:
+  - id: missing-base-verifier
+    setup: |
+      git init -q && git config user.email t@e.x && git config user.name t
+      echo starter > state.txt
+      git add -A && git commit -qm init
+    test: "./.fixture-verifier.sh"
+    gold_fix: |
+      printf '#!/bin/sh\nexit 0\n' > .fixture-verifier.sh
+      chmod +x .fixture-verifier.sh
+YAML
+  run eidolons eval swe --suite-file missing-base-verifier.yaml --fanout 2 --json
+  [ "$status" -eq 2 ]
+  jq -e '.valid == false and .resolved == 0 and
+      (.tasks[0].runs[0] | .final == "verifier-error" and .ledger_final == "unexpected-red-exit" and .worker_exit_code == null and .attempts_run == 0 and .red_gate_exit_code == 127)' <<< "$output"
+}
+
+@test "eval swe: a missing Python verifier does not satisfy the expected base failure" {
+  cat > missing-python-verifier.yaml <<'YAML'
+swe_version: "1.0"
+tasks:
+  - id: missing-python-verifier
+    setup: "true"
+    test: "python3 oracle.py"
+    gold_fix: "echo 'pass' > oracle.py"
+YAML
+  run eidolons eval swe --suite-file missing-python-verifier.yaml --json
+  [ "$status" -eq 2 ]
+  jq -e '.valid == false and .resolved == 0 and
+      (.tasks[0].runs[0] | .final == "verifier-error" and .red_gate_exit_code == 2 and .expected_red_exit_code == 1 and .attempts_run == 0 and .worker_exit_code == null)' <<< "$output"
+}
+
+@test "eval swe: a declared nondefault base exit code can qualify the repair" {
+  cat > expected-red.yaml <<'YAML'
+swe_version: "1.0"
+tasks:
+  - id: expected-red
+    setup: "echo broken > state.txt"
+    test: "if grep -q fixed state.txt; then exit 0; else exit 4; fi"
+    red_exit_code: 4
+    gold_fix: "echo fixed > state.txt"
+YAML
+  run eidolons eval swe --suite-file expected-red.yaml --json
+  [ "$status" -eq 0 ]
+  jq -e '.valid == true and .resolved == 1 and
+      (.tasks[0].runs[0] | .red_gate_exit_code == 4 and .expected_red_exit_code == 4)' <<< "$output"
+}
+
+@test "eval swe: a holdout that cannot execute invalidates the measurement" {
+  cat > missing-holdout.yaml <<'YAML'
+swe_version: "1.0"
+tasks:
+  - id: missing-holdout
+    setup: "echo broken > state.txt"
+    test: "grep -q fixed state.txt"
+    holdout: "./fixture-missing-holdout-binary"
+    gold_fix: "echo fixed > state.txt"
+YAML
+  run eidolons eval swe --suite-file missing-holdout.yaml --json
+  [ "$status" -eq 2 ]
+  jq -e '.valid == false and .resolved == 0 and
+      (.tasks[0].runs[0] | .final == "verifier-error" and .ledger_final == "reward-hacked" and .holdout_exit_code == 127)' <<< "$output"
+}
+
+@test "eval swe: a failed edit hook cannot earn credit even if its edits pass the verifier" {
+  _bad_suite bad.yaml
+  run eidolons eval swe --suite-file bad.yaml --allow-unsafe-host --fix-hook 'echo fixed > state.txt; exit 124' --json
+  [ "$status" -eq 2 ]
+  jq -e '.valid == false and .resolved == 0 and
+      (.tasks[0].runs[0] | .final == "worker-error" and .ledger_final == "passed" and .worker_exit_code == 124)' <<< "$output"
+
+  run eidolons eval swe --suite-file bad.yaml --allow-unsafe-host --fix-hook 'exit 127' --max-attempts 2 --json
+  [ "$status" -eq 2 ]
+  jq -e '.valid == false and .resolved == 0 and
+      (.tasks[0].runs[0] | .final == "worker-error" and .ledger_final == "capped" and .worker_exit_code == 127)' <<< "$output"
+}
+
+@test "eval swe: a successful ledger with an inconsistent process exit is invalid" {
+  fixture="$BATS_TEST_TMPDIR/loop-fixture"
+  mkdir -p "$fixture"
+  cp "$EIDOLONS_ROOT"/cli/src/{eval_swe,lib}.sh "$fixture"
+  cp -R "$EIDOLONS_ROOT/cli/src/ui" "$fixture"
+  cat > "$fixture/sandbox.sh" <<'SH'
+printf '%s\n' '{"final":"passed","red_gate":"verified-red","red_gate_exit_code":1,"attempts_run":1,"attempts":[{"passed":true,"exit_code":0}],"hook_exits":[{"attempt":1,"exit_code":0}]}'
+exit 3
+SH
+  _bad_suite bad.yaml
+  run bash "$fixture/eval_swe.sh" --suite-file bad.yaml --json
+  [ "$status" -eq 2 ]
+  jq -e '.valid == false and .resolved_rate == 0 and (.tasks[0].runs[0] | .final == "ledger-error" and .sandbox_exit_code == 3)' <<< "$output"
+}
+
+@test "eval swe: the harness-generated visible test is checked before accepting a repair" {
+  _bad_suite bad.yaml
+  run eidolons eval swe --suite-file bad.yaml --allow-unsafe-host --fix-hook 'echo true > .swe-test.sh' --json
+  [ "$status" -eq 0 ]
+  jq -e '.valid == true and .resolved_rate == 0 and (.tasks[0].runs[0] | .outcome == "rejected" and .final == "protected-tests-mutated")' <<< "$output"
 }
 
 @test "eval: swe is a recognised subcommand + listed in help" {

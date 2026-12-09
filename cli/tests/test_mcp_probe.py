@@ -102,16 +102,35 @@ def serve(mode):
 
 
 class ProbeTests(unittest.TestCase):
-    def run_probe(self, mode, timeout="1"):
+    def run_probe(self, mode, timeout="1", fail_cleanup=False):
         config = {
             "command": sys.executable,
             "args": [__file__, "serve", mode, "literal; invalid_shell_command"],
             "env": {"MCP_PROBE_FIXTURE": "First-one"},
         }
+        probe = [sys.executable, HERE.parent / "src" / "mcp_probe.py", "fixture"]
+        if fail_cleanup:
+            probe[1:1] = ["-c", """
+import errno
+import os
+import runpy
+import sys
+
+killpg = os.killpg
+def fail_after_signal(group, sig):
+    try:
+        killpg(group, sig)
+    finally:
+        raise PermissionError(errno.EPERM, "fixture cleanup failure")
+
+os.killpg = fail_after_signal
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""]
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "project-root-marker").touch()
             return subprocess.run(
-                [sys.executable, HERE.parent / "src" / "mcp_probe.py", "fixture"],
+                probe,
                 input=json.dumps(config), capture_output=True, text=True, timeout=3, cwd=directory,
                 env={**os.environ, "EIDOLONS_MCP_PROBE_TIMEOUT_S": timeout},
             )
@@ -122,8 +141,8 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(process.stdout, stdout)
         self.assertEqual(process.stderr, "")
 
-    def assert_failure(self, mode, reason, timeout="1"):
-        process = self.run_probe(mode, timeout)
+    def assert_failure(self, mode, reason, timeout="1", fail_cleanup=False):
+        process = self.run_probe(mode, timeout, fail_cleanup)
         self.assertNotEqual(process.returncode, 0)
         self.assertEqual(process.stdout, "")
         self.assertIn(reason, process.stderr)
@@ -156,6 +175,12 @@ class ProbeTests(unittest.TestCase):
 
     def test_times_out_with_inherited_stdout(self):
         self.assert_failure("descendant", "timed out during tools/list", timeout="0.3")
+
+    def test_preserves_inherited_stdout_timeout_when_cleanup_fails(self):
+        self.assert_failure("descendant", "timed out during tools/list", timeout="0.3", fail_cleanup=True)
+
+    def test_reports_transport_failure_when_only_cleanup_fails(self):
+        self.assert_failure("ok", "server stdio transport failed", fail_cleanup=True)
 
     def test_times_out_with_unresponsive_server(self):
         self.assert_failure("stall", "timed out during tools/list", timeout="0.3")

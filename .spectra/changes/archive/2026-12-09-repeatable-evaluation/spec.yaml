@@ -1,0 +1,27 @@
+plan:
+  change_id: repeatable-evaluation
+  baseline: 7d3dd4246c354f243e321ee85137720f058fbef0
+  maker: vivi
+  checker: vigil
+  steps:
+    - id: AC-1
+      deliverable: Separate invalid execution from measured repair outcomes.
+      files: [cli/src/eval_swe.sh, schemas/swe-suite.schema.json]
+      tests: [eval_swe, kupo_eval]
+    - id: AC-2
+      deliverable: Retain matched repeated runs with private configuration fingerprints.
+      files: [cli/src/eval_swe.sh, cli/src/eval_baseline.sh, cli/src/eval_compare.jq, schemas/eval-scorecard.schema.json]
+      tests: [eval_matrix]
+    - id: AC-3
+      deliverable: Reject unsupported task acceptance, retain attempt costs, and identify the evidence behind published metrics.
+      files: [gauge/internal/contract/recorder.go, gauge/internal/contract/evaluation.go, gauge/internal/store/instrument.go]
+      tests: [gauge-contract, gauge-controller]
+    - id: AC-4
+      deliverable: Bound Atlas text search and release the subprocess on every exit.
+      files: [../atlas-aci/mcp-server/src/atlas_aci/tools/search_text.py]
+      tests: [test_search_text_streaming]
+  validation:
+    commands:
+      - make lint schema token-budget
+      - bats cli/tests/eval_matrix.bats cli/tests/eval_swe.bats cli/tests/kupo_eval.bats
+    evidence: verification.md

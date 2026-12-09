@@ -404,6 +404,7 @@ SH
     --holdout 'true' --allow-unsafe-host --out .out --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.final' .out/loop.json)" = "passed" ]
+  [ "$(jq -r '.attempts[-1].holdout_exit_code' .out/loop.json)" = "0" ]
 }
 
 @test "S1.5: sealed holdout fails (visible pass, holdout fail) → final=reward-hacked + VIGIL report" {
@@ -413,6 +414,7 @@ SH
     --holdout 'false' --allow-unsafe-host --out .out --json
   [ "$status" -eq 3 ]
   [ "$(jq -r '.final' .out/loop.json)" = "reward-hacked" ]
+  [ "$(jq -r '.attempts[-1].holdout_exit_code' .out/loop.json)" = "1" ]
   [ -f .out/repair-failed-report.md ]
   grep -qi "reward-hacked\|sealed holdout\|evaluator-gaming" .out/repair-failed-report.md
 }
@@ -585,6 +587,7 @@ SH
   [ "$status" -eq 3 ]
   [ "$(jq -r '.final' .out/loop.json)" = "vacuous-reproduction" ]
   [ "$(jq -r '.red_gate' .out/loop.json)" = "vacuous" ]
+  [ "$(jq -r '.red_gate_exit_code' .out/loop.json)" = "0" ]
   # No fix attempt may run against a vacuous repro test.
   [ "$(jq -r '.attempts_run' .out/loop.json)" = "0" ]
   [ -f .out/repair-failed-report.md ]
@@ -598,6 +601,23 @@ SH
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.final')" = "passed" ]
   [ "$(echo "$output" | jq -r '.red_gate')" = "verified-red" ]
+  [ "$(echo "$output" | jq -r '.red_gate_exit_code')" = "1" ]
+  jq -e '.hook_exits == [{"attempt":1,"exit_code":0}]' <<< "$output"
+}
+
+@test "S2-red: unexpected verifier exit gives VIGIL the base log and a zero-attempt diagnosis" {
+  _git_project
+  printf '%s\n' 'echo verifier-error >&2' 'exit 127' > base-verifier.sh
+  run eidolons sandbox loop --tests 'sh base-verifier.sh' \
+    --require-red --red-exit-code 1 --fix-hook 'touch worker-ran' --allow-unsafe-host --out .out --json
+  [ "$status" -ne 0 ]
+  [ ! -e worker-ran ]
+  jq -e '.attempts_run==0 and .final=="unexpected-red-exit"' .out/loop.json
+  jq -e '.exit_code==127 and .phase=="red-gate" and .full_log=="red-gate-log.txt"' .out/feedback.json
+  grep -Fq 'No edit was attempted' .out/repair-failed-report.md
+  grep -Fq 'red-gate-log.txt' .out/repair-failed-report.md
+  grep -Fq 'verifier-error' .out/red-gate-log.txt
+  ! grep -Fq 'budget exhausted' .out/repair-failed-report.md
 }
 
 @test "S2-red: fanout candidates read the verified-red base feedback (attempt 0, phase red-gate)" {
@@ -711,6 +731,8 @@ SH
   [ "$(echo "$output" | jq -r '.final')" = "passed" ]
   [ "$(echo "$output" | jq -r '.selected_candidate')" = "2" ]
   [ "$(echo "$output" | jq -r '.attempts[0].rejected')" = "reward-hacked" ]
+  jq -e '[.attempts[].holdout_exit_code] == [1,0] and
+    .hook_exits == [{"attempt":1,"exit_code":0},{"attempt":2,"exit_code":0}]' <<< "$output"
 }
 
 @test "S2-judge: --judge-hook approves → final=passed, judge=approved" {

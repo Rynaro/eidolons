@@ -95,6 +95,42 @@ func TestV409ArithmeticVectorU(t *testing.T) {
 	}
 }
 
+func TestAttemptSummaryRetainsCostOfUnsupportedHistoricalAcceptance(t *testing.T) {
+	for _, tc := range []struct{ terminal, evidence string }{
+		{contract.TerminalFailed, ""},
+		{contract.TerminalCancelled, "oracle-pass"},
+		{contract.TerminalAbandoned, "oracle-pass"},
+		{contract.TerminalCompleted, " \t"},
+	} {
+		t.Run(tc.terminal, func(t *testing.T) {
+			r := attempt("native", "task", "attempt", tc.terminal, contract.AcceptanceAccepted, contract.CostKnown, known(4))
+			r.AcceptanceEvidence = tc.evidence
+			if err := r.Validate(); err == nil {
+				t.Fatal("new attempt accepted an unsupported task result")
+			}
+			sum, err := contract.SummarizeAttempts([]contract.AttemptRecord{r})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sum.AttemptCount != 1 || sum.KnownSubtotal != 4 || sum.AcceptedDistinctRoots != 0 || sum.RatioDefined || sum.CostPerAccepted != nil {
+				t.Fatalf("unexpected historical summary: %+v", sum)
+			}
+			eval, err := contract.SummarizeEvalCost([]contract.EvalAttempt{{
+				AttemptRecord: r, ExposureKnown: true, CheckingCostKind: contract.CostKnown, CheckingCostAmount: known(1),
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if eval.AttemptCount != 1 || eval.KnownSubtotal != 4 || eval.AcceptedDistinctRoots != 0 || eval.RatioDefined {
+				t.Fatalf("evaluation changed historical attempt accounting: %+v", eval)
+			}
+			if eval.CheckingSubtotal != 1 || eval.ZeroAcceptanceCount != 1 || eval.CostPerAccepted != nil {
+				t.Fatalf("unexpected historical evaluation summary: %+v", eval)
+			}
+		})
+	}
+}
+
 func TestV409ArithmeticVectorW(t *testing.T) {
 	ratio, e := contract.WeightedRatio([]contract.WeightedGroup{
 		{Total: 2, AcceptedRoots: 1},

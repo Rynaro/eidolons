@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -53,6 +54,24 @@ type AttemptRecord struct {
 }
 
 func (r AttemptRecord) Validate() error {
+	if e := r.validateRecordedFields(); e != nil {
+		return e
+	}
+	if r.Acceptance == AcceptanceAccepted && !r.CountsAsAccepted() {
+		return errors.New("task acceptance requires a completed attempt and an acceptance evidence reference")
+	}
+	return nil
+}
+
+// CountsAsAccepted checks whether the recorded claim can count as task acceptance.
+// Passing candidates in interrupted runs are tracked separately from accepted tasks.
+func (r AttemptRecord) CountsAsAccepted() bool {
+	return r.Acceptance == AcceptanceAccepted && r.TerminalState == TerminalCompleted && strings.TrimSpace(r.AcceptanceEvidence) != ""
+}
+
+// validateRecordedFields also permits reading older records whose acceptance
+// claims cannot be credited. Their attempts and costs still belong in the totals.
+func (r AttemptRecord) validateRecordedFields() error {
 	if r.SchemaVersion != InstrumentSchemaVersion {
 		return errors.New("unknown attempt schema version")
 	}
@@ -90,10 +109,6 @@ func (r AttemptRecord) Validate() error {
 	case AcceptanceAccepted, AcceptanceRejected, AcceptanceNone:
 	default:
 		return errors.New("unknown acceptance state")
-	}
-	// Successful process termination alone is not acceptance.
-	if r.TerminalState == TerminalCompleted && r.Acceptance == AcceptanceAccepted && r.AcceptanceEvidence == "" {
-		return errors.New("acceptance requires independent evidence")
 	}
 	switch r.CostKind {
 	case CostKnown, CostEstimated, CostUnknown:
@@ -138,15 +153,16 @@ func DecodeAttemptRecord(raw []byte) (AttemptRecord, error) {
 
 // AttemptSummary is independent arithmetic over all attempts (failed/cancelled remain).
 type AttemptSummary struct {
-	AttemptCount          int      `json:"attempt_count"`
-	KnownCompleteTotal    *float64 `json:"known_complete_total"`
-	KnownCompleteKnown    bool     `json:"known_complete_known"`
-	KnownSubtotal         float64  `json:"known_subtotal"`
-	AcceptedDistinctRoots int      `json:"accepted_distinct_task_roots"`
-	CostPerAccepted       *float64 `json:"cost_per_accepted_task"`
-	RatioDefined          bool     `json:"ratio_defined"`
-	RatioUnknown          bool     `json:"ratio_unknown"`
-	TotalUnknown          bool     `json:"total_unknown"`
+	AttemptCount            int      `json:"attempt_count"`
+	KnownCompleteTotal      *float64 `json:"known_complete_total"`
+	KnownCompleteKnown      bool     `json:"known_complete_known"`
+	KnownSubtotal           float64  `json:"known_subtotal"`
+	AcceptedDistinctRoots   int      `json:"accepted_distinct_task_roots"`
+	AcceptanceEvidenceBasis string   `json:"acceptance_evidence_basis,omitempty"`
+	CostPerAccepted         *float64 `json:"cost_per_accepted_task"`
+	RatioDefined            bool     `json:"ratio_defined"`
+	RatioUnknown            bool     `json:"ratio_unknown"`
+	TotalUnknown            bool     `json:"total_unknown"`
 }
 
 // SummarizeAttempts implements the independent recorder arithmetic (vectors K/Z/U).
@@ -161,7 +177,7 @@ func SummarizeAttempts(records []AttemptRecord) (AttemptSummary, error) {
 	allKnown := true
 	hasUnknown := false
 	for _, r := range records {
-		if e := r.Validate(); e != nil {
+		if e := r.validateRecordedFields(); e != nil {
 			return sum, e
 		}
 		if r.CostUnit != unit {
@@ -182,11 +198,14 @@ func SummarizeAttempts(records []AttemptRecord) (AttemptSummary, error) {
 			allKnown = false
 			hasUnknown = true
 		}
-		if r.Acceptance == AcceptanceAccepted {
+		if r.CountsAsAccepted() {
 			accepted[r.TaskRootID] = true
 		}
 	}
 	sum.AcceptedDistinctRoots = len(accepted)
+	if sum.AcceptedDistinctRoots > 0 {
+		sum.AcceptanceEvidenceBasis = "recorder_reported_unverified"
+	}
 	if allKnown && !hasUnknown {
 		v := knownTotal
 		sum.KnownCompleteTotal = &v

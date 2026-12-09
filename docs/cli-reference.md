@@ -618,10 +618,11 @@ eidolons eval swe --matrix evals/arms/h-win.json [--smoke] [--no-store] [--suite
 eidolons eval baseline <suite> [--label <arm-label>] [--against <scorecard.json>]
 ```
 
-- **Matrix**: runs the whole suite once per arm (`{label, fix_hook, env, control}` — schema `schemas/eval-arms.schema.json`); each arm re-invokes the untouched single-arm path as a child process. Emits one scorecard per arm (`evals/results/<date>-<suite>-<label>.scorecard.json`, schema `schemas/eval-scorecard.schema.json`) plus `<date>-<suite>-matrix.json` (pairwise vs the first `control: true` arm: rate deltas, newly-resolved/regressed flips). `--smoke` = gold_fix plumbing validation (free; what CI runs; scorecards record `harness.smoke: true` and are never capability claims). `--no-store` skips persistence. `EIDOLONS_EVAL_RESULTS_DIR` overrides the store location. Hooks receive `EIDOLONS_EVAL_TASK_BRIEF` + the arm's env (`EIDOLONS_EVAL_MODEL`, `EIDOLONS_SANDBOX_MODEL_TIER`).
-- **Baseline**: mechanical jq diff of the two most recent scorecards for (suite, label) — or latest vs `--against`. Exit `0` clean · `5` regression (rate drop or any resolved→unresolved flip) · `1` misuse.
-- **Reference arms**: `evals/arms/h-win.json` pins the honest headline comparison — (light-tier model + system discipline, `keep-system.sh`) vs (standard-tier model + bare prompt, `keep-bare.sh`). Hook prompts are versioned artifacts; changing them invalidates baselines.
-- **CI**: `.github/workflows/live-eval.yml` — weekly cron runs `--matrix --smoke`; live billed runs require `vars.EIDOLONS_LIVE_EVAL_ENABLED == 'true'` AND `ANTHROPIC_API_KEY`, else the job degrades to smoke and says why.
+Each matrix arm runs the same frozen suite. Its settings apply only to its edit hook. The evaluator records every repeat, separates invalid setup or grading from unsuccessful repairs, and writes one directory per invocation under `evals/results/runs/`. The final `matrix.json` includes comparisons against the optional control arm. `--min` applies to every arm. Invalid measurements exit 2. `--smoke` uses reference fixes without calling a model. `--no-store` skips persistence.
+
+Baseline compares two matching runs. Exit 5 indicates a lower resolution rate, lower all-repeat reliability or a previously resolved task that regressed. Exit 1 indicates unusable or incompatible evidence. `--allow-legacy` enables descriptive comparisons between two older unpinned cards. See [the scorecard store](../evals/results/README.md) for the evidence fields and limits.
+
+The weekly workflow runs smoke fixtures. A billed workflow is opt-in and requires an approved editing environment and verifier wrapper. No fixture result changes a routing or model default.
 
 ### `eidolons canary --host`
 

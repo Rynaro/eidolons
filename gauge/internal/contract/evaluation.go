@@ -186,6 +186,17 @@ func (a EvalAttempt) Validate() error {
 	if e := a.AttemptRecord.Validate(); e != nil {
 		return e
 	}
+	if a.Acceptance == AcceptanceAccepted && !a.CountsAsAccepted() {
+		return errors.New("task acceptance conflicts with evaluation attempt flags")
+	}
+	return a.validateEvaluationFields()
+}
+
+func (a EvalAttempt) CountsAsAccepted() bool {
+	return a.AttemptRecord.CountsAsAccepted() && !a.Timeout && !a.Abandoned && !a.Cancelled && !a.ZeroAcceptance
+}
+
+func (a EvalAttempt) validateEvaluationFields() error {
 	switch a.Split {
 	case EvalSplitDevelopment, EvalSplitCalibration, EvalSplitHoldout, EvalSplitForward, EvalSplitPromotion, "":
 	default:
@@ -233,10 +244,14 @@ func SummarizeEvalCost(attempts []EvalAttempt) (EvalCostSummary, error) {
 	checkingUnknown := false
 	exposureUnknown := false
 	for _, a := range attempts {
-		if e := a.Validate(); e != nil {
+		if e := a.validateEvaluationFields(); e != nil {
 			return out, e
 		}
-		base = append(base, a.AttemptRecord)
+		record := a.AttemptRecord
+		if record.Acceptance == AcceptanceAccepted && !a.CountsAsAccepted() {
+			record.Acceptance = AcceptanceNone
+		}
+		base = append(base, record)
 		if a.Timeout {
 			out.TimeoutCount++
 		}
@@ -246,7 +261,7 @@ func SummarizeEvalCost(attempts []EvalAttempt) (EvalCostSummary, error) {
 		if a.Cancelled || a.TerminalState == TerminalCancelled {
 			out.CancelledCount++
 		}
-		if a.ZeroAcceptance || a.Acceptance == AcceptanceNone {
+		if a.ZeroAcceptance || record.Acceptance == AcceptanceNone {
 			out.ZeroAcceptanceCount++
 		}
 		if !a.ExposureKnown {
@@ -438,13 +453,21 @@ func (m EvalReportMetrics) Validate() error {
 	if m.SmallSample != expectedSmall {
 		return errors.New("small_sample must reflect sample_size < 10")
 	}
-	if m.IndependentRecomputable && m.RecomputationDigest == "" {
-		return errors.New("independent recomputation requires digest")
+	for _, rate := range []struct {
+		name  string
+		value *float64
+	}{
+		{"completion_rate", m.CompletionRate}, {"quality_review_pass", m.QualityReviewPass},
+	} {
+		if rate.value != nil && !(*rate.value >= 0 && *rate.value <= 1) {
+			return fmt.Errorf("%s must be between 0 and 1", rate.name)
+		}
 	}
 	return nil
 }
 
-// RecomputeReportMetricsDigest is the independent known-data recomputation surface (R05).
+// RecomputeReportMetricsDigest hashes the submitted metric values using the
+// existing wire format. It does not derive metrics from run evidence.
 func RecomputeReportMetricsDigest(m EvalReportMetrics) (string, error) {
 	payload := struct {
 		Completion      *float64 `json:"completion_rate"`

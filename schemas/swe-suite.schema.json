@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Rynaro/eidolons/schemas/swe-suite.schema.json",
   "title": "Eidolons SWE-task-solving Harness Suite",
-  "description": "Consumed by `eidolons eval swe`. Each task is a broken repo + a red test + (for the smoke) a deterministic reference fix. The harness drives `eidolons sandbox loop` per task and records resolved/unresolved. The bundled suite is a HARNESS SELF-TEST, not a capability benchmark — a real number needs an external suite + a model --fix-hook + a real --via sandbox.",
+  "description": "Each task is a broken repo with a visible test that fails on the base. Smoke mode uses a deterministic reference fix. The harness records bounded per-repeat verdicts. Model-driven mode runs the edit hook on the host and can delegate test execution via a verifier transport.",
   "type": "object",
   "required": ["swe_version", "tasks"],
   "additionalProperties": true,
   "properties": {
-    "swe_version": { "type": "string" },
+    "swe_version": { "const": "1.0" },
     "tasks": {
       "type": "array",
       "minItems": 1,
@@ -16,11 +16,21 @@
         "required": ["id", "setup", "test"],
         "additionalProperties": false,
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
+          "id": { "type": "string", "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?![\\s\\S])", "description": "Task identifier, unique within the suite." },
           "description": { "type": "string" },
-          "setup": { "type": "string", "minLength": 1, "description": "Shell run in the empty per-task workdir to materialise the broken repo state." },
-          "test": { "type": "string", "minLength": 1, "description": "Shell test command: RED before the fix, GREEN after. Run via a script so pipes/&& work." },
-          "gold_fix": { "type": "string", "description": "Deterministic reference fix used as the fix-hook in smoke mode (no model). Omit for external suites driven by a real --fix-hook." }
+          "setup": { "type": "string", "pattern": "\\S", "description": "Trusted Bash run in the empty per-task workdir to materialise the broken repo state." },
+          "test": { "type": "string", "pattern": "\\S", "description": "Visible shell script that fails before the fix and passes after." },
+          "red_exit_code": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 255,
+            "not": { "enum": [125, 126, 127] },
+            "default": 1,
+            "description": "Expected visible test exit code on the untouched base. Codes 125–127 indicate execution errors."
+          },
+          "gold_fix": { "type": "string", "description": "Deterministic reference fix, required and nonblank in smoke mode. Optional for externally driven suites." },
+          "holdout": { "type": "string", "description": "Optional shell verifier run in the task checkout after the visible test passes." },
+          "protect": { "type": "string", "description": "Space-separated glob patterns for additional files whose contents must remain intact during editing." }
         }
       }
     }

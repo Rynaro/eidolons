@@ -1,0 +1,58 @@
+{
+  "metric": "peak_python_tracemalloc_bytes",
+  "fixture": {
+    "files": 2000,
+    "matching_lines_per_file": 2,
+    "limit": 1,
+    "bytes_per_line_including_newline": 97
+  },
+  "method": "One warm-up pair followed by five measured pairs. Alternate order each pair. Same cached runtime, one CPU, 512 MiB memory, networking disabled.",
+  "atlas_base": "338da0b",
+  "results": {
+    "before": {
+      "peaks_bytes": [
+        4039611,
+        4039667,
+        4039405,
+        4038985,
+        4038509
+      ],
+      "median_bytes": 4039405
+    },
+    "after": {
+      "peaks_bytes": [
+        379598,
+        371133,
+        362888,
+        342119,
+        362910
+      ],
+      "median_bytes": 362910
+    }
+  },
+  "image": "ghcr.io/rynaro/atlas-aci@sha256:736153cd026370a322e47a56e07059c1010760bba2ea98e85b366cf9b6faa34a",
+  "before_module_sha256": "501ba75857e4c1fdabef5ccb8f8db80ec8bf9c69d0adab9a0bf0c2f31db5f50e",
+  "after_module_sha256": "7889bc5d9ff748713a6fbbb045e63867c74e971bef69f415abf884c91ff1c155",
+  "repeated_with_saved_harness": {
+    "before": {
+      "peaks_bytes": [
+        4039539,
+        4039653,
+        4039267,
+        4038873,
+        4038481
+      ],
+      "median_bytes": 4039267
+    },
+    "after": {
+      "peaks_bytes": [
+        355054,
+        362941,
+        362949,
+        354446,
+        379259
+      ],
+      "median_bytes": 362941
+    }
+  }
+}

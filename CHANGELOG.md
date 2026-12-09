@@ -8,6 +8,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [4.11.0] — 2026-12-09 — Repeatable repair evaluation and bounded Atlas search
+
+### Changed
+- SWE evaluation requires a failing base test and records per-repeat outcomes. Invalid fixtures and verifier failures now produce evidence and exit 2.
+- Matrix evaluations preserve same-day repeats and keep raw arm commands and environment values out of scorecards. Baseline checks compare matching runs and report declines in repeat reliability.
+- Gauge withholds task acceptance credit from interrupted runs and individual local checks while retaining their costs. Externally reported acceptance is identified as unverified. Gauge also checks digests of caller-supplied metrics on write, read and replay and no longer labels those metrics independently recomputed.
+
+### Fixed
+- A cleanup failure during MCP discovery no longer hides an earlier protocol timeout.
+
 ## [4.10.0] — 2026-12-08 — Portable dispatch and live MCP validation
 
 ### Added
