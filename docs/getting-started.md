@@ -48,8 +48,8 @@ my-new-thing/
 ├── eidolons.lock            # resolved versions (commit this too)
 ├── .eidolons/               # installed members (hidden to avoid collisions)
 │   ├── atlas/
-│   ├── spectra/
-│   ├── apivr/
+│   ├── ramza/
+│   ├── vivi/
 │   └── idg/
 ├── AGENTS.md                # open-standard entry for Copilot/Cursor/OpenCode
 ├── CLAUDE.md                # Claude Code entry
@@ -79,7 +79,7 @@ The CLI detects existing hosts (`.github/`, `CLAUDE.md`, `.cursor/`, `.opencode/
 cd ~/projects/some-app
 eidolons init --members atlas       # scout-only, read-only exploration
 # later:
-eidolons add spectra                # add the planner
+eidolons add ramza                # add the planner
 ```
 
 ### D. Non-interactive — for CI and scripts
@@ -119,7 +119,7 @@ Once installed, your AI coding host (Claude Code, Copilot, Cursor, etc.) auto-di
 @atlas map the authentication flow in this repo
 ```
 
-ATLAS responds under its own methodology (`A→T→L→A→S`), bounded to read-only operations, and hands off to SPECTRA or APIVR-Δ when the task shifts from exploration to planning or building.
+ATLAS responds under its own methodology (`A→T→L→A→S`), bounded to read-only operations, and hands off to RAMZA or Vivi when the task shifts from exploration to planning or building.
 
 Each host has its own invocation conventions — see each Eidolon's `hosts/<host>.md` for specifics.
 

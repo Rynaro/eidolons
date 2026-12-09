@@ -157,7 +157,7 @@ _profiles_json() {
   [ "$(printf '%s' "$json" | jq -r '.profiles.openai.tiers.deep')" = "gpt-6.2-astra" ]
 }
 
-@test "model-profiles: all ten current Eidolons have the designated capability tier" {
+@test "model-profiles: all eight routable Eidolons have the designated capability tier" {
   local routing
   if command -v yq >/dev/null 2>&1; then
     routing="$(yq eval -o json "$EIDOLONS_ROOT/roster/routing.yaml")"
@@ -166,12 +166,12 @@ _profiles_json() {
   fi
   local actual_ids expected_ids
   actual_ids="$(printf '%s' "$routing" | jq -r '.eidolons | keys | join(" ")')"
-  expected_ids="apivr atlas forge gilgamesh idg kupo ramza spectra vigil vivi"
+  expected_ids="atlas forge gilgamesh idg kupo ramza vigil vivi"
   [ "$actual_ids" = "$expected_ids" ]
   local pair id expected actual
   for pair in \
-    ramza:deep spectra:deep forge:deep vigil:deep \
-    atlas:standard vivi:standard apivr:standard gilgamesh:standard \
+    ramza:deep forge:deep vigil:deep \
+    atlas:standard vivi:standard gilgamesh:standard \
     idg:light kupo:light; do
     id="${pair%%:*}"
     expected="${pair#*:}"

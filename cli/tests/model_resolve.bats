@@ -40,10 +40,10 @@ _init_resolve() {
 
 # ─── DEFAULTS ─────────────────────────────────────────────────────────────────
 
-@test "resolve: spectra resolves to deep tier (FORGE default)" {
+@test "resolve: ramza resolves to deep tier" {
   _init_resolve
   local tier
-  tier="$(model_tier_for spectra)"
+  tier="$(model_tier_for ramza)"
   [ "$tier" = "deep" ]
 }
 
@@ -68,10 +68,10 @@ _init_resolve() {
   [ "$tier" = "standard" ]
 }
 
-@test "resolve: apivr resolves to standard tier" {
+@test "resolve: vivi resolves to standard tier" {
   _init_resolve
   local tier
-  tier="$(model_tier_for apivr)"
+  tier="$(model_tier_for vivi)"
   [ "$tier" = "standard" ]
 }
 
@@ -95,8 +95,8 @@ _init_resolve() {
   export CONSUMER_JSON
   local pair id expected actual
   for pair in \
-    ramza:gpt-6.2-astra spectra:gpt-6.2-astra forge:gpt-6.2-astra vigil:gpt-6.2-astra \
-    atlas:gpt-6.2-sol vivi:gpt-6.2-sol apivr:gpt-6.2-sol gilgamesh:gpt-6.2-sol \
+    ramza:gpt-6.2-astra forge:gpt-6.2-astra vigil:gpt-6.2-astra \
+    atlas:gpt-6.2-sol vivi:gpt-6.2-sol gilgamesh:gpt-6.2-sol \
     idg:gpt-6-luna kupo:gpt-6-luna; do
     id="${pair%%:*}"
     expected="${pair#*:}"
@@ -105,10 +105,10 @@ _init_resolve() {
   done
 }
 
-@test "resolve: spectra default anthropic profile resolves model" {
+@test "resolve: ramza default anthropic profile resolves model" {
   _init_resolve
   local line em
-  line="$(model_resolve_for spectra)"
+  line="$(model_resolve_for ramza)"
   em="$(printf '%s' "$line" | cut -f1)"
   # Should be non-empty (vendor string from anthropic profile deep tier).
   [ -n "$em" ]
@@ -130,10 +130,10 @@ _init_resolve() {
   [ -n "$em" ]
 }
 
-@test "resolve: source is roster-tier for spectra (has per-id entry)" {
+@test "resolve: source is roster-tier for ramza (has per-id entry)" {
   _init_resolve
   local line src
-  line="$(model_resolve_for spectra)"
+  line="$(model_resolve_for ramza)"
   src="$(printf '%s' "$line" | cut -f4)"
   [ "$src" = "roster-tier" ]
 }
@@ -142,10 +142,10 @@ _init_resolve() {
 
 @test "resolve: per-member PIN wins over profile (source=pin)" {
   _init_resolve
-  CONSUMER_JSON='{"models":{"members":{"spectra":{"model":"my-custom-model"}}}}'
+  CONSUMER_JSON='{"models":{"members":{"ramza":{"model":"my-custom-model"}}}}'
   export CONSUMER_JSON
   local line em src
-  line="$(model_resolve_for spectra)"
+  line="$(model_resolve_for ramza)"
   em="$(printf '%s' "$line" | cut -f1)"
   src="$(printf '%s' "$line" | cut -f4)"
   [ "$em" = "my-custom-model" ]
@@ -157,9 +157,9 @@ _init_resolve() {
   # Set calibration for deep tier.
   CONSUMER_JSON='{"models":{"calibration":{"deep":"calibrated-deep-model"}}}'
   export CONSUMER_JSON
-  # spectra is deep → should use calibration.
+  # ramza is deep → should use calibration.
   local line em src
-  line="$(model_resolve_for spectra)"
+  line="$(model_resolve_for ramza)"
   em="$(printf '%s' "$line" | cut -f1)"
   src="$(printf '%s' "$line" | cut -f4)"
   [ "$em" = "calibrated-deep-model" ]
@@ -168,10 +168,10 @@ _init_resolve() {
 
 @test "resolve: PIN wins over calibration" {
   _init_resolve
-  CONSUMER_JSON='{"models":{"calibration":{"deep":"calibrated-model"},"members":{"spectra":{"model":"pinned-model"}}}}'
+  CONSUMER_JSON='{"models":{"calibration":{"deep":"calibrated-model"},"members":{"ramza":{"model":"pinned-model"}}}}'
   export CONSUMER_JSON
   local line em src
-  line="$(model_resolve_for spectra)"
+  line="$(model_resolve_for ramza)"
   em="$(printf '%s' "$line" | cut -f1)"
   src="$(printf '%s' "$line" | cut -f4)"
   [ "$em" = "pinned-model" ]
@@ -180,11 +180,11 @@ _init_resolve() {
 
 @test "resolve: consumer per-member tier override changes resolved tier" {
   _init_resolve
-  # Force spectra (normally deep) down to standard.
-  CONSUMER_JSON='{"models":{"members":{"spectra":{"tier":"standard"}}}}'
+  # Force ramza (normally deep) down to standard.
+  CONSUMER_JSON='{"models":{"members":{"ramza":{"tier":"standard"}}}}'
   export CONSUMER_JSON
   local tier
-  tier="$(model_tier_for spectra)"
+  tier="$(model_tier_for ramza)"
   [ "$tier" = "standard" ]
 }
 
@@ -193,7 +193,7 @@ _init_resolve() {
   CONSUMER_JSON='{"models":{"profile":"openai"}}'
   export CONSUMER_JSON
   local line profile
-  line="$(model_resolve_for spectra)"
+  line="$(model_resolve_for ramza)"
   profile="$(printf '%s' "$line" | cut -f3)"
   [ "$profile" = "openai" ]
 }
@@ -290,7 +290,7 @@ _init_resolve() {
 @test "resolve: OpenAI RAMZA uses high effort while other members keep tier effort" {
   _init_resolve
   local pair id expected
-  for pair in ramza:high forge:medium vigil:medium spectra:medium atlas:medium vivi:medium apivr:medium gilgamesh:medium idg:low kupo:low; do
+  for pair in ramza:high forge:medium vigil:medium atlas:medium vivi:medium gilgamesh:medium idg:low kupo:low; do
     id="${pair%%:*}"
     expected="${pair#*:}"
     run model_resolve_for_host "$id" codex

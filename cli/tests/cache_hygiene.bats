@@ -335,11 +335,11 @@ GITWRAP
   setup_fake_git_stub
 
   # Partial clone: .git dir but no FAKE_COMMIT file (HEAD unresolvable).
-  seed_cache apivr 3.0.5 ""
+  seed_cache vivi 1.3.0 ""
 
   export FAKE_CLONE_COMMIT="e79663204a4db868f82264041c3fd79fdd5e6613"
 
-  run run_fetch apivr 3.0.5
+  run run_fetch vivi 1.3.0
   [ "$status" -eq 0 ]
   [[ "$output" =~ "cache invalid" ]] || [[ "$output" =~ "re-cloning" ]] || [[ "$output" =~ "corrupt" ]]
 }
@@ -404,10 +404,10 @@ GITWRAP
   setup_fake_git_stub
 
   # No pre-existing cache → fresh clone path.
-  # Fake clone produces a wrong commit for spectra 4.2.10.
+  # Fake clone produces a wrong commit for ramza 1.1.0.
   export FAKE_CLONE_COMMIT="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 
-  run run_fetch spectra 4.2.10
+  run run_fetch ramza 1.1.0
   [ "$status" -ne 0 ]
   [[ "$output" =~ "mismatch" ]] || [[ "$output" =~ "upstream" ]] || [[ "$output" =~ "force-moved" ]]
 }

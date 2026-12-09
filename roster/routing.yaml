@@ -66,48 +66,16 @@ eidolons:
   ramza:
     capability_class: planner
     suggested_tier: deep
-    default_for_class: planner  # Stage 3b — the default planner seat (measurement-validated:
-                                # pre-registered A/B non-inferior 6/6 vs spectra 6/6, holdout-consistent,
-                                # 0 MUST failures over 24 cells, 2026-07-05). Mechanized gates
-                                # (right-size, rubric, EARS lint, SHA-256 freeze, drift, maker≠checker).
-    fallback: spectra           # declared conservative peer for the host-tier fallthrough gate
-                                # (routing.yaml is DATA; I-C2 — the kernel interprets, no eval)
-    # Recall pass (routing-recall-gap): kept in lockstep with spectra below.
+    default_for_class: planner
     trigger_verbs: ["spec", "plan", "decompose", "clarify requirements", "given/when/then", "decision-ready", "design", "requirements", "scope the work", "break down", "break this", "break the", "acceptance criteria", "draft an approach", "approach for", "scope out", "user story", "epic", "requirements for", "what should we build", "outline the work"]
     refuse_verbs: ["implement code", "modify files", "write the code"]
     downstream: ["vivi", "idg"]
-  spectra:
-    capability_class: planner
-    suggested_tier: deep
-    # conservative prose-methodology fallback; opt-in (`eidolons add spectra`);
-    # named dispatch still routes to it (the +0.5 name bonus). RAMZA holds the
-    # default planner seat via default_for_class above.
-    trigger_verbs: ["spec", "plan", "decompose", "clarify requirements", "given/when/then", "decision-ready", "design", "requirements", "scope the work", "break down", "break this", "break the", "acceptance criteria", "draft an approach", "approach for", "scope out", "user story", "epic", "requirements for", "what should we build", "outline the work"]
-    refuse_verbs: ["implement code", "modify files", "write the code"]
-    downstream: ["apivr", "idg"]
   vivi:
     capability_class: coder
     suggested_tier: standard
-    loop_native: true         # drives `eidolons sandbox loop`; host-adaptive shape
-                              # (iterate on thinking hosts / fanout on standard hosts)
-    default_for_class: coder  # Stage 3b — the default coder seat (measurement-validated:
-                              # fanout pass^2 1.00 vs APIVR-Δ 0.67, weak-host adversarial suite)
-    degraded_mode: fanout     # loop-shape on weak/undeclared hosts (replaces the
-                              # prose-only "degrade to APIVR-Δ")
-    fallback: apivr           # declared conservative peer for the S1.7 host-tier
-                              # fallthrough gate (routing.yaml is DATA; I-C2)
-    # Recall pass (routing-recall-gap): the mutation verbs an engineer actually
-    # types ("refactor", "optimize", "port", "clean up", "write a test") were
-    # all absent. Kept in lockstep with apivr below — the declared fallback peer
-    # must not have a different reachable surface than the default seat.
-    trigger_verbs: ["implement", "build", "fix", "extend", "wire up", "make tests pass", "add a", "add the", "patch", "code", "refactor", "optimize", "port the", "migrate", "clean up", "write a test", "add tests", "rewrite", "update the", "modify", "hook up", "add retry", "add support"]
-    refuse_verbs: ["design from scratch", "novel architecture", "greenfield"]
-    downstream: ["idg"]
-  apivr:
-    capability_class: coder
-    suggested_tier: standard
-    loop_native: false        # conservative non-loop fallback; opt-in (`eidolons add apivr`);
-                              # named dispatch still routes to it (the +0.5 name bonus)
+    loop_native: true
+    default_for_class: coder
+    degraded_mode: fanout  # use parallel samples on standard or undeclared hosts
     trigger_verbs: ["implement", "build", "fix", "extend", "wire up", "make tests pass", "add a", "add the", "patch", "code", "refactor", "optimize", "port the", "migrate", "clean up", "write a test", "add tests", "rewrite", "update the", "modify", "hook up", "add retry", "add support"]
     refuse_verbs: ["design from scratch", "novel architecture", "greenfield"]
     downstream: ["idg"]
@@ -145,7 +113,7 @@ eidolons:
     capability_class: executor
     suggested_tier: light
     # NARROW by design: only clearly-localized micro-task verbs, so the router never
-    # poaches APIVR-Δ/Vivi coding work. Kupo is orchestrator-dispatched (subagents cannot
+    # poaches Vivi coding work. Kupo is orchestrator-dispatched (subagents cannot
     # spawn subagents); the localized_micro_task signal boosts Kupo over the coder when
     # a fix-family verb co-occurs with a localized-task marker (+0.15 → 0.95 > 0.8).
     escalation:                # verifier-failed micro-task escalates once to the coder;
@@ -183,7 +151,7 @@ eidolons:
 # Applied additively to the matched Eidolon's score. `stakes: true` marks a
 # signal as a TRANCE stakes-flag contributor (does not by itself escalate tier).
 # Boosts are in score-space (added to base; final compared uncapped, displayed
-# capped at 1.0). stack_trace / prior_apivr_failure are DECISIVE (≥ tau_standard
+# capped at 1.0). stack_trace / prior_coder_failure are DECISIVE (≥ tau_standard
 # alone and dominate a competing 'fix' verb) to honour V9/V5, which the cortex
 # prose under-weights at +0.3.
 signals:
@@ -191,14 +159,14 @@ signals:
     match: ["stack trace", "traceback", "panic", "segfault", "still failing", "after retry", "fails after"]
     boost: { vigil: 0.9 }
     note: "stack trace / repeat failure → VIGIL fast-path (V9)"
-  - id: prior_apivr_failure
+  - id: prior_coder_failure
     match: ["tried to fix", "already tried", "reflect exhausted", "still broken after"]
     boost: { vigil: 0.95 }
-    note: "prior failed APIVR-Δ attempt → VIGIL (V5)"
+    note: "prior failed coding attempt → VIGIL (V5)"
   - id: greenfield
     match: ["greenfield", "from scratch", "brand new project", "novel architecture"]
-    boost: { vivi: -0.4, apivr: -0.4 }
-    note: "the coder class refuses greenfield (Vivi and APIVR-Δ alike)"
+    boost: { vivi: -0.4 }
+    note: "Vivi refuses greenfield"
   - id: no_spec_yet
     match: ["don't have a spec", "no spec yet", "i don't know the call graph", "not sure what to build"]
     boost: { ramza: 0.2 }
@@ -246,7 +214,7 @@ signals:
     # are added; the invariant is stated as "measured", not "never", because a
     # phrase list cannot honestly claim exhaustiveness.
     match: ["entire codebase", "whole codebase", "across the entire", "across the whole", "across the codebase", "across all", "throughout the repo", "throughout the codebase", "everywhere", "everywhere it appears", "project-wide", "projectwide", "repo-wide", "repowide", "codebase-wide", "globally", "in all files", "in all the", "all files", "all modules", "all packages"]
-    boost: { vivi: -0.4, apivr: -0.4, kupo: -0.4 }
+    boost: { vivi: -0.4, kupo: -0.4 }
     note: "REPO-WIDE mutation scope → never auto-route to a coder/executor; no rescue (mirrors predicate S5 with no LIMITER present)"
   - id: unbounded_scope_qualified
     # The rescuable tier: a generic quantifier that a PATH can bound. This is
@@ -256,7 +224,7 @@ signals:
     #   "point the import at the new module path in every file"  -> none -> clarify
     skip_if_path: true
     match: ["all call sites", "every file", "all the call sites", "in every module"]
-    boost: { vivi: -0.4, apivr: -0.4, kupo: -0.4 }
+    boost: { vivi: -0.4, kupo: -0.4 }
     note: "generic quantifier with NO path to bound it → treat as unbounded; a path token rescues it (predicate S5 limiter/path rule)"
   - id: read_only_question
     # Precision guard (found by the checker on `routing-recall-gap`): widening
@@ -295,11 +263,11 @@ signals:
     # English question; it is still a list, so the invariant says "measured".
     requires_question_form: true
     match: ["the", "a", "an", "we", "i", "it", "this", "that", "there", "any", "anything", "our", "your", "their", "my", "you", "they", "us", "them", "everyone", "anyone", "users", "teams", "do", "does", "did", "is", "are", "was", "were", "still", "ever", "currently", "current"]
-    boost: { vivi: -0.5, apivr: -0.5, kupo: -0.5, idg: -0.5 }
+    boost: { vivi: -0.5, kupo: -0.5, idg: -0.5 }
     note: "read-only interrogative → never hand a question to a writer on a bare verb match"
   - id: localized_micro_task
     # Kupo-vs-coder tiebreak (executor precedence). The `fix`-family verbs
-    # (fix the import / one-line fix / fix the typo) tie Kupo with Vivi/APIVR-Δ
+    # (fix the import / one-line fix / fix the typo) tie Kupo with Vivi
     # at 0.8 because the coder matches the bare word `fix`. When a LOCALIZED
     # micro-task marker co-occurs, prefer the executor: boost Kupo by +0.15
     # (0.8 -> 0.95, clears the coder's 0.8) while staying below the +0.5

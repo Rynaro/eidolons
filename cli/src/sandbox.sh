@@ -20,7 +20,7 @@
 #     unless `--allow-unsafe-host` is given (R8-03: LLM code needs hardware-level
 #     isolation),
 #   - the edit/LLM step to a host-provided `--fix-hook <cmd>` (that is where the
-#     model lives — e.g. a Vivi invocation; APIVR-Δ is the non-loop fallback).
+#     model lives — e.g. a Vivi invocation).
 #
 #   eidolons sandbox check [--via <cmd>] [--allow-unsafe-host]
 #   eidolons sandbox run   [--via <cmd>] [--allow-unsafe-host] -- <test-cmd...>

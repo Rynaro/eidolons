@@ -30,10 +30,12 @@ Mechanically applies the cortex Dispatch Protocol over roster/routing.yaml
 Options:
   --json                 Emit the routing artifact as JSON
   --explain              Show the per-Eidolon score table (to stderr)
+  --host <host>          Require discovery on this host (implied by --hook)
+  --preview              Simulate the full roster without issuing a dispatch
   --surface-files N      Declare the surface size (large-surface complexity flag)
   --surface-modules N    Declare module count (large-surface complexity flag)
   --trance               Supply the explicit TRANCE token (stakes flag input)
-  --prior-failure        Mark a prior APIVR-Δ Reflect-exhaustion this turn
+  --prior-failure        Mark a prior failed implementation attempt this turn
   --verify <envelope>    Verify an incoming ECL hand-off envelope BEFORE routing
                          (mechanical SHA-256 gate; records the verdict on the
                          artifact). In block mode a failure refuses to route.
@@ -52,7 +54,7 @@ Examples:
   eidolons run "map the auth flow"
   eidolons run "ATLAS, please patch this file"          # → refusal reroute
   eidolons run "design and implement the --json flag"   # → RAMZA → Vivi
-  eidolons run "map the entire monorepo" --surface-modules 9 --trance
+  eidolons run "map the entire monorepo" --preview --surface-modules 9 --trance
 EOF
 }
 
@@ -70,11 +72,20 @@ HOOK_HOST=""
 HOOK_SESSION_START=false
 HOOK_STDIN=false
 HOOK_POST_TOOL_USE=false
+ROUTE_HOST=""
+ROUTING_MODE=project
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --json)            OUT="json"; shift ;;
     --explain)         EXPLAIN=1; shift ;;
+    --preview)         ROUTING_MODE=preview; shift ;;
+    --host|--hook)
+      if [[ -z "${2:-}" || "$2" == -* ]]; then
+        die "$1 requires a host"
+      fi
+      if [[ "$1" == --host ]]; then ROUTE_HOST="$2"; else HOOK_HOST="$2"; fi
+      shift 2 ;;
     --surface-files)   SURFACE_FILES="${2:-0}"; shift 2 ;;
     --surface-modules) SURFACE_MODULES="${2:-0}"; shift 2 ;;
     --trance)          TRANCE_TOKEN=true; shift ;;
@@ -86,7 +97,6 @@ while [[ $# -gt 0 ]]; do
       fi
       VERIFY_ENVELOPE="$2"; shift 2 ;;
     --verify-block)    VERIFY_MODE="block"; VERIFY_REQUIRED=true; shift ;;
-    --hook)            HOOK_HOST="${2:-}"; shift 2 ;;
     --session-start)   HOOK_SESSION_START=true; shift ;;
     --stdin)           HOOK_STDIN=true; shift ;;
     --post-tool-use)   HOOK_POST_TOOL_USE=true; shift ;;
@@ -96,6 +106,18 @@ while [[ $# -gt 0 ]]; do
     *)                 PROMPT="${PROMPT}${PROMPT:+ }$1"; shift ;;
   esac
 done
+
+if [[ "$ROUTING_MODE" == preview && ( -n "$HOOK_HOST" || -n "$ROUTE_HOST" ) ]]; then
+  die "--preview cannot be combined with --host or --hook"
+fi
+if [[ -n "$HOOK_HOST" && -n "$ROUTE_HOST" && "$HOOK_HOST" != "$ROUTE_HOST" ]]; then
+  die "--host must match --hook when both are supplied"
+fi
+ROUTE_HOST="${HOOK_HOST:-$ROUTE_HOST}"
+case "$ROUTE_HOST" in
+  ''|claude-code|codex|copilot|cursor|opencode) ;;
+  *) die "Unknown routing host: $ROUTE_HOST" ;;
+esac
 
 if [[ "$VERIFY_REQUIRED" == true && -z "$VERIFY_ENVELOPE" ]]; then
   warn "--verify-block requires --verify <envelope>"
@@ -146,6 +168,19 @@ _hook_telemetry() {
        }}
   ' 2>/dev/null
 }
+
+# Resolve the nearest project without crossing a checkout boundary or adopting
+# a parent's installation when this project has a lock but no manifest.
+_route_project_directory() (
+  while [[ ! -f "$PROJECT_MANIFEST" && ! -f "$PROJECT_LOCK" ]]; do
+    [[ "$PWD" != / && ! -e .git ]] || return 1
+    cd .. || return 1
+  done
+  pwd -P
+)
+if [[ "$ROUTING_MODE" == project ]] && _route_project="$(_route_project_directory)"; then
+  cd "$_route_project"
+fi
 
 # ── Hook: session-start mode (no prompt required) ──────────────────────────
 if [[ -n "$HOOK_HOST" && "$HOOK_SESSION_START" == "true" ]]; then
@@ -199,18 +234,59 @@ fi
 
 ROUTING_JSON="$(yaml_to_json "$ROUTING_FILE")"
 
-# Read the project manifest's host_tier declaration (S1.7 / G1).
-# Default null (conservative) when the field is absent or the manifest is missing.
-_HOST_TIER=null
+MANIFEST_JSON='{}'
 if [[ -f "$PROJECT_MANIFEST" ]]; then
-  _HOST_TIER="$(yaml_to_json "$PROJECT_MANIFEST" 2>/dev/null \
-    | jq -r '.host_tier // "null"' 2>/dev/null || echo "null")"
-  # Normalise the string "null" that jq emits for missing fields to a JSON null.
-  if [[ "$_HOST_TIER" = "null" ]]; then
-    _HOST_TIER=null
-  else
-    _HOST_TIER="\"${_HOST_TIER}\""
+  MANIFEST_JSON="$(yaml_to_json "$PROJECT_MANIFEST" 2>/dev/null | jq -ce 'objects' 2>/dev/null)" || MANIFEST_JSON='{}'
+fi
+_HOST_TIER="$(jq -c '.host_tier | strings // null' <<< "$MANIFEST_JSON")"
+
+# A registry entry describes a capability. A project can use it only after
+# sync has locked the declared member and installed the package and adapter.
+_installed_route_members() {
+  local lock_json name host persona adapter key
+  lock_json="$(yaml_to_json "$PROJECT_LOCK" 2>/dev/null)" || return 0
+  while IFS=$'\t' read -r name host; do
+    [[ "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || continue
+    persona=".eidolons/$name/PERSONA.md"
+    [[ -s "$persona" ]] || persona=".eidolons/$name/agent.md"
+    [[ -s "$persona" && -s ".eidolons/$name/SPEC.md" ]] || continue
+    key="^name:[[:space:]]+"
+    case "$host" in
+      claude-code) adapter=".claude/agents/$name.md" ;;
+      codex)       adapter=".codex/agents/$name.toml"; key="^name[[:space:]]*=[[:space:]]*" ;;
+      copilot)     adapter=".github/agents/$name.agent.md" ;;
+      cursor)      adapter=".cursor/agents/$name.md" ;;
+      opencode)    adapter=".opencode/agents/$name.md" ;;
+      *) continue ;;
+    esac
+    [[ -f "$adapter" ]] && grep -Fq "$persona" "$adapter" \
+      && grep -Eq "${key}[\"']?${name}[\"']?[[:space:]]*$" "$adapter" || continue
+    printf '%s\t%s\n' "$host" "$name"
+  done < <(jq -nr --argjson manifest "$MANIFEST_JSON" --argjson lock "$lock_json" \
+    --arg host "$ROUTE_HOST" '
+      [($manifest.members // [])[] | .name] as $declared
+      | ($manifest.hosts.wire // []) as $hosts
+      | ($lock.members // [])[] | .name as $name
+      | select($declared | index($name) != null)
+      | select(.target == (".eidolons/" + $name) or .target == ("./.eidolons/" + $name))
+      | (.hosts_wired // [])[] as $wired
+      | select(($host == "" or $host == $wired) and ($hosts | index($wired) != null))
+      | [$name, $wired] | @tsv' 2>/dev/null)
+  return 0
+}
+
+INSTALLED_BY_HOST='{}'
+if [[ "$ROUTING_MODE" == preview ]]; then
+  ELIGIBLE_MEMBERS="$(jq -c '.eidolons | keys' <<< "$ROUTING_JSON")"
+else
+  if [[ -f "$PROJECT_MANIFEST" && -f "$PROJECT_LOCK" ]]; then
+    INSTALLED_BY_HOST="$(_installed_route_members | jq -Rcn --argjson roster "$ROUTING_JSON" '
+      [inputs | split("\t") | select(.[1] as $name | $roster.eidolons | has($name))]
+      | group_by(.[0])
+      | map({key: .[0][0], value: (map(.[1]) | unique)})
+      | from_entries')"
   fi
+  ELIGIBLE_MEMBERS="$(jq -c '[.[][]] | unique' <<< "$INSTALLED_BY_HOST")"
 fi
 
 # Lowercase the prompt for deterministic, case-insensitive matching (bash 3.2:
@@ -223,7 +299,10 @@ CTX_JSON="$(jq -n \
   --argjson tt "$TRANCE_TOKEN" \
   --argjson pf "$PRIOR_FAILURE" \
   --argjson ht "${_HOST_TIER}" \
-  '{surface_files:$sf, surface_modules:$sm, trance_token:$tt, prior_failure:$pf, host_tier:$ht}')"
+  --argjson eligible "$ELIGIBLE_MEMBERS" --argjson installed "$INSTALLED_BY_HOST" \
+  --arg mode "$ROUTING_MODE" --arg host "$ROUTE_HOST" \
+  '{surface_files:$sf, surface_modules:$sm, trance_token:$tt, prior_failure:$pf,
+    host_tier:$ht, eligible:$eligible, installed:$installed, mode:$mode, host:$host}')"
 
 # ── The routing program (deterministic; mirrors EIDOLONS.md Steps 1–5) ─────────
 read -r -d '' ROUTE_JQ <<'JQ' || true
@@ -231,6 +310,15 @@ read -r -d '' ROUTE_JQ <<'JQ' || true
 # Trigger/refuse/signal phrases in routing.yaml must be plain words (no regex
 # metacharacters); they are matched as \bphrase\b against the lowercased prompt.
 def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
+def eligible($name): ($ctx.eligible | index($name) != null);
+def common_hosts($steps):
+  [ $ctx.installed | to_entries[] | select(($steps - .value) == []) | .key ];
+# Omit follow-on dispatch targets the current project cannot discover.
+def escalation($name; $R):
+  ($R.eidolons[$name].escalation // null)
+  | if .reroute_to != null and ((eligible(.reroute_to) | not)
+         or ($ctx.mode == "project" and common_hosts([$name, .reroute_to]) != common_hosts([$name])))
+    then null else . end;
 . as $R
 | $R.thresholds as $T
 | ($R.eidolons | to_entries) as $entries
@@ -323,29 +411,110 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
 # Keep negated edits out of the scout's refusal test. Never derive a grant
 # from the selected member, a model tier or an installed tool.
 | "\\b(fix|implement|build|patch|write|change|edit|modify|refactor|delete|create|remove|rename|replace|update|add|extend|optimize|migrate|rewrite|bump|swap|append|wire|clean up|make tests pass|hook up|port the|pin dependency|pin the version|autofix lint|correct the spelling|point the import|search-replace|grep-replace)\\b" as $write
-| ($prompt | gsub("’"; "'")) as $normalized
-| "\\b(do not|don't|never|without)\\s+" as $negative
-# A prohibition on delivery alone still permits a requested local edit.
-| (["commit","deploy"] | map(. as $op | select($normalized | test($negative + $op + "\\b")))) as $restricted
-| ($normalized | gsub($negative + "(commit|deploy)\\b"; " ")) as $local_intent
-| (($local_intent | test("\\b(read[ -]only|no ((file|code|source|repository) )?(writes?|edits?|changes?|modifications?))\\b"))
-   or ($local_intent | test($negative + "([^,;.!?]{0,80}\\s)?(" + $write + "|\\b(changing|editing|modifying|writing|mak(e|ing) (any )?((code|file) )?changes|touch(ing)? (the )?(files|code)|code)\\b)"))) as $forbids_write
+| ($original | gsub("’"; "'")) as $original_normalized
+| ("\\b(do not|don't|never|without)\\s+(?:(?:make|making)\\s+(?:any\\s+)?(?:changes|edits)|commit(?:ting)?|deploy(?:ing)?|chang(?:es?|ing)|edit(?:s|ing)?|modif(?:y|ying)|writ(?:e|ing)|touch(?:ing)?|updat(?:e|ing)|cod(?:e|ing)|" + $write + ")\\b") as $negative
+| "\\bno\\s+(?:(?:file|code|source|repository|public api|api|schemas?|docs|documentation|interfaces?)\\s+)?(?:writes?|edits?|changes?|modifications?)\\b" as $no_changes
+| "\\b(?:(?:keep(?:ing)?|leav(?:e|ing))\\s+[^;!?\\n]+?\\s+(?:unchanged|intact|as[- ]is|alone)\\b|preserv(?:e|ing)\\s+)" as $preserve
+# Stop at punctuation or the next directive. Embedded dots in paths and
+# lists of protected objects belong to the same restriction.
+| ("(?=[;!?\\n]|\\.(?=\\s|$)|(?:,\\s*|\\s+(?:and|but|then)\\s+)(?:please\\s+)?(?:" + $write
+   + "|audit\\b|inspect\\b|diagnose\\b|document\\b|only\\b|" + $negative + "|" + $preserve + ")|$)") as $restriction_end
+| ("(?:" + $negative + "|" + $no_changes + "|" + $preserve + ").*?" + $restriction_end) as $restriction
+| ("\\bonly\\s+(?:" + $write + ").*?" + $restriction_end) as $allow_scope
+| [$original_normalized | match($restriction; "gi")] as $restriction_matches
+| [$restriction_matches[] | .string | sub("[,\\s]+$"; "")] as $restrictions
+| [$original_normalized | match($allow_scope; "gi") | .string | sub("[,\\s]+$"; "")] as $allowances
+| ("^(do not|don't|never|without)\\s+") as $negative_prefix
+| "\\s+(?:and|or)\\s+(?:also\\s+)?(?:commit(?:ting)?|deploy(?:ing)?)(?=\\s*[,;.!?]|\\s*$)" as $delivery_suffix
+| (["commit","deploy"] | map(. as $op | select(any($restrictions[];
+    test($negative_prefix + $op + "(?:ting|ing)?\\b"; "i")
+    or (test($negative_prefix; "i")
+        and test("\\s+(?:and|or)\\s+(?:also\\s+)?" + $op + "(?:ting|ing)?(?=\\s*[,;.!?]|\\s*$)"; "i")))))) as $restricted
+# A named object can be protected without turning the entire request read-only.
+# Empty and generic objects (such as "the code" or "anything") apply globally.
+| ("^(?:(?:any|all)(?:\\s+of)?\\s+)?(?:the\\s+)?(?:(?:existing|source|project|repository|new|more|additional|further)\\s+)?"
+   + "(?:files?|code|source|repo(?:sitory)?|contents?|working tree|project|writes?|edits?|changes?|modifications?|anything|everything|it|this|that|them)\\b") as $global_object
+| ([$restrictions[]
+    | select(test($negative_prefix + "(commit(?:ting)?|deploy(?:ing)?)\\b"; "i") | not)
+    | sub($delivery_suffix; ""; "i") as $text
+    | {text: $text,
+       global: (if $text | test("^" + $preserve + "|^no\\s+(?:public api|api|schemas?|docs|documentation|interfaces?)\\s+"; "i") then false
+        else
+          ($text | sub("^(?:" + $negative + "|" + $no_changes + ")\\s*"; ""; "i")
+           | sub("^(?:to|in|under|inside)\\s+"; ""; "i")
+           | test("^\\s*$|^(?:at all|on disk|disk)\\b"; "i")
+             or (test($global_object; "i")
+                 and (test("\\S+/\\S+|\\b[a-z0-9_-]+\\.[a-z0-9]+\\b|^.+\\s+(?:to|in|under|inside|outside|except)\\b"; "i") | not)))
+        end)} ]) as $write_limits
+| ([ $write_limits[] | select(.global | not) | .text ] + $allowances | unique) as $scoped_write
+# Explicit approval gates are user preconditions. Preserve their wording
+# and withhold the named operation until a later routing request grants it.
+| "\\b(?:(?:my|our|your|their|explicit|written|user|maintainer)\\s+)?approval\\b|\\b(?:i|we|you|they)\\s+(?:have\\s+)?(?:approve|approved|confirm|confirmed|sign off)\\b(?:\\s+(?:it|this|the changes?|the edits?))?|\\b(?:explicitly\\s+)?approved\\b" as $approval
+| ("(?:" + $write + "|\\b(?:commit(?:ting)?|deploy(?:ing)?|editing|writing|changing|modifying|implementing|touch(?:ing)?|fixing|coding)\\b)") as $gated_operation
+| "(?:\\s+(?:is|was|has been)\\s+granted)?" as $approval_granted
+| ([
+     ($restriction_matches[] | select(.string | test($negative_prefix; "i"))
+       | select(.string | test("\\b(?:until|without|before|unless)\\s+(?:" + $approval + ")"; "i"))),
+     ($original_normalized | match(
+       "\\b(?:(?:wait|hold off)\\s+(?:for\\s+)?(?:" + $approval + ")" + $approval_granted
+       + "|(?:ask|check with)\\s+(?:me|us))\\s+before\\s+" + $gated_operation + ".*?" + $restriction_end; "gi")),
+     ($original_normalized | match(
+       "(?:" + $gated_operation + "\\s+)?\\b(?:only\\s+(?:after|once|upon|with)|pending)\\s+(?:"
+       + $approval + ")" + $approval_granted; "gi")),
+     ($original_normalized | match(
+       "(?:" + $gated_operation + "\\s+)?\\b(?:after|once)\\s+(?:" + $approval + ")"
+       + $approval_granted + "(?=\\s*[,;.!?\\n]|\\s*$)"; "gi"))
+   ] | unique_by([.offset, .length]) | . as $conditions
+   | map(. as $condition | select(any($conditions[];
+        .length > $condition.length and .offset <= $condition.offset
+        and (.offset + .length) >= ($condition.offset + $condition.length)) | not)
+       | .string | sub("[,\\s]+$"; "")
+       | {condition: ., operation: (
+           if test("^(?:" + $negative_prefix + ")?commit(?:ting)?\\b|^(?:wait|hold off|ask|check with)\\b.*\\bbefore\\s+commit(?:ting)?\\b"; "i") then "commit"
+           elif test("^(?:" + $negative_prefix + ")?deploy(?:ing)?\\b|^(?:wait|hold off|ask|check with)\\b.*\\bbefore\\s+deploy(?:ing)?\\b"; "i") then "deploy"
+           else "write" end)})) as $preconditions
+| (($prompt | test("(?:^|[.:;!?\\n]|\\bthen\\b)\\s*(?:please\\s+)?read[ -]only\\b|\\bread[ -]only\\s+(?:audit|review|inspection|analysis|investigation|request|mode|pass)\\b|\\b(?:stay|remain|keep (?:it|this)|(?:audit|inspect|review|do this)(?: only)?)\\s+read[ -]only\\b|[,;]\\s*read[ -]only\\b"))
+   or any($write_limits[]; .global) or any($preconditions[]; .operation == "write")) as $forbids_write
+| ($original_normalized | gsub($restriction; " "; "gi") | ascii_downcase) as $local_intent
 # A how-to question can join topics with "and" without requesting work.
 # Leave a following independent directive ("then implement it") intact.
 | ($local_intent | gsub("\\b(how (to|can i|do i|should i|would i|can we|do we)|whether to)\\b.*?(?=[,;.!?\\n]|\\bthen\\b|$)"; "")) as $directives
-# Recognize actions at clause heads. Strip optional courtesy and attribution
-# tokens so "have APIVR-Δ implement" and "Vivi implement" work.
-| ($R.eidolons | keys) as $members
-| ([$directives | splits("[,;.!?\\n]|\\b(and|then|but)\\b")
-    | sub("^\\s*((please|then|and|can you|could you|would you|will you|can we|could we|you need to|have|ask|i want you to|i need you to|we need to|i need to|let's|just)\\s+)*"; "")
-    | if (([scan("^[a-z]+")][0]) as $first | $members | index($first) != null)
-      then sub("^[a-z]+(-[Δδ])?[: ]+\\s*(to\\s+)?"; "") else . end
+# Recognize names used as direct addressees or explicit delegation targets.
+# Include retired spellings only as input so old requests report their absence.
+| (($R.eidolons | keys) + ["spectra", "apivr"] | unique) as $members
+| "([a-z][a-z0-9_-]*?)(?:-(?:[Δδ]|delta))?(?=$|[: ,])" as $agent_token
+| ("^" + $agent_token) as $addressee
+| "\\b(?:please|then|and|now|can you|could you|would you|will you|can we|could we|you need to|have|ask|use|delegate (?:this |it )?to|route (?:this |it )?to|dispatch (?:this |it )?to|i want you to|i need you to|we need to|i need to|let's|just|only)\\s+" as $preamble
+| ("(?:(?:to|please)\\s+)*(?:" + $write + "|\\b(code|audit|diagnose|inspect|review|compare|map|scan|spec|plan|design|decompose|trace|test|investigate|document|summarize|reason|verify|evaluate|analyze)\\b)") as $named_action
+| ([$directives | splits("[,;!?\\n]|\\.(?=\\s|$)|\\b(and|then|but)\\b")
+    | sub("^\\s*(?:" + $preamble + ")*"; "")
+    | sub("\\s+$"; "") | select(length > 0)]) as $addressed_clauses
+| ([
+    ($directives | match("(?:^|[;.!?\\n]|\\bthen\\s+)\\s*(?:" + $preamble + ")*" + $agent_token + "(?:\\s*[:,]|\\s*$)"; "g").captures[-1].string),
+    ($addressed_clauses[] | select(test($addressee + "[: ]+\\s*" + $named_action))
+      | match($addressee).captures[0].string)
+  ] | map(. as $name | select($members | index($name) != null)) | unique) as $named
+| ([$addressed_clauses[] | if ([match($addressee).captures[0].string][0]) as $name
+    | $named | index($name) != null
+    then sub($addressee + "[: ]*\\s*(?:to\\s+)?"; "") else . end
     | select(length > 0)]) as $clauses
-| [$clauses[] | scan("^[a-z]+")] as $heads
+| ($directives | test("\\b(plan|design|spec)\\s*(?:(?:,\\s*)?(?:(?:and|then)\\s+)|;\\s*)" + $write)) as $bare_plan_then_write
+| [$clauses[]
+    | select(test("^(?:plan|design|spec)\\s+(?:is|was|has|already|will|would|should|must|does)\\b") | not)
+    | select((. | IN("plan", "design", "spec") | not) or $bare_plan_then_write)
+    | scan("^[a-z]+(?=\\s|$)")] as $heads
+# Planning terms can also be things to implement, inspect, or preserve.
+# Require a planning action, a requested planning artifact, or an open design question.
+| "(?:spec(?:ification)?|plan|design|requirements|acceptance criteria|user stor(?:y|ies))\\b" as $planning_object
+| ($clauses | any(
+    test("^(?:(?:i|we) (?:need|want)|draft|write|create|define|prepare|propose|produce|outline|clarify|capture)\\s+(?:(?:a|an|the|some)\\s+)?" + $planning_object)
+    or test("^(?:what|which)\\s+should\\s+(?:the\\s+)?" + $planning_object)
+    or test("^(?:draft an approach|scope (?:out|the)|break (?:down|this|the)|decision-ready|what should we build)\\b"))
+  or (($clauses[0] // "") | test("^(?:acceptance criteria for|requirements for)\\b"))) as $planner_request
 | [ $R.phases[]? | select(.verbs | any(. as $v | $heads | index($v) != null))
     | .eidolon ] as $explicit
 # A verb mentioned in advice or a failure report grants nothing.
-| ($clauses | any(test("^" + $write) or test("^code\\s+"))) as $requests_write
+| ($clauses | any(test("^" + $write + "(?=\\s|$)") or test("^code\\s+"))) as $requests_write
 | ($is_question and ($requests_write | not)) as $inquiry
 | ($forbids_write or ($requests_write | not)) as $read_only
 # Preserve the established forensic chain on a build failure report.
@@ -368,10 +537,11 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
         downstream: ($v.downstream // []),
         refuse: ($v.refuse_verbs // []),
         prohibited_write: $blocked,
-        raw: (if $blocked then 0 else
+        raw: (if $blocked or ($v.capability_class == "planner" and ($planner_request | not)
+                                    and (($explicit | index($nm)) == null)) then 0 else
           [([ $v.trigger_verbs[] | select(. as $t | hasword($intent; $t)) ] | length),
            (if ($explicit | index($nm)) != null then 1 else 0 end)] | max end),
-        named: (($blocked | not) and hasword($intent; $nm)) })) as $s0
+        named: (($blocked | not) and ($named | index($nm) != null)) })) as $s0
 # base curve + explicit-name bonus
 | ($s0 | map(. + {
     base: ((if .raw==0 then 0 elif .raw==1 then 0.8 elif .raw==2 then 0.9 else 0.97 end)
@@ -382,8 +552,9 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
               or test("^[A-Za-z0-9_.-]+\\.[A-Za-z0-9]+$")) ] | length > 0) as $has_path
 | ([ $R.signals[]
      | select((.match as $m | any($m[]; . as $mp | hasword($prompt; $mp)))
-              or (.id == "prior_apivr_failure" and $ctx.prior_failure))
+              or ((.id | IN("prior_coder_failure", "prior_apivr_failure")) and $ctx.prior_failure))
      | select(((.requires_question_form // false) | not) or $inquiry)
+     | select(.id != "no_spec_yet" or $planner_request or any($explicit[]; . as $e | $R.eidolons[$e].capability_class == "planner"))
      | select((.skip_if_path // false) | not or ($has_path | not)) ]) as $fired
 | (([ $fired[] | .boost | to_entries[] ]
      | group_by(.key)
@@ -415,14 +586,20 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
 | (if $declared_fallback_name != null
    then ([ $ranked[] | select(.name == $declared_fallback_name) ] | .[0])
    else null end) as $declared_fallback_entry
-| ($declared_fallback_entry != null
+| ($declared_fallback_entry != null and eligible($declared_fallback_name)
+   and ($declared_fallback_entry.prohibited_write | not)
    and (($declared_fallback_entry.refuse | any(. as $r | hasword($intent; $r))) | not)) as $declared_fallback_usable
 | (if $gate_triggered
    then (if $declared_fallback_usable
          then $declared_fallback_entry
-         else ([ $ranked[] | select((.name != $dflt_top.name) and (.score >= ($maxscore * 0.99))) ] | .[0]) // $dflt_top
+         else ([ $ranked[] | select(eligible(.name) and .name != $dflt_top.name
+                     and .class == $dflt_top.class and .score >= ($maxscore * 0.99)) ] | .[0])
          end)
-   else $dflt_top
+   elif $dflt_top.named or eligible($dflt_top.name)
+   then $dflt_top
+   else ([ $ranked[] | select(eligible(.name) and .score >= $T.tau_standard
+           and (.class == $dflt_top.class or ($dflt_top.class == "executor" and .class == "coder"))
+           and ((.refuse | any(. as $r | hasword($intent; $r))) | not)) ] | .[0]) // $dflt_top
    end) as $top
 # fallthrough_reason: null when the gate never triggered; "declared-fallback"
 # when routed via the winner's declared peer; "host-tier-fallthrough" for the
@@ -463,7 +640,12 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
 | (if $chain == null then null
    else $chain + {resolved_steps: [ $chain.steps[] as $step
           | ($R.eidolons[$step].capability_class) as $class
-          | ($named_for_class[$class] // $step) ]}
+          | ($named_for_class[$class] //
+             (if eligible($step) then $step
+              else ([ $ranked[] | select(.class == $class and eligible(.name)
+                       and .score >= $T.chain_floor
+                       and ((.refuse | any(. as $r | hasword($intent; $r))) | not)) ][0] // {}).name // $step
+              end)) ]}
    end) as $resolved_chain
 # Step 3 — refusal immutability: a NAMED Eidolon that refuses (V11) OR the top
 # Eidolon refusing reroutes to the highest-scoring NON-refusing Eidolon.
@@ -471,14 +653,42 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
    | if length > 0 then .[0] else null end) as $named_refuser
 | ($top.refuse | any(. as $r | hasword($intent; $r))) as $top_refuses
 | (if ($named_refuser != null or $top_refuses)
-   then ([ $ranked[] | select(.score >= $T.tau_standard) | select((.refuse | any(. as $r | hasword($intent; $r))) | not) ]
+   then ([ $ranked[] | select(eligible(.name) and .score >= $T.tau_standard) | select((.refuse | any(. as $r | hasword($intent; $r))) | not) ]
          | if length > 0 then .[0] else null end)
    else null end) as $reroute
 | ($named_refuser // $top) as $refuser
+# Check the complete route after resolving named peers. A missing phase must
+# never collapse a chain into a dispatch of the remaining members.
+| ([ $named[] | select(eligible(.) | not) ]) as $missing_named
+| (if ($missing_named | length) > 0 then $missing_named
+   else ([ ($resolved_chain.resolved_steps[]?,
+          (if $resolved_chain == null and $reroute == null and ($top.score // 0) >= $T.tau_standard
+           then $top.name else empty end))
+          | select(eligible(.) | not) ] | unique)
+   end) as $unavailable
+| ($resolved_chain != null and $ctx.mode == "project"
+   and (common_hosts($resolved_chain.resolved_steps) | length) == 0) as $no_common_host
 # Step 2 — gate + Step 5 — emit. Priority: chain → refusal-reroute → dispatch
 # → clarify. Chain only fires when a template actually matched (else a 2-class
 # co-trigger falls through to a single dispatch of the strongest).
-| (if $resolved_chain != null
+| (if ($unavailable | length) > 0
+   then { decision: "clarify", selected: [], chain: [], model_tier_per_step: [],
+          degraded_mode: null, escalation: null, confidence: 0,
+          fallthrough_reason: "unavailable-eidolons",
+          unavailable_eidolons: $unavailable,
+          clarification_request: ("Required Eidolons are unavailable"
+              + (if $ctx.host != "" then " on " + $ctx.host else "" end)
+              + ": " + ($unavailable | join(", ")) + ". Check the project's installation or choose an available route."),
+          refusal_rerouting: false,
+          assumptions: ["No dispatch: a required Eidolon is unavailable."] }
+   elif $no_common_host
+   then { decision: "clarify", selected: [], chain: [], model_tier_per_step: [],
+          degraded_mode: null, escalation: null, confidence: 0,
+          fallthrough_reason: "no-common-host",
+          clarification_request: "No single host can discover every required Eidolon. Choose a host and sync the complete route there.",
+          refusal_rerouting: false,
+          assumptions: ["No dispatch: the required Eidolons are installed across different hosts."] }
+   elif $resolved_chain != null
    then { decision: "chain",
           selected: $resolved_chain.resolved_steps,
           chain: [ $resolved_chain.resolved_steps[] as $st | ($R.eidolons[$st]) as $e
@@ -486,7 +696,7 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
           model_tier_per_step: [ $resolved_chain.resolved_steps[] as $st
                                   | ($R.eidolons[$st].suggested_tier // $R.eidolons[$st].model_tier // "standard") ],
           degraded_mode_per_step: [ $resolved_chain.resolved_steps[] as $st | ($R.eidolons[$st].degraded_mode // null) ],
-          escalation: ($R.eidolons[$resolved_chain.resolved_steps[0]].escalation // null),
+          escalation: escalation($resolved_chain.resolved_steps[0]; $R),
           fallthrough_reason: null,
           confidence: ([ $contenders[].score ] | min | if . > 1 then 1 else . end),
           clarification_request: null,
@@ -499,22 +709,22 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
        chain: [{eidolon:$reroute.name, role:$reroute.class, edge_origin:"routing"}],
        model_tier_per_step: [$reroute.model_tier],
        degraded_mode: ($R.eidolons[$reroute.name].degraded_mode // null),
-       escalation: ($R.eidolons[$reroute.name].escalation // null),
+       escalation: escalation($reroute.name; $R),
        fallthrough_reason: $fallthrough_reason,
        confidence: ($reroute.score | if . > 1 then 1 else . end),
        clarification_request: null,
        refusal_rerouting: true,
        assumptions: ["[DECISION] \($refuser.name) would refuse this intent; rerouted to \($reroute.name)"] }
-   elif ($top_refuses | not) and $top.score >= $T.tau_standard
+   elif ($top_refuses | not) and ($top.score // 0) >= $T.tau_standard
    then  # single dispatch (V1, V4, V6, V9)
      { decision: "dispatch",
        selected: [$top.name],
        chain: [{eidolon:$top.name, role:$top.class, edge_origin:"routing"}],
        model_tier_per_step: [$top.model_tier],
        degraded_mode: ($R.eidolons[$top.name].degraded_mode // null),
-       escalation: ($R.eidolons[$top.name].escalation // null),
+       escalation: escalation($top.name; $R),
        fallthrough_reason: $fallthrough_reason,
-       confidence: ($top.score | if . > 1 then 1 else . end),
+       confidence: (($top.score // 0) | if . > 1 then 1 else . end),
        clarification_request: null,
        refusal_rerouting: false,
        assumptions: [] }
@@ -526,9 +736,10 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
        degraded_mode: null,
        escalation: null,
        fallthrough_reason: $fallthrough_reason,
-       confidence: ($top.score | if . > 1 then 1 else . end),
-       clarification_request: (if $forbids_write
-         then "Read-only. No edits or mutating tools. Which area, if any, should be inspected?"
+       confidence: (($top.score // 0) | if . > 1 then 1 else . end),
+       clarification_request: (if any($preconditions[]; .operation == "write")
+         then "The request requires approval before editing. Ask the user for approval before routing an edit."
+         elif $forbids_write then "Read-only. No edits or mutating tools. Which area, if any, should be inspected?"
          else "No Eidolon scored ≥ \($T.tau_standard). Clarify: (1) read-only or write? (2) which file/area? (3) decision, build, or debug?" end),
        refusal_rerouting: false,
        assumptions: ["below tau_standard; not dispatching"] }
@@ -549,18 +760,21 @@ def hasword($p; $t): ($p | test("\\b" + $t + "\\b"));
 | (if (.tier == "trance") and ($R.trance != null)
    then . + { model_tier_lead: $R.trance.lead_tier, model_tier_workers: $R.trance.workers_tier }
    else . end)
-| . + {route_contract: {
+| . + {routing_mode: $ctx.mode, route_contract: {
     version: "1.0",
     requested_operations: (if $requests_write then ["read", "write"] else ["read"] end),
-    forbidden_operations: ($restricted + (if $forbids_write then ["write"] else [] end)),
+    forbidden_operations: (([$restricted[], $preconditions[].operation] | unique)
+      + (if $forbids_write and (any($preconditions[]; .operation == "write") | not) then ["write"] else [] end)),
     authorized_operations: (if $requests_write and ($read_only | not) then ["read", "write"] else ["read"] end),
+    write_constraints: ($scoped_write - [$preconditions[].condition]),
+    operation_preconditions: $preconditions,
     enforcement: "advisory-until-host-enforced"
   }}
-| { _scores: ($ranked | map({name, class, score: (.score | if . > 1 then 1 else . end), raw, named})) } + .
+| { _fallback_prompt: $local_intent, _scores: ($ranked | map({name, class, score: (.score | if . > 1 then 1 else . end), raw, named})) } + .
 JQ
 
 ARTIFACT="$(printf '%s' "$ROUTING_JSON" | jq \
-  --arg prompt "$PROMPT_LC" \
+  --arg prompt "$PROMPT_LC" --arg original "$PROMPT" \
   --argjson ctx "$CTX_JSON" \
   "$ROUTE_JQ")"
 
@@ -583,8 +797,9 @@ _GILGAMESH_DECISION="$(printf '%s' "$ARTIFACT" | jq -r 'select(.route_contract.f
 if [[ "$_GILGAMESH_DECISION" == "clarify" ]]; then
   _PREDICATE_EXTRACTOR="$NEXUS/scripts/dispatch-predicate-extractor.sh"
   if [[ -x "$_PREDICATE_EXTRACTOR" ]]; then
-    _PREDICATE_VERDICT="$(bash "$_PREDICATE_EXTRACTOR" --verdict "$PROMPT" 2>/dev/null || echo "clarify")"
-    if [[ "$_PREDICATE_VERDICT" == "actionable" ]]; then
+    _PREDICATE_PROMPT="$(jq -r '._fallback_prompt' <<< "$ARTIFACT")"
+    _PREDICATE_VERDICT="$(bash "$_PREDICATE_EXTRACTOR" --verdict "$_PREDICATE_PROMPT" 2>/dev/null || echo "clarify")"
+    if [[ "$_PREDICATE_VERDICT" == "actionable" ]] && jq -e 'index("gilgamesh") != null' <<< "$ELIGIBLE_MEMBERS" >/dev/null; then
       # Reuses the extractor's own combinator evaluation (do not
       # re-implement S1∧S2∧S3∧S4∧S5 here). confidence is left untouched —
       # it already carries the base ladder's "top score, capped at 1"
@@ -604,9 +819,22 @@ if [[ "$_GILGAMESH_DECISION" == "clarify" ]]; then
         refusal_rerouting: false,
         assumptions: ["[DECISION] Step-2(a): no specialist scored >= tau_standard and the actionable predicate (S1 AND S2 AND S3 AND S4 AND S5) holds over the closed lexicons; dispatching gilgamesh as a bounded-authority fallthrough worker (AC-C01)."]
       }')"
+    elif [[ "$_PREDICATE_VERDICT" == "actionable" ]]; then
+      ARTIFACT="$(jq '
+        .fallthrough_reason = "unavailable-eidolons"
+        | .unavailable_eidolons = ["gilgamesh"]
+        | .clarification_request = "The fallback Eidolon gilgamesh is unavailable. Check the project installation or choose an available route."
+        | .assumptions = ["No dispatch: the fallback Eidolon is unavailable."]' <<< "$ARTIFACT")"
     fi
   fi
 fi
+
+ARTIFACT="$(jq --argjson installed "$INSTALLED_BY_HOST" '
+  del(._fallback_prompt)
+  | .selected as $steps
+  | .routing_hosts = (if ($steps | length) > 0 then
+      [$installed | to_entries[] | select(($steps - .value) == []) | .key]
+    else [] end)' <<< "$ARTIFACT")"
 
 # Record the incoming-hand-off verification verdict on the artifact (Step 5).
 if [[ -n "$VERIFY_ENVELOPE" ]]; then
@@ -727,7 +955,9 @@ _telemetry_dispatch_stamp() {
   return 0
 }
 # Non-fatal wrapper: swallow any error so routing kernel never fails.
-{ _telemetry_dispatch_stamp; } 2>/dev/null || true
+if [[ "$ROUTING_MODE" == project ]]; then
+  { _telemetry_dispatch_stamp; } 2>/dev/null || true
+fi
 
 # Optional PL-03 instrumentation.  Routing remains side-effect-free by default;
 # when explicitly enabled, persist the route artifact first and let the ledger
@@ -744,7 +974,9 @@ _ledger_route_stamp() {
   fi
   [[ -f "$_route" ]] && bash "$SELF_DIR/ledger.sh" open --run-id "$_run" --route "$_route" >/dev/null 2>&1 || true
 }
-{ _ledger_route_stamp; } 2>/dev/null || true
+if [[ "$ROUTING_MODE" == project ]]; then
+  { _ledger_route_stamp; } 2>/dev/null || true
+fi
 
 # ── Render ────────────────────────────────────────────────────────────────────
 if [[ "$EXPLAIN" == "1" ]]; then
@@ -768,6 +1000,9 @@ if [[ "$OUT" == "json" ]]; then
 fi
 
 # Human-readable routing card.
+if [[ "$ROUTING_MODE" == preview ]]; then
+  printf 'Full-roster preview (no dispatch)\n'
+fi
 DECISION="$(printf '%s' "$ARTIFACT" | jq -r '.decision')"
 TIER="$(printf '%s' "$ARTIFACT" | jq -r '.tier')"
 CONF="$(printf '%s' "$ARTIFACT" | jq -r '.confidence')"

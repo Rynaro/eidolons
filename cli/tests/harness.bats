@@ -634,7 +634,7 @@ EOF
 # ─── R1-AC1: run --hook claude-code routing prompt emits valid JSON ────────────
 
 @test "harness: run --hook claude-code routing prompt emits valid JSON" {
-  seed_manifest
+  seed_routing_members claude-code vivi
   # A non-trivial prompt should route to an Eidolon and emit hookSpecificOutput JSON.
   run eidolons run --hook claude-code "implement the authentication flow"
   [ "$status" -eq 0 ]
@@ -650,7 +650,7 @@ EOF
 # ─── UPS injection is self-contained (survives cortex eviction on compaction) ──
 
 @test "harness: run --hook claude-code UPS additionalContext is self-contained imperative" {
-  seed_manifest
+  seed_routing_members claude-code vivi
   # A non-trivial prompt should route and carry an inline, self-contained
   # delegation instruction — NOT a pointer to the dispatch protocol, which
   # compaction deletes from the window. Regression for the UPS-hardening fix.
@@ -670,7 +670,7 @@ EOF
 # Derived from the SAME artifact JSON the hook already parses; no kernel re-run.
 
 @test "harness: run --hook claude-code single-dispatch UPS carries 'model tier: deep' for a VIGIL-routing prompt" {
-  seed_manifest
+  seed_routing_members claude-code vigil
   # 'root cause the flaky login test' matches VIGIL's trigger verbs
   # (root cause / flaky); VIGIL has suggested_tier: deep in routing.yaml.
   run eidolons run --hook claude-code "root cause the flaky login test"
@@ -686,7 +686,7 @@ EOF
 }
 
 @test "harness: run --hook claude-code chain UPS carries arrow-joined 'model tiers:' per step" {
-  seed_manifest
+  seed_routing_members claude-code atlas ramza vivi idg
   # 'map ... spec ... implement' co-triggers scout+planner+coder → the
   # plan-before-build chain (atlas → ramza → vivi → idg).
   run eidolons run --hook claude-code "map the codebase, spec the change, then implement it"
@@ -703,7 +703,7 @@ EOF
   # Craft a routing-decision artifact (mirrors the existing ESL-rider fixtures)
   # that lacks .chain / .model_tier_per_step entirely — the fields the hook
   # would normally read to build the tier line(s).
-  local art='{"decision":"route","selected":["spectra"],"tier":"standard"}'
+  local art='{"decision":"route","selected":["ramza"],"tier":"standard"}'
   run env HOOK_HOST=claude-code HOOK_MODE=run HOOK_EVENT_NAME=UserPromptSubmit \
     ARTIFACT_JSON="$art" PROMPT="x" \
     bash "$EIDOLONS_ROOT/cli/src/harness_hook.sh"
@@ -2086,7 +2086,7 @@ _esl_md5()   { md5sum "$1" 2>/dev/null | cut -d' ' -f1 || md5 -q "$1"; }
 
 @test "ESL M2 rider: advisory route appends a SHOULD ESL clause without dropping the directive" {
   seed_tonberry advisory
-  local art='{"decision":"route","selected":["spectra"],"tier":"standard","chain":[]}'
+  local art='{"decision":"route","selected":["ramza"],"tier":"standard","chain":[]}'
   run env HOOK_HOST=claude-code HOOK_MODE=run HOOK_EVENT_NAME=UserPromptSubmit \
     ARTIFACT_JSON="$art" PROMPT="implement the authentication flow" \
     bash "$EIDOLONS_ROOT/cli/src/harness_hook.sh"
@@ -2111,7 +2111,7 @@ _esl_md5()   { md5sum "$1" 2>/dev/null | cut -d' ' -f1 || md5 -q "$1"; }
 
 @test "ESL M2 opt-in: tonberry absent → routing directive carries NO ESL clause" {
   # No .mcp.json / no lock → opt-in gate skips.
-  local art='{"decision":"route","selected":["spectra"],"tier":"standard","chain":[]}'
+  local art='{"decision":"route","selected":["ramza"],"tier":"standard","chain":[]}'
   run env HOOK_HOST=claude-code HOOK_MODE=run HOOK_EVENT_NAME=UserPromptSubmit \
     ARTIFACT_JSON="$art" PROMPT="x" \
     bash "$EIDOLONS_ROOT/cli/src/harness_hook.sh"
@@ -3716,7 +3716,7 @@ EOF
 }
 
 @test "harness: routed task context carries runtime naming rule and stable-identifier constraint" {
-  seed_manifest
+  seed_routing_members claude-code vivi
   run eidolons run --hook claude-code "implement the authentication flow"
   [ "$status" -eq 0 ]
   local context

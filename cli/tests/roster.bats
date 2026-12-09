@@ -6,7 +6,7 @@ load helpers
   run eidolons roster
   [ "$status" -eq 0 ]
   [[ "$output" =~ ATLAS ]]
-  [[ "$output" =~ SPECTRA ]]
+  [[ "$output" =~ RAMZA ]]
   [[ "$output" =~ cycle: ]]
   [[ "$output" =~ methodology: ]]
 }
@@ -52,6 +52,22 @@ load helpers
   [[ "$output" =~ not\ found ]]
 }
 
+@test "roster: presets, handoffs and MCP grants reference the active catalog" {
+  yq -o=json '.' "$EIDOLONS_ROOT/roster/index.yaml" | jq -e '
+    . as $roster | [.eidolons[].name] as $names |
+    ([.eidolons[] | select(.capability_class == "planner") | .name] == ["ramza"]) and
+    ([.eidolons[] | select(.capability_class == "coder") | .name] == ["vivi"]) and
+    ($roster.presets | [.[] | .members[]] | all(. as $id | $names | index($id))) and
+    ($roster.eidolons | [.[].handoffs | (.upstream[], .downstream[], .lateral[]?)] |
+      all(. as $id | $id == "orchestrator" or ($names | index($id))))
+  ' >/dev/null
+  yq -o=json '.' "$EIDOLONS_ROOT/roster/mcps.yaml" | jq -e '
+    [.mcps[] | .grants_to_eidolons | arrays | .[]] as $granted |
+    ($granted | all(. != "spectra" and . != "apivr")) and
+    (.mcps[] | select(.name == "tonberry") | .grants_to_eidolons | index("ramza") | not)
+  ' >/dev/null
+}
+
 @test "roster -h: help prints" {
   run eidolons roster -h
   [ "$status" -eq 0 ]
@@ -63,8 +79,8 @@ load helpers
 # GitHub canonical casing confirmed by the audit in spec §2.
 # Canonical values (verified 2026-05-04 via GitHub API / curl redirect):
 #   atlas  → Rynaro/ATLAS
-#   spectra → Rynaro/SPECTRA
-#   apivr  → Rynaro/APIVR-Delta
+#   ramza → Rynaro/Ramza
+#   vivi  → Rynaro/Vivi
 #   idg    → Rynaro/IDG
 #   forge  → Rynaro/FORGE
 #   vigil  → Rynaro/VIGIL
@@ -74,15 +90,15 @@ load helpers
   actual_atlas="$(echo "$output" | jq -r '.source.repo')"
   [ "$actual_atlas" = "Rynaro/ATLAS" ]
 
-  run eidolons roster spectra --json
+  run eidolons roster ramza --json
   [ "$status" -eq 0 ]
-  actual_spectra="$(echo "$output" | jq -r '.source.repo')"
-  [ "$actual_spectra" = "Rynaro/SPECTRA" ]
+  actual_ramza="$(echo "$output" | jq -r '.source.repo')"
+  [ "$actual_ramza" = "Rynaro/Ramza" ]
 
-  run eidolons roster apivr --json
+  run eidolons roster vivi --json
   [ "$status" -eq 0 ]
-  actual_apivr="$(echo "$output" | jq -r '.source.repo')"
-  [ "$actual_apivr" = "Rynaro/APIVR-Delta" ]
+  actual_vivi="$(echo "$output" | jq -r '.source.repo')"
+  [ "$actual_vivi" = "Rynaro/Vivi" ]
 
   run eidolons roster idg --json
   [ "$status" -eq 0 ]

@@ -2,7 +2,7 @@
 load helpers
 
 make_route() {
-  seed_manifest
+  seed_routing_members claude-code atlas
   route="$BATS_TEST_TMPDIR/route.json"
   eidolons run "audit the loader" --json > "$route"
 }

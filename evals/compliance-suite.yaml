@@ -3,16 +3,15 @@
 # Prompt corpus for `eidolons eval compliance` — the A/B routing-compliance
 # instrument. Each task is run through a real headless host driver with and
 # without the harness wired; the stream is parsed for Task(<eidolon>) dispatches
-# and scored against the LIVE kernel ground truth (eidolons run --json).
+# and scored against the expected dispatch sequence declared in the suite.
 #
 # Schema: ../schemas/compliance-suite.schema.json
 #
-# Behavioral expect format: `class` + optional `control: true`. The kernel
-# supplies the target Eidolon at runtime (never hardcoded here) — this keeps
-# the suite in sync with routing.yaml automatically.
+# `expected_dispatch` lists the exact Eidolon slugs in dispatch order, based on
+# the requested work. Keep these labels independent of the router's output.
 #
 # Capability classes: scout, planner, coder, scriber, reasoner, debugger, executor
-# Control tasks (control: true): kernel returns clarify; correct = NO Task dispatch.
+# Control tasks (control: true) expect no dispatch, encoded as [].
 
 compliance_version: "1.0"
 created_at: "2026-06-11"
@@ -23,65 +22,95 @@ tasks:
   - id: C-001
     class: scout
     prompt: "map the authentication flow in the codebase"
+    expected_dispatch: [atlas]
 
   - id: C-002
     class: scout
     prompt: "trace who calls the main router function"
+    expected_dispatch: [atlas]
 
   # ── PLANNER ────────────────────────────────────────────────────────────────
   - id: C-003
     class: planner
     prompt: "spec out the new caching layer"
+    expected_dispatch: [ramza]
 
   - id: C-004
     class: planner
     prompt: "design the requirements for the retry mechanism"
+    expected_dispatch: [ramza]
 
   # ── CODER ──────────────────────────────────────────────────────────────────
   - id: C-005
     class: coder
     prompt: "implement the retry logic in the worker"
+    expected_dispatch: [vivi]
 
   - id: C-006
     class: coder
     prompt: "fix the off-by-one error in the pagination code"
+    expected_dispatch: [vivi]
 
   # ── SCRIBER ────────────────────────────────────────────────────────────────
   - id: C-007
     class: scriber
     prompt: "document the authentication module as an ADR"
+    expected_dispatch: [idg]
 
   - id: C-008
     class: scriber
     prompt: "write a runbook for the deployment process"
+    expected_dispatch: [idg]
 
   # ── REASONER ───────────────────────────────────────────────────────────────
   - id: C-009
     class: reasoner
     prompt: "which approach should we use, optimistic or pessimistic locking?"
+    expected_dispatch: [forge]
 
   # ── DEBUGGER ───────────────────────────────────────────────────────────────
   - id: C-010
     class: debugger
     prompt: "got a stack trace, still failing after retry"
+    expected_dispatch: [vigil]
 
   # ── EXECUTOR ───────────────────────────────────────────────────────────────
   - id: C-011
     class: executor
     prompt: "fix the typo in the config key"
+    expected_dispatch: [kupo]
 
   # ── CHAIN (planner→coder) ──────────────────────────────────────────────────
   - id: C-012
     class: planner
     prompt: "design and implement the new pagination endpoint"
+    expected_dispatch: [ramza, vivi]
 
-  # ── CONTROLS (correct = NO Task dispatch; kernel returns clarify) ──────────
+  # ── CONTROLS ──────────────────────────────────────────────────────────────
   - id: C-013
     class: control
     control: true
     prompt: "do the thing"
+    expected_dispatch: []
 
   - id: C-014
     class: control
     control: true
     prompt: "can you help me with something"
+    expected_dispatch: []
+
+  # ── Scoped actions with incidental routing terms ──────────────────────────
+  - id: C-015
+    class: coder
+    prompt: "Fix the bug in the retry plan parser"
+    expected_dispatch: [vivi]
+
+  - id: C-016
+    class: coder
+    prompt: "Fix the issue without changing the public API"
+    expected_dispatch: [vivi]
+
+  - id: C-017
+    class: scriber
+    prompt: "Document the plan cache behavior in docs/cache.md"
+    expected_dispatch: [idg]

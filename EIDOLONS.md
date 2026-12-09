@@ -26,10 +26,8 @@
 | Name | Class | Triggers | Refuses | Handoff |
 |------|-------|----------|---------|---------|
 | ATLAS | scout | scan, map, trace, where does, how does, investigate, analyze, audit (read-only) | implement, fix, edit, write, commit | RAMZA, Vivi, IDG |
-| RAMZA | planner (default) | spec, plan, decompose, clarify requirements, decision-ready | implement code, modify files | Vivi, IDG |
-| SPECTRA | planner (opt-in) | named dispatch only | implement code, modify files | Vivi, IDG |
-| Vivi | coder (default) | implement, build, fix, refactor, optimize, migrate, make tests pass | design from scratch, novel architecture | IDG |
-| APIVR-Δ | coder (opt-in) | named dispatch only | design from scratch, novel architecture | IDG |
+| RAMZA | planner | spec, plan, decompose, clarify requirements, decision-ready | implement code, modify files | Vivi, IDG |
+| Vivi | coder | implement, build, fix, refactor, optimize, migrate, make tests pass | design from scratch, novel architecture | IDG |
 | IDG | scriber | document, ADR, runbook, write up, summarize | explore repo, find calls, retrieve | (terminal) |
 | FORGE | reasoner | reason, trade-off, compare, evaluate, which approach | implement, retrieve, synthesize prose | (lateral) |
 | VIGIL | debugger | diagnose, debug, root cause, flaky, why does X fail | build new feature, plan from scratch | (lateral) |
@@ -39,6 +37,8 @@
 ## Dispatch
 
 **Default:** delegate via pipeline; orchestrator does not implement, spec, or scout directly. Direct answer only for trivial/conversational/single-fact. Tier default `standard`; TRANCE gated, never automatic.
+
+Dispatch requires the installed members for the whole route. Use `eidolons run --preview` to simulate the catalogue.
 
 1. **Classify** — honor read-only limits, match action verbs, score 0–1.
 2. **Gate** — ≥0.8 one Eidolon, ≤1 verb class: dispatch standard. ≥0.6 for ≥2 OR spans ≥2 classes: chain (`chain-templates.md`). <0.6 all (`dispatch-predicate.md`): (a) actionable → Gilgamesh; (b) underspecified → `clarification_request` (1–3 questions), do NOT dispatch. Gilgamesh never enters Step 1, never outranks specialist ≥τ.
@@ -82,7 +82,7 @@ Full gate table (G1–G6) + refusal invariants relocated on demand:
 |--------|--------|--------|
 | Stack trace, panic, "still failing after retry" | +0.3 | VIGIL |
 | Surface > 25 files or 5 modules | +0.2 | ATLAS-TRANCE |
-| "Greenfield", "from scratch", "novel" | −0.3 | the coder class (Vivi and APIVR-Δ refuse greenfield) |
+| "Greenfield", "from scratch", "novel" | −0.3 | Vivi for greenfield implementation |
 | "I don't have a spec yet" | +0.2 | RAMZA |
 | Prior failed coder attempt in conversation | +0.4 | VIGIL |
 | Eidolon named explicitly in prompt | +0.5 | that Eidolon (still check refusal table) |
@@ -101,7 +101,7 @@ When `crystalium` is installed (`grants_to_eidolons: all`), every dispatched Eid
 | Pre-flight | `mcp__crystalium__recall(scope, query, k=5, layers=[semantic, episodic])` | First action of every dispatch — recall relevant prior context before reasoning |
 | Write spine | `mcp__crystalium__ingest(ecl_envelope)` | Primary persist path — ingest the ECL hand-off envelope; derives T1 identity from `from.eidolon`, preserves provenance + MIN-trust |
 | Raw notes | `mcp__crystalium__commit(layer=episodic, payload, provenance)` | Direct episodic write — mission notes, intermediate findings |
-| Plan gate | `mcp__crystalium__plan_checkpoint / plan_replan` | APIVR-Δ and FORGE execution-layer checkpoints (T0/T1 only) |
+| Plan gate | `mcp__crystalium__plan_checkpoint / plan_replan` | Vivi and FORGE execution-layer checkpoints (T0/T1 only) |
 | Session end | `mcp__crystalium__session_end()` | Once per host disconnect — enqueues the Dream consolidation worker |
 
 **Trust-tier map:**
@@ -109,10 +109,10 @@ When `crystalium` is installed (`grants_to_eidolons: all`), every dispatched Eid
 | Tier | Callers | Permitted layers |
 |------|---------|-----------------|
 | T0 | Host / operator (CLI-only: forget, force_promote, review) | All four layers |
-| T1 | ATLAS / SPECTRA / APIVR-Δ / IDG / FORGE / VIGIL | episodic, semantic, procedural, execution |
+| T1 | installed Eidolons | episodic, semantic, procedural, execution |
 | T3 | Tool-origin artefacts (enter via `ingest` only) | episodic (quarantined); may never write semantic/procedural/execution |
 
-**ECL → ingest mapping:** when a hand-off envelope is available, `ingest(ecl_envelope)` is the primary commit path. The field `from.eidolon` determines tier (T1 for all six Eidolons). `thread_id` scopes to the current chain run. SHA-256 provenance is preserved verbatim from the envelope's `integrity.value`.
+**ECL → ingest mapping:** when a hand-off envelope is available, `ingest(ecl_envelope)` is the primary commit path. The field `from.eidolon` determines tier (T1 for Eidolons). `thread_id` scopes to the current chain run. SHA-256 provenance is preserved verbatim from the envelope's `integrity.value`.
 
 **Refusals are mechanical:** if any crystalium tool returns `reason_code: TIER_VIOLATION`, `TIER_CEILING`, or `PROMOTION_GATE`, treat as terminal for that path — do **not** retry with a different tier, and do **not** mutate the data dir directly to bypass. The chokepoint catches what gets caught.
 
@@ -140,7 +140,7 @@ When `crystalium` is installed (`grants_to_eidolons: all`), every dispatched Eid
 
 **ECL — Wire Format.** Inter-Eidolon hand-offs use the **Eidolons Communication Layer (ECL v1.0)** wire format: every emitted artefact carries a JSON sidecar envelope (`ecl-envelope.json`) containing the performative, sender/receiver identities, a SHA-256 integrity tag, and a JSONL trace stream. ECL is opt-in for v1.0; existing Eidolons remain conformant unchanged. Machine-readable hand-off contracts live at [`Rynaro/eidolons-ecl/contracts/`](https://github.com/Rynaro/eidolons-ecl/tree/main/contracts).
 
-**ESL — Spec Lifecycle.** Eidolons changes may follow the **Eidolons Spec Lifecycle (ESL v1.0)**: a right-sizable state machine + a mandatory mechanical right-sizing gate (trivial→Kupo / lite→one-page / full→full) + a drift/living-spec contract, with **maker≠checker** enforced on the verify envelope. The grammar (states, `change.json` schema, bash conformance checker) lives at [`Rynaro/eidolons-esl`](https://github.com/Rynaro/eidolons-esl); it reuses SPECTRA artifacts, ECL envelopes, and CRYSTALIUM layers. Opt-in for v1.0. **Escalation HONOR:** before `tonberry verify` on a project's changes, read `enforcement` from the tonberry `eidolons.mcp.lock` entry — `block` ⇒ pass `--mode block`; field absent ⇒ live `tonberry assess`, honor `recommended_mode`; tonberry absent ⇒ advisory. Record it with `eidolons mcp assess tonberry` (see `methodology/cortex/esl-protocol.md`). **Lifecycle (opt-in):** for ESL-enabled projects, non-trivial changes run the full lifecycle by default — propose→[deliberate]→implement→verify→drift→archive across RAMZA→FORGE→Vivi→Kupo/VIGIL→IDG (maker≠checker), orchestrator-composed via tonberry; trivial→Kupo direct.
+**ESL — Spec Lifecycle.** Eidolons changes may follow the **Eidolons Spec Lifecycle (ESL v1.0)**: a right-sizable state machine + a mandatory mechanical right-sizing gate (trivial→Kupo / lite→one-page / full→full) + a drift/living-spec contract, with **maker≠checker** enforced on the verify envelope. The grammar (states, `change.json` schema, bash conformance checker) lives at [`Rynaro/eidolons-esl`](https://github.com/Rynaro/eidolons-esl); it reuses spec artifacts, ECL envelopes, and CRYSTALIUM layers. Opt-in for v1.0. **Escalation HONOR:** before `tonberry verify` on a project's changes, read `enforcement` from the tonberry `eidolons.mcp.lock` entry — `block` ⇒ pass `--mode block`; field absent ⇒ live `tonberry assess`, honor `recommended_mode`; tonberry absent ⇒ advisory. Record it with `eidolons mcp assess tonberry` (see `methodology/cortex/esl-protocol.md`). **Lifecycle (opt-in):** for ESL-enabled projects, non-trivial changes run the full lifecycle by default — propose→[deliberate]→implement→verify→drift→archive across RAMZA→FORGE→Vivi→Kupo/VIGIL→IDG (maker≠checker), orchestrator-composed via tonberry; trivial→Kupo direct.
 
 **ECM — Context Lifecycle.** Long-running and autonomous sessions manage their own context economy via the **Eidolons Context Management (ECM v0.1)** protocol — a deterministic, table-driven meter + zone ladder (amber 0.50 / red 0.75 / critical 0.90) that fires context operations (externalize · prune · compact · handoff-fresh · wrap-up) with **no human in the loop and no LLM discretion**: first-match-wins rules P1–P7 over a `.eidolons/.context/meter.json` sidecar. A pin set survives every lossy op; externalize-before-compact checkpoints through CRYSTALIUM; session succession emits an ECL `INFORM` handoff brief; compaction depth caps at 2. Opt-in via `eidolons.yaml`'s `context:` block; **fail-open** when telemetry is absent. Kernel verbs `eidolons context status|policy|externalize|handoff` + host-hook recipes (each host wired to whatever injection channel it exposes — Claude Code full at P1; Codex full, OpenCode start+per-prompt, Copilot/Cursor static-floor at P2). Spec: [`Rynaro/eidolons-ecm`](https://github.com/Rynaro/eidolons-ecm). Deep table: `methodology/cortex/context-protocol.md`.
 

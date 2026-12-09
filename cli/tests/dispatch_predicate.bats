@@ -102,7 +102,7 @@ fixture_vector() {
 @test "dispatch-predicate: AC-C01 — C3,C5,C6 through 'eidolons run --json' select gilgamesh (Step-2(a) fallthrough)" {
   for id in C3 C5 C6; do
     prompt="$(fixture_field "$id" prompt)"
-    run bash "$RUN_BIN" run "$prompt" --json
+    run bash "$RUN_BIN" run --preview "$prompt" --json
     [ "$status" -eq 0 ]
     decision="$(echo "$output" | jq -r '.decision')"
     selected="$(echo "$output" | jq -c '.selected')"
@@ -117,7 +117,7 @@ fixture_vector() {
 
 @test "dispatch-predicate: AC-C01 — C1 collides with a live specialist trigger phrase; specialist-priority invariant wins over gilgamesh" {
   prompt="$(fixture_field C1 prompt)"
-  run bash "$RUN_BIN" run "$prompt" --json
+  run bash "$RUN_BIN" run --preview "$prompt" --json
   [ "$status" -eq 0 ]
   decision="$(echo "$output" | jq -r '.decision')"
   selected0="$(echo "$output" | jq -r '.selected[0] // empty')"
@@ -144,7 +144,7 @@ fixture_vector() {
 @test "dispatch-predicate: AC-C02 — P1,P2,P3,P5,P8,P9,P10,P11 through 'eidolons run --json' decision == clarify" {
   for id in P1 P2 P3 P5 P8 P9 P10 P11; do
     prompt="$(fixture_field "$id" prompt)"
-    run bash "$RUN_BIN" run "$prompt" --json
+    run bash "$RUN_BIN" run --preview "$prompt" --json
     [ "$status" -eq 0 ]
     decision="$(echo "$output" | jq -r '.decision')"
     selected_len="$(echo "$output" | jq -r '.selected | length')"
@@ -156,7 +156,7 @@ fixture_vector() {
 @test "dispatch-predicate: AC-C02 — P4,P7 collide with a live specialist trigger phrase; specialist wins, gilgamesh never selected" {
   for id in P4 P7; do
     prompt="$(fixture_field "$id" prompt)"
-    run bash "$RUN_BIN" run "$prompt" --json
+    run bash "$RUN_BIN" run --preview "$prompt" --json
     [ "$status" -eq 0 ]
     decision="$(echo "$output" | jq -r '.decision')"
     selected0="$(echo "$output" | jq -r '.selected[0] // empty')"
@@ -219,7 +219,7 @@ fixture_vector() {
 }
 
 @test "dispatch-predicate: AC-C04 — router unit: an explicit prompt cannot dispatch gilgamesh through Step-1 (name bonus alone stays below tau_standard)" {
-  run bash "$EIDOLONS_ROOT/cli/eidolons" run "Gilgamesh, refactor the auth layer" --json
+  run bash "$EIDOLONS_ROOT/cli/eidolons" run --preview "Gilgamesh, refactor the auth layer" --json
   [ "$status" -eq 0 ]
   selected="$(echo "$output" | jq -r '.selected[0] // empty')"
   [ "$selected" != "gilgamesh" ]
@@ -232,7 +232,7 @@ fixture_vector() {
   # table to stderr; gilgamesh's raw score must stay 0 (empty trigger_verbs
   # — R-019), proving the win came from the fallthrough path, not Step-1.
   prompt="$(fixture_field C5 prompt)"
-  json_out="$(bash "$RUN_BIN" run "$prompt" --explain --json 2>"$BATS_TEST_TMPDIR/explain.txt")"
+  json_out="$(bash "$RUN_BIN" run --preview "$prompt" --explain --json 2>"$BATS_TEST_TMPDIR/explain.txt")"
   [ "$(echo "$json_out" | jq -r '.selected[0]')" = "gilgamesh" ]
   grep -Eq '^[[:space:]]*gilgamesh[[:space:]]+0[[:space:]]+\(raw=0\)' "$BATS_TEST_TMPDIR/explain.txt"
 }
@@ -241,7 +241,7 @@ fixture_vector() {
 # a genuinely specialist-owned prompt) ──────────────────────────────────────
 
 @test "dispatch-predicate: specialist-owned prompt still routes to the specialist, not gilgamesh" {
-  run bash "$RUN_BIN" run "map the call graph of the CLI dispatcher" --json
+  run bash "$RUN_BIN" run --preview "map the call graph of the CLI dispatcher" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.decision')" = "dispatch" ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "atlas" ]

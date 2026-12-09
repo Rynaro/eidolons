@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Rynaro/eidolons/schemas/compliance-suite.schema.json",
   "title": "Eidolons Compliance Eval Suite",
-  "description": "Prompt corpus for `eidolons eval compliance` A/B routing-compliance instrument. Behavioral expect: kernel supplies target at runtime.",
+  "description": "Prompt corpus for `eidolons eval compliance` with independently labelled, ordered dispatch expectations.",
   "type": "object",
   "required": ["compliance_version", "tasks"],
   "additionalProperties": true,
@@ -15,7 +15,7 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["id", "class", "prompt"],
+        "required": ["id", "class", "prompt", "expected_dispatch"],
         "additionalProperties": true,
         "properties": {
           "id": { "type": "string", "minLength": 1 },
@@ -25,6 +25,11 @@
           },
           "prompt": { "type": "string", "minLength": 1 },
           "control": { "type": "boolean" },
+          "expected_dispatch": {
+            "description": "Expected Eidolon slugs in dispatch order. Empty for controls.",
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" }
+          },
           "ctx": {
             "type": "object",
             "additionalProperties": true,
@@ -35,7 +40,15 @@
               "prior_failure": { "type": "boolean" }
             }
           }
-        }
+        },
+        "if": {
+          "anyOf": [
+            { "properties": { "class": { "const": "control" } } },
+            { "required": ["control"], "properties": { "control": { "const": true } } }
+          ]
+        },
+        "then": { "properties": { "expected_dispatch": { "maxItems": 0 } } },
+        "else": { "properties": { "expected_dispatch": { "minItems": 1 } } }
       }
     }
   }

@@ -92,9 +92,9 @@ JSON
 @test "EIIS v3: roster display identity wins over manifest methodology and preserves case" {
   setup_v3_package
   mv .eidolons/test .eidolons/vivi
-  run bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters vivi codex,cursor; _eiis_v3_display_name apivr wrong' _ "$EIDOLONS_ROOT"
+  run bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters vivi codex,cursor; _eiis_v3_display_name ramza wrong' _ "$EIDOLONS_ROOT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *'APIVR-Δ'* ]]
+  [[ "$output" == *'RAMZA'* ]]
   grep -Fq 'Eidolon display identity: Vivi.' .codex/agents/vivi.toml
   grep -Fq 'Eidolon display identity: Vivi.' .cursor/agents/vivi.md
   grep -q '^name = "vivi"$' .codex/agents/vivi.toml

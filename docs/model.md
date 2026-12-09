@@ -38,10 +38,8 @@ The roster (`roster/routing.yaml`) assigns each Eidolon a **suggested tier**:
 | **Kupo** | light | PROPOSE-only micro-task executor; high throughput |
 | **ATLAS** | standard | read-only scout; bounded local reasoning |
 | **RAMZA** | deep | default planner; mission-critical requirements and decision quality |
-| **APIVR-Δ** | standard | brownfield coder (deep is a benchmark-gated candidate — see `loop_native`) |
 | **Vivi** | standard | default coder; iterative implementation and verification |
 | **Gilgamesh** | standard | bounded fallback generalist; autonomous non-specialist work |
-| **SPECTRA** | deep | spec composition; long reasoning; fans out to all downstream |
 | **FORGE** | deep | structured deliberation; multi-hypothesis stress-testing |
 | **VIGIL** | deep | root-cause graph search + counterfactual intervention |
 
@@ -117,8 +115,8 @@ The existing `anthropic` default and the explicit `anthropic-pro` profile both u
 | Tier | Eidolons | `anthropic` / `anthropic-pro` | `anthropic-max` |
 |---|---|---|---|
 | light | IDG, Kupo | `haiku` | `haiku` |
-| standard | ATLAS, Gilgamesh, Vivi, APIVR-Δ | `sonnet` | `sonnet` |
-| deep | FORGE, RAMZA, VIGIL, SPECTRA | `opus` | `fable` |
+| standard | ATLAS, Gilgamesh, Vivi | `sonnet` | `sonnet` |
+| deep | FORGE, RAMZA, VIGIL | `opus` | `fable` |
 
 These are documented [Claude Code subagent aliases](https://code.claude.com/docs/en/sub-agents). Checked on **2026-10-05**, the Anthropic API aliases resolve `sonnet` to Sonnet 5.5, `opus` to Opus 5.5, and `fable` to Fable 5.1. Alias targets can change, and gateways or provider overrides can map them differently. Use a current Claude Code version: Sonnet 5.5 requires **2.1.284 or later**. See [Claude Code model configuration](https://code.claude.com/docs/en/model-config).
 
@@ -156,8 +154,8 @@ The OpenAI profile uses Luna for light tasks, Sol for everyday coding, and Astra
 | Eidolons | Tier | Model | Effort |
 |---|---|---|---|
 | IDG, Kupo | light | `gpt-6-luna` | low |
-| ATLAS, Gilgamesh, Vivi, APIVR-Δ | standard | `gpt-6.2-sol` | medium |
-| FORGE, VIGIL, SPECTRA | deep | `gpt-6.2-astra` | medium |
+| ATLAS, Gilgamesh, Vivi | standard | `gpt-6.2-sol` | medium |
+| FORGE, VIGIL | deep | `gpt-6.2-astra` | medium |
 | RAMZA | deep | `gpt-6.2-astra` | high |
 
 Terra 6.1 is available as a per-member model pin. For example, to use Terra for ATLAS on Codex, run `eidolons model use atlas@gpt-6.1-terra --host codex`.
@@ -217,14 +215,12 @@ eidolons model show
 ```
 EIDOLON       TIER        PROFILE       SOURCE            EFFECTIVE MODEL
 ──────────────────────────────────────────────────────────────────────
-apivr         standard    anthropic     roster-tier       sonnet
 atlas         standard    anthropic     roster-tier       sonnet
 forge         deep        anthropic     roster-tier       opus
 gilgamesh     standard    anthropic     roster-tier       sonnet
 idg           light       anthropic     roster-tier       haiku
 kupo          light       anthropic     roster-tier       haiku
 ramza         deep        anthropic     roster-tier       opus
-spectra       deep        anthropic     roster-tier       opus
 vivi          standard    anthropic     roster-tier       sonnet
 vigil         deep        anthropic     roster-tier       opus
 ```
@@ -234,7 +230,7 @@ vigil         deep        anthropic     roster-tier       opus
 Set a per-member tier override (`<tier>` ∈ `light` / `standard` / `deep`). Resolves through the active profile, writes `eidolons.yaml` + the lock, and patches the host descriptor.
 
 ```bash
-eidolons model use spectra@standard
+eidolons model use ramza@standard
 ```
 
 ```
@@ -247,11 +243,11 @@ eidolons model use spectra@standard
 Pin a concrete model for one Eidolon — the escape hatch. Ignores tier, profile, and calibration; stored verbatim under `models.members.<id>.model`.
 
 ```bash
-eidolons model use apivr@sonnet
+eidolons model use vivi@sonnet
 ```
 
 ```
-✓ Set models.members.apivr.model = sonnet (PIN)
+✓ Set models.members.vivi.model = sonnet (PIN)
 · Resolved: sonnet (tier=standard, profile=anthropic, source=pin)
 ```
 
@@ -274,7 +270,7 @@ eidolons model profile openai --host codex
 Clear a member's tier override / pin. With no argument, clears **all** member overrides **and** per-tier calibration (the active profile selection is retained).
 
 ```bash
-eidolons model reset spectra
+eidolons model reset ramza
 eidolons model reset
 ```
 

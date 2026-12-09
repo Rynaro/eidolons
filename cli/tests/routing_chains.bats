@@ -20,7 +20,7 @@ load helpers
 @test "chains: debugger+planner+coder selects diagnose-then-plan-then-fix (not ship-fast)" {
   # Regression: this fell back to the 2-class ship-fast and SILENTLY DROPPED the
   # diagnosis step — a planner got handed a failure nobody had root-caused.
-  run eidolons run "diagnose the flaky test, plan the fix and implement it" --json
+  run eidolons run --preview "diagnose the flaky test, plan the fix and implement it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.decision' <<< "$output")" = "chain" ]
   [ "$(jq -r '.selected | join(",")' <<< "$output")" = "vigil,ramza,vivi" ]
@@ -28,7 +28,7 @@ load helpers
 }
 
 @test "chains: scout+debugger+planner+coder selects scout-diagnose-plan-fix (no order-dependent tie)" {
-  run eidolons run "map the worker, diagnose the timeout, spec a fix and implement it" --json
+  run eidolons run --preview "map the worker, diagnose the timeout, spec a fix and implement it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.selected | join(",")' <<< "$output")" = "atlas,vigil,ramza,vivi,idg" ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-plan-fix" ]
@@ -37,7 +37,7 @@ load helpers
 @test "chains: scout+debugger+coder selects scout-diagnose-fix (scout step no longer dropped)" {
   # Was the last residual of `chain-three-class`: this fell back to the 2-class
   # forensic-then-fix and dropped the SCOUT step.
-  run eidolons run "map the auth flow, diagnose why login fails, and fix it" --json
+  run eidolons run --preview "map the auth flow, diagnose why login fails, and fix it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-fix" ]
   [ "$(jq -r '.selected | join(",")' <<< "$output")" = "atlas,vigil,vivi,idg" ]
@@ -47,7 +47,7 @@ load helpers
   # Adding a scriber used to make this one of the order-dependent ties, and
   # audit-without-touching won by declaration order — so a prompt asking for a
   # FIX came back as [atlas, idg], dropping both the diagnosis and the repair.
-  run eidolons run "audit the module, diagnose the failure, fix it and document it" --json
+  run eidolons run --preview "audit the module, diagnose the failure, fix it and document it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-fix" ]
   _sel="$(jq -r '.selected | join(",")' <<< "$output")"
@@ -65,14 +65,14 @@ load helpers
   # Asserts the FULL ordered list, not membership: that pins vigil-before-forge
   # (root-cause before deliberating on the options the diagnosis produces), an
   # argument the record makes at length and nothing previously enforced.
-  run eidolons run "audit the module, root cause the failure, decide between rollback or patch, then implement it" --json
+  run eidolons run --preview "audit the module, root cause the failure, decide between rollback or patch, then implement it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-decide-fix" ]
   [ "$(jq -r '.selected | join(",")' <<< "$output")" = "atlas,vigil,forge,vivi,idg" ]
 }
 
 @test "chains: the five-class pipeline keeps FORGE and RAMZA, in order" {
-  run eidolons run "explore the worker, diagnose the timeout, weigh the options, spec the fix and implement it" --json
+  run eidolons run --preview "explore the worker, diagnose the timeout, weigh the options, spec the fix and implement it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-decide-plan-fix" ]
   [ "$(jq -r '.selected | join(",")' <<< "$output")" = "atlas,vigil,forge,ramza,vivi,idg" ]
@@ -83,23 +83,23 @@ load helpers
   # Without a trailing idg of its own, a prompt that explicitly asked for
   # documentation lost the docs step — the same silent step-drop this change
   # exists to remove, transplanted onto the scriber class.
-  run eidolons run "explore the module, diagnose the timeout, spec the fix, implement it and document the change" --json
+  run eidolons run --preview "explore the module, diagnose the timeout, spec the fix, implement it and document the change" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-plan-fix" ]
   [[ "$(jq -r '.selected | join(",")' <<< "$output")" == *"idg"* ]]
 }
 
 @test "chains: pre-existing 2-class and 3-class routes are unchanged" {
-  run eidolons run "spec the caching layer and implement it" --json
+  run eidolons run --preview "spec the caching layer and implement it" --json
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "ship-fast" ]
 
-  run eidolons run "the build broke after the last merge" --json
+  run eidolons run --preview "the build broke after the last merge" --json
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "forensic-then-fix" ]
 
-  run eidolons run "explore the module, spec the change and implement it" --json
+  run eidolons run --preview "explore the module, spec the change and implement it" --json
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "plan-before-build" ]
 
-  run eidolons run "compare the two designs, spec the winner and build it" --json
+  run eidolons run --preview "compare the two designs, spec the winner and build it" --json
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "decide-then-implement" ]
 }
 
@@ -235,7 +235,7 @@ _actual_ambiguous_pairs() {
       prompt="${prompt}${prompt:+, then }${phrases[i]}"
       wanted="${wanted}${wanted:+,}${roles[i]}"
     done
-    run eidolons run "$prompt" --json
+    run eidolons run --preview "$prompt" --json
     [ "$status" -eq 0 ] || { echo "Router exited $status for $prompt: $output"; return 1; }
     jq -e --arg wanted "$wanted" '
       [.chain[].role] as $roles | (($wanted | split(",")) - $roles == [])

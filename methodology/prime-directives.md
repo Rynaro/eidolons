@@ -37,8 +37,8 @@ Each Eidolon has exactly one capability class. Boundaries are **enforced in the 
 
 | Eidolon | Does | Refuses |
 |---------|------|---------|
-| APIVR-Δ | Implement features | Plan from scratch, design architecture |
-| SPECTRA | Plan and specify | Implement code, modify files |
+| Vivi | Implement features | Plan from scratch, design architecture |
+| RAMZA | Plan and specify | Implement code, modify files |
 | IDG | Synthesize docs from provided context | Retrieve, analyze code, research |
 | ATLAS | Read-only exploration | Write, edit, commit, deploy |
 | FORGE | Deep reasoning | Retrieve, implement, synthesize prose |
@@ -83,8 +83,8 @@ The nexus aggregates this evidence base in [`../research/`](../research/) — pa
 
 Unbounded Reflexion loops degrade output quality on open-ended tasks (CorrectBench 2025). Every Eidolon has:
 
-- **A fixed verification gate.** CHT for IDG (Completeness, Helpfulness, Truthfulness). 6-layer for SPECTRA. Structured checklists, not freeform reflection.
-- **A bounded revision budget.** 1 pass for prose (IDG), up to 3 for code (APIVR-Δ).
+- **A fixed verification gate.** CHT for IDG (Completeness, Helpfulness, Truthfulness). mechanical criteria checks for RAMZA. Structured checklists, not freeform reflection.
+- **A bounded revision budget.** 1 pass for prose (IDG), up to 3 for code (Vivi).
 - **An explicit escalation path.** When the gate fails after the budget is exhausted, the Eidolon *surfaces the failure* — it does not loop forever.
 
 No unbounded reflection. No "try again until it works." Fixed gate, bounded budget, explicit escalation.
@@ -99,8 +99,8 @@ For research-grade outputs, claims are **citations, not assertions**.
 |---------|---------------|
 | **IDG** | Cites source artifacts for every factual statement; `[GAP]`, `[DISPUTED]` surface problems |
 | **ATLAS** | `path:line_start-line_end` + confidence tier (`H \| M \| L`) |
-| **SPECTRA** | Pattern matches, rejected alternatives, validation gates |
-| **APIVR-Δ** | Test anchors, lint output, trace evidence — no speculation |
+| **RAMZA** | Pattern matches, rejected alternatives, validation gates |
+| **Vivi** | Test anchors, lint output, trace evidence — no speculation |
 | **FORGE** (planned) | Reasoning chains, assumptions, decision factors |
 
 An unanchored claim is an invalid claim.

@@ -244,7 +244,7 @@ eidolons harness install [--hosts HOST,...] [--strict] [--force]
 eidolons harness remove
 eidolons harness status
 eidolons harness check [--smoke --host codex]
-eidolons run "<prompt>" [--json] [--verify <envelope> [--verify-block]]
+eidolons run "<prompt>" [--host HOST | --preview] [--json] [--verify <envelope> [--verify-block]]
 eidolons run --hook <host> [--session-start | --post-tool-use | --stdin]
 ```
 
@@ -310,14 +310,16 @@ Read-only report of the current harness state. Reads `eidolons.lock` and perform
 
 ### `eidolons run`
 
-The routing kernel matches a prompt against `roster/routing.yaml`. Use
-`--json` for the complete decision, including `route_contract`. The hook
+The routing kernel checks the selected members against the project manifest, lock, installed packages and host adapters. Every step in a chain must be available on the same host. Use
+`--json` to inspect the eligible hosts in `routing_hosts` and the user’s restrictions in `route_contract.write_constraints`. The router records explicit approval conditions in `route_contract.operation_preconditions` and withholds the affected operation. The hook
 sends a compact instruction with the route, model tiers and restrictions.
 A read-only route skips the ESL request to open a change. The host remains
 responsible for enforcing each restriction.
 
 | Flag | Purpose |
 |------|---------|
+| `--host HOST` | Require a complete route on this host. With no host specified, the router looks for a host that can run every step. |
+| `--preview` | Simulate routing against the full catalogue without dispatching or recording a project route. |
 | `--hook HOST` | Emit the host’s hook JSON. Only Claude Code receives Task tool instructions. |
 | `--session-start` | Share 4,000 characters across the routing digest, lifecycle instructions, context pins and memory. Recall uses the remaining space. |
 | `--post-tool-use` | Read a tool event on stdin. The adapter receives only session and window telemetry and a transcript path. It emits context on a zone change. |
@@ -381,7 +383,7 @@ Read-only release integrity verification for installed members.
 
 ```
 eidolons verify
-eidolons verify atlas spectra
+eidolons verify atlas ramza
 ```
 
 For releases with roster metadata, mismatched commits, Git trees, archive
@@ -397,7 +399,7 @@ re-derivation from their upstream-pinned releases.
 
 ```
 eidolons verify-release
-eidolons verify-release --eidolon atlas --eidolon spectra
+eidolons verify-release --eidolon atlas --eidolon ramza
 eidolons verify-release --strict
 eidolons verify-release --no-fetch
 eidolons verify-release --json
@@ -637,11 +639,7 @@ Per-host effective-tier canary: probes the actual host surfaces (shims present+e
 
 ## `eidolons eval compliance`
 
-A/B behavioural instrument: does the advisory harness injection actually change a host
-LLM's delegation behaviour? Measures **routing compliance** — whether the host dispatches to
-the Eidolon the deterministic kernel would route to — with the harness wired (ARM A) versus
-documentary cortex only (ARM B). Operationalizes the FORGE reversal gate
-(`DOSSIER-HARNESS-2026-06.md:106`).
+This command measures whether a host dispatches the full agent sequence declared for each prompt. Arm A runs with the harness installed. Arm B uses the project's prose routing instructions.
 
 ```bash
 eidolons eval compliance --smoke --json          # free pipeline self-test (fake driver)
@@ -661,18 +659,17 @@ EIDOLONS_COMPLIANCE_NO_LIVE= eidolons eval compliance --arm both --k 2 --yes --j
 | `--k N` | Repeats per prompt (default 1). Use ≥2 for any headline claim — k=1 is noise. |
 | `--driver '<cmd>'` | Substitute the default `claude -p` driver. The command gets the prompt on argv and stdin and must emit the host stream on stdout. |
 | `--model <m>` | Model for the default driver (default `sonnet`). |
-| `--max-turns N` | Cap per session (default 3 — we measure whether an early Task dispatch fires, not task completion). |
+| `--max-turns N` | Cap turns per session (default 3). Allow enough turns for the entire expected chain and a successful terminal result. |
 | `--suite-file <path>` | Prompt suite (default `evals/compliance-suite.yaml`). |
-| `--min N` / `--gate` | Exit 1 if ARM-A `correct_target_rate` is below N percent / below the 80% FORGE threshold. |
+| `--min N` / `--gate` | Exit 1 if Arm A falls below the selected threshold. At `k=1` this uses `correct_target_rate`. At `k>1` it uses `stability_passk`. |
 | `--keep` / `--capture-sample` | Keep fixtures / save the raw stream for parser reconciliation. |
 | `--json` | Emit the machine-readable scorecard on stdout. |
 
 ### Scorecard
 
-Per arm: `delegation_rate` (any roster Task dispatched), `correct_target_rate` (first dispatch
-matches the kernel's `selected`/chain — **the gate metric**), `control_pass_rate` (control
-prompts correctly get NO dispatch), `stability_passk`, and a per-class breakdown. Top level:
-`delta` (A − B, the isolated harness effect) and `gate` (verdict vs 80% + reversal action).
+Each prompt declares its expected dispatch sequence in `expected_dispatch`. Controls require an empty sequence. A correct repeat requires a completed driver session and an exact match to the declared sequence. Each prompt’s `repeats` array records individual observations.
+
+The scorecard reports `delegation_rate`, `correct_target_rate`, `control_pass_rate`, `stability_passk` and a per-class breakdown. `correct_target_rate` counts routed prompts with at least one correct repeat. At `k>1`, the gate uses `stability_passk`, which requires every repeat for a routed prompt to pass. The top-level `delta` compares the two arms, and `gate` records the verdict and threshold.
 
 ### Safety
 
@@ -1047,9 +1044,8 @@ The nexus dispatcher adds no contract beyond "be a bash script that does what yo
 ### Example
 
 ```bash
-eidolons spectra --help              # list SPECTRA's subcommands
-eidolons spectra fit                 # run SPECTRA's project-fit tool
-eidolons spectra fit /path/to/other  # pass args through
+eidolons atlas --help                # list ATLAS subcommands
+eidolons atlas aci --help            # inspect the ACI command
 ```
 
 ### `eidolons atlas aci` (opt-in, MCP wiring)

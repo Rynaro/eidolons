@@ -73,11 +73,11 @@ Vendor strings live ONLY in roster/model-profiles.yaml.
 Examples:
   eidolons model list
   eidolons model show
-  eidolons model show spectra
-  eidolons model use spectra@deep
-  eidolons model use apivr@sonnet        # concrete model pin
+  eidolons model show ramza
+  eidolons model use ramza@deep
+  eidolons model use vivi@sonnet         # concrete model pin
   eidolons model profile openai
-  eidolons model reset spectra
+  eidolons model reset ramza
   eidolons model reset                   # clear all overrides
 EOF
 }
@@ -144,7 +144,7 @@ _assert_profile_known() {
 
 # _set_manifest_models_field PATH VALUE
 # Set a dotted path in eidolons.yaml's models block using yq or python3.
-# PATH examples: .models.profile  /  .models.members.spectra.tier
+# PATH examples: .models.profile  /  .models.members.ramza.tier
 _set_manifest_models_field() {
   local path="$1"
   local value="$2"
@@ -167,7 +167,7 @@ import sys, re
 from pathlib import Path
 
 manifest_path, dotpath, value = sys.argv[1], sys.argv[2], sys.argv[3]
-# Simple path like .models.members.spectra.tier → split on dots, skip leading dot.
+# Simple path like .models.members.ramza.tier → split on dots, skip leading dot.
 keys = [k for k in dotpath.split('.') if k]
 text = Path(manifest_path).read_text()
 # Rebuild: reload as YAML, mutate, dump.
@@ -371,7 +371,7 @@ _cmd_show() {
     ti="$(printf '%s' "$rl" | cut -f2)"
     pr="$(printf '%s' "$rl" | cut -f3)"
     so="$(printf '%s' "$rl" | cut -f4)"
-    # loop_native note for apivr.
+    # Capability note for a custom non-loop coder profile.
     local ln_note=""
     local ln
     ln="$(printf '%s' "$ROUTING_JSON" | jq -r --arg id "$id" '.eidolons[$id].loop_native // empty' 2>/dev/null || true)"
@@ -854,6 +854,10 @@ if [ -n "$HOST_FILTER" ]; then
     die "Host '$HOST_FILTER' is not wired in eidolons.yaml"
   fi
 fi
+
+case "$subcmd" in
+  use|profile|reset|"") require_no_retired_eidolons || exit 1 ;;
+esac
 
 case "$subcmd" in
   list)      _cmd_list     "$@" ;;

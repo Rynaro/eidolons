@@ -1,4 +1,26 @@
-# Migration guide — the v2.0 contract bumps
+# Migration guide
+
+## Retiring SPECTRA and APIVR-Δ
+
+RAMZA is the planner and Vivi is the coder. Projects already using the canonical members can continue with their existing pins. For a project with a retired member, review its local changes and run the applicable removal from the project root.
+
+```sh
+eidolons remove spectra
+eidolons remove apivr
+```
+
+Retired-member removal archives the old manifest, lock and managed installation files under `.eidolons/retired-<name>.*`. Check that archive for local edits and model overrides you want to carry forward. Keep `.spectra/` for ESL specs and change history.
+
+Install each missing successor from its own release. If it is already declared, use `eidolons sync` to honor the existing constraint.
+
+```sh
+eidolons add ramza --version stable
+eidolons add vivi --version stable
+```
+
+Review project-specific host configuration and update explicit agent mentions. Historical ECL envelopes and evaluation records retain their original authors.
+
+## The v2.0 contract bumps
 
 The v2.0 line shipped two additive contract revisions: **ECL 2.0 → 2.1** (the
 hand-off wire format) and **EIIS 1.4 → 1.5** (the install contract). This

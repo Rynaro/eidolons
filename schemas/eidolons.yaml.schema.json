@@ -108,7 +108,7 @@
     "host_tier": {
       "type": "string",
       "enum": ["thinking", "standard"],
-      "description": "Declarative host capability tier. 'thinking' enables loop-native coders (e.g. Vivi) as the default for their class; 'standard' (or absent) falls back to the conservative coder (APIVR-Δ). NOT auto-detected; set explicitly by the project owner."
+      "description": "Declarative host capability tier. Vivi iterates on 'thinking' hosts and uses fanout on 'standard' or undeclared hosts. Set this explicitly to declare a host capability tier."
     },
     "harness": {
       "type": "object",

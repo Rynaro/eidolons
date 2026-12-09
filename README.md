@@ -112,8 +112,6 @@ Selected fields from the route:
 | **[VIGIL](https://github.com/Rynaro/VIGIL)** · debugger | A reproducible diagnosis when a failure resists repair. |
 | **[Kupo](https://github.com/Rynaro/Kupo)** · executor | A bounded micro-task and a checked patch proposal. |
 | **[Gilgamesh](https://github.com/Rynaro/Gilgamesh)** · generalist | A bounded, actionable task that has no matching specialist. |
-| **[SPECTRA](https://github.com/Rynaro/SPECTRA)** · opt-in planner | The alternative prose-based planning methodology. |
-| **[APIVR-Δ](https://github.com/Rynaro/APIVR-Delta)** · opt-in coder | The conservative implementation methodology. |
 
 [CRYSTALIUM](https://github.com/Rynaro/crystalium) is the optional shared memory service, installed separately through the MCP catalogue.
 
@@ -130,7 +128,7 @@ eidolons add vigil,forge
 eidolons roster vigil
 ```
 
-The [roster](roster/index.yaml) defines members, releases, and presets. `full` uses one default planner and coder; add SPECTRA or APIVR-Δ explicitly if you want them.
+The [roster](roster/index.yaml) defines members, releases, and presets. `full` includes RAMZA for planning and Vivi for implementation. Existing installations can use the [migration guide](MIGRATION.md).
 
 ## Work through a real task
 

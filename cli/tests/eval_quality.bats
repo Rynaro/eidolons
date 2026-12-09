@@ -36,7 +36,7 @@ _bad_forge() { printf 'Just use a monorepo, it is simpler.\n' > "$1"; }
   run eidolons eval quality list --json
   [ "$status" -eq 0 ]
   # the shipped suite covers all six methodology Eidolons
-  for e in atlas spectra apivr idg forge vigil; do
+  for e in atlas ramza vivi idg forge vigil; do
     [ "$(echo "$output" | jq -r --arg e "$e" '[.[] | select(.eidolon==$e)] | length')" -ge 1 ]
   done
 }

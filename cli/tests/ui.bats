@@ -93,7 +93,7 @@ load helpers
 }
 
 @test "ui: every roster eidolon has a sigil file" {
-  for n in atlas spectra apivr idg forge vigil; do
+  for n in atlas ramza vivi idg forge vigil; do
     [ -f "$EIDOLONS_ROOT/art/eidolons/$n.txt" ] || {
       echo "missing sigil: $n" >&2
       false
@@ -167,6 +167,9 @@ load helpers
   run env FORCE_COLOR=1 EIDOLONS_NEXUS="$EIDOLONS_ROOT" bash -c '
     . "$EIDOLONS_ROOT/cli/src/lib.sh"
     . "$EIDOLONS_ROOT/cli/src/ui/card.sh"
+    # Keep this display-width regression independent of the shipped team size.
+    local_entry="$(roster_get vigil)"
+    roster_get() { jq ".handoffs.lateral += [\"long-lateral-fixture-to-force-truncation\"]" <<< "$local_entry"; }
     ui_card vigil
   '
   [ "$status" -eq 0 ]

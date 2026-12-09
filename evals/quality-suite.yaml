@@ -42,10 +42,10 @@ tasks:
       - { must: false, kind: contains_any, patterns: ["FINDING-", "[GAP]", "[DISPUTED]"], desc: "uses ATLAS structural markers" }
       - { must: false, kind: regex, ci: true, pattern: "confidence[:= ]+[HML]", desc: "evidence carries an H/M/L confidence tier" }
 
-  - id: Q-SPECTRA-1
-    eidolon: spectra
+  - id: Q-RAMZA-1
+    eidolon: ramza
     mission: |
-      Produce a decision-ready SPECTRA spec for adding a `--dry-run` flag to a
+      Produce a decision-ready RAMZA spec for adding a `--dry-run` flag to a
       deployment command. Include user stories and validation/acceptance gates,
       and name at least one rejected alternative.
     rubric:
@@ -86,13 +86,13 @@ tasks:
       - { must: true,  kind: contains_any, ci: true, patterns: ["sibling", "independent versioning", "monolithic"], desc: "traces to the source statement (provenance)" }
       - { must: false, kind: contains_any, patterns: ["[ACTION]", "[GAP]", "[DISPUTED]"], desc: "uses structural markers" }
 
-  - id: Q-APIVR-1
-    eidolon: apivr
+  - id: Q-VIVI-1
+    eidolon: vivi
     mission: |
       Describe how you would implement a bounded retry-with-backoff in an EXISTING
-      worker, following Internal-First (USE -> EXTEND -> WRAP -> CREATE). Produce an
-      APIVR-Δ completion-style report; it must be test-anchored.
+      worker, reusing the worker’s existing retry logic. Describe the
+      bounded implementation and the tests that would verify it.
     rubric:
-      - { must: true,  kind: contains_any, ci: true, patterns: ["internal-first", "internal first", "USE ->", "USE→", "reuse"], desc: "follows Internal-First" }
+      - { must: true,  kind: contains_any, ci: true, patterns: ["internal-first", "internal first", "USE ->", "USE→", "reuse"], desc: "identifies reuse of existing logic" }
       - { must: true,  kind: contains_any, ci: true, patterns: ["test", "verify"], desc: "is test-anchored" }
       - { must: false, kind: contains_any, ci: true, patterns: ["bounded", "max attempts", "3 attempts", "escalate"], desc: "bounds the retry / failure recovery" }

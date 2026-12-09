@@ -92,6 +92,7 @@ fi
 export VERBOSITY
 
 manifest_exists || die "No eidolons.yaml found. Run 'eidolons init' first."
+require_no_retired_eidolons || exit 1
 
 # Refresh the nexus cache before reading the roster so version lookups always
 # see the latest published Eidolon versions.  Skipped when EIDOLONS_NEXUS is
@@ -873,7 +874,6 @@ fi
 # Encodes the hand-off graph as last-match-wins permission.task rules:
 #   agent.<M>.permission.task = { "*": "deny", <downstream>: "allow", "kupo": "allow" }
 # Only eidolons-member agents are written/reconciled; non-member agent keys untouched.
-# [NOTE-P3-1]: roster handoffs.downstream lists 'apivr' slug verbatim; no remap to 'vivi'.
 # Bash 3.2 safe: jq loop; no declare -A.
 if [[ "$DRY_RUN" == "true" ]]; then
   if [[ ",${HOSTS_CSV}," == *",opencode,"* ]] && [[ "$EFFECTIVE_SHARED_DISPATCH" == "true" ]]; then

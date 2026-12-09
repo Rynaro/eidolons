@@ -487,6 +487,9 @@ Prior session handoff (session_handoff): ${ecm_handoff}"
   if [[ -z "$artifact_json" ]]; then
     return 0  # no artifact — fail-open
   fi
+  if jq -e '.routing_mode == "preview"' <<< "$artifact_json" >/dev/null 2>&1; then
+    return 0
+  fi
 
   local decision
   decision="$(printf '%s' "$artifact_json" | jq -r '.decision // "clarify"' 2>/dev/null || echo "clarify")"
@@ -501,7 +504,7 @@ Prior session handoff (session_handoff): ${ecm_handoff}"
   # Fail-open preserved: absent/empty clarification_request → empty stdout,
   # exactly the previous behaviour.
   if [[ "$decision" == "clarify" ]]; then
-    local clarify_text
+    local clarify_text approval_text
     clarify_text="$(printf '%s' "$artifact_json" \
       | jq -r '.clarification_request // ""' 2>/dev/null || echo "")"
     [[ -n "$clarify_text" ]] || return 0
@@ -549,8 +552,18 @@ Prior session handoff (session_handoff): ${ecm_handoff}"
     # "how does X work" now routes to ATLAS.
     local _work_intent_re
     _work_intent_re=' (add|added|adding|adds|build|building|builds|built|bump|change|changes|changing|check|clean|cleanup|code|configure|create|crash|crashes|debug|delete|deploy|diagnose|disable|document|drop|enable|expose|extend|extract|fail|failed|failing|fails|fix|fixed|fixes|fixing|give|handle|harden|implement|implementing|improve|install|investigate|make|merge|migrate|move|need|optimise|optimize|patch|profile|refactor|remove|rename|revert|review|rewrite|rid|silence|spec|split|stub|support|swap|teach|test|testing|tests|trace|update|updating|upgrade|validate|want|wire|write|broke|broken|hangs) '
-    if printf '%s' "$artifact_json" | jq -e '(.route_contract.forbidden_operations // []) | index("write") != null' >/dev/null; then
+    approval_text="$(jq -r '[(.route_contract.operation_preconditions // [])[]
+      | select(.operation == "write") | .condition] | join(". ")' <<< "$artifact_json")" || return 0
+    if [[ -n "$approval_text" ]]; then
+      clarify_text="Read-only. No dispatch. Wait for approval before editing. User condition: $approval_text."
+    elif jq -e '.fallthrough_reason | IN("unavailable-eidolons", "no-common-host")' <<< "$artifact_json" >/dev/null; then
+      clarify_text="No dispatch. $clarify_text"
+    elif printf '%s' "$artifact_json" | jq -e '(.route_contract.forbidden_operations // []) | index("write") != null' >/dev/null; then
       clarify_text="Read-only. No edits or mutating tools. No dispatch. Clarify the inspection scope if needed."
+    elif jq -e '(.route_contract // {}) |
+      ((.authorized_operations // []) | index("write") == null) and
+      ((.write_constraints // []) | length > 0)' <<< "$artifact_json" >/dev/null; then
+      clarify_text="Read-only. No dispatch. Clarify the requested work or choose a read-only inspection."
     elif [[ ! "$prompt_norm" =~ $_work_intent_re ]]; then
       return 0   # conversational / trivial → historical silent path
     else
@@ -587,6 +600,12 @@ Prior session handoff (session_handoff): ${ecm_handoff}"
       + (if $ro then "Read-only. No edits or mutating tools. " else "" end)
       + (if ((.route_contract.forbidden_operations // []) | index("commit")) then "Do not commit. " else "" end)
       + (if ((.route_contract.forbidden_operations // []) | index("deploy")) then "Do not deploy. " else "" end)
+      + (if ((.route_contract.write_constraints // []) | length) > 0
+         then "Honor these write constraints: " + (.route_contract.write_constraints | join("; ")) + ". "
+         else "" end)
+      + (if ((.route_contract.operation_preconditions // []) | length) > 0
+         then "Honor these approval conditions: " + ([.route_contract.operation_preconditions[].condition] | join(". ")) + ". "
+         else "" end)
       + "Delegate in order " + $via + ". Do NOT implement in the main loop."
       + (if ($steps | length) > 0 and ($tiers | length) == ($steps | length)
             and ($tiers | all(type == "string" and length > 0))

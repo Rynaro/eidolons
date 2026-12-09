@@ -23,12 +23,13 @@ Usage: eidolons add <n> [<n>...] [OPTIONS]
 Options:
   --version SPEC        Version constraint (e.g. ^1.0.0, ~2.3, =3.0.0)
                         Applies to all names in this invocation.
+                        'stable' pins each member to its roster stable version.
   --non-interactive     Fail on prompts
   -h, --help            Show this help
 
 Examples:
   eidolons add atlas
-  eidolons add atlas spectra
+  eidolons add ramza vivi --version stable
   eidolons add forge --version ^0.1.0
 EOF
 }
@@ -52,6 +53,7 @@ manifest_exists || die "No eidolons.yaml found. Run 'eidolons init' first."
 for name in "${NAMES[@]}"; do
   roster_get "$name" >/dev/null
 done
+require_no_retired_eidolons || exit 1
 
 # ─── Update eidolons.yaml structurally ───────────────────────────────────
 # A line append silently placed a member under whichever key happened to be
@@ -68,6 +70,14 @@ for name in "${NAMES[@]}"; do
   latest="$(echo "$entry" | jq -r '.versions.latest')"
   repo="$(echo "$entry" | jq -r '.source.repo')"
   spec="${VERSION_SPEC:-^$latest}"
+  if [[ "$spec" == "stable" ]]; then
+    stable="$(echo "$entry" | jq -r '.versions.pins.stable // empty')"
+    if [[ -z "$stable" ]]; then
+      rm -f "$_manifest_tmp"
+      die "No stable version is published for '$name'."
+    fi
+    spec="=$stable"
+  fi
 
   say "Adding $name@$spec to $PROJECT_MANIFEST"
   _manifest_next="$(mktemp "${PROJECT_MANIFEST}.XXXXXX")"

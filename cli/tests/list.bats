@@ -6,8 +6,8 @@ load helpers
   run eidolons list --available
   [ "$status" -eq 0 ]
   [[ "$output" =~ atlas ]]
-  [[ "$output" =~ spectra ]]
-  [[ "$output" =~ apivr ]]
+  [[ "$output" =~ ramza ]]
+  [[ "$output" =~ vivi ]]
   [[ "$output" =~ idg ]]
   [[ "$output" =~ forge ]]
   [[ "$output" =~ NAME ]]

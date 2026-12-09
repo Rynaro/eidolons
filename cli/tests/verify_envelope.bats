@@ -139,20 +139,20 @@ EOF
 # ── eidolons run --verify pre-step (the kernel integration) ───────────────────
 
 @test "run: explicit verification never skips a missing envelope argument" {
-  run eidolons run "map the auth flow" --verify-block --json
+  run eidolons run --preview "map the auth flow" --verify-block --json
   [ "$status" -eq 2 ]
-  run eidolons run "map the auth flow" --verify '' --verify-block --json
+  run eidolons run --preview "map the auth flow" --verify '' --verify-block --json
   [ "$status" -eq 2 ]
-  run eidolons run "map the auth flow" --verify --verify-block --json
+  run eidolons run --preview "map the auth flow" --verify --verify-block --json
   [ "$status" -eq 2 ]
   # The environment sets the mode only when an envelope is supplied.
-  EIDOLONS_ECL_VERIFY_MODE=block run eidolons run "map the auth flow" --json
+  EIDOLONS_ECL_VERIFY_MODE=block run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
 }
 
 @test "run --verify pass: routes and records incoming_verify pass" {
   env="$(_mkenv "$BATS_TEST_TMPDIR/rv")"
-  run eidolons run "map the auth flow" --verify "$env" --json
+  run eidolons run --preview "map the auth flow" --verify "$env" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.selected[0]')" = "atlas" ]
   [ "$(_field '.incoming_verify.verdict')" = "pass" ]
@@ -161,7 +161,7 @@ EOF
 @test "run --verify warn: tampered hand-off still routes but records tamper" {
   env="$(_mkenv "$BATS_TEST_TMPDIR/rw")"
   echo "MUTATED" >> "$BATS_TEST_TMPDIR/rw/spec.md"
-  run eidolons run "map the auth flow" --verify "$env" --json
+  run eidolons run --preview "map the auth flow" --verify "$env" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.incoming_verify.verdict')" = "tamper" ]
 }
@@ -169,7 +169,7 @@ EOF
 @test "run --verify-block: tampered hand-off REFUSES to route (exit 3)" {
   env="$(_mkenv "$BATS_TEST_TMPDIR/rb")"
   echo "MUTATED" >> "$BATS_TEST_TMPDIR/rb/spec.md"
-  run eidolons run "map the auth flow" --verify "$env" --verify-block
+  run eidolons run --preview "map the auth flow" --verify "$env" --verify-block
   [ "$status" -eq 3 ]
   [[ "$output" =~ "blocked" ]]
 }
@@ -177,7 +177,7 @@ EOF
 @test "run --verify-block: malformed envelope never dispatches" {
   mkdir -p "$BATS_TEST_TMPDIR/rmal"
   printf '{ broken' > "$BATS_TEST_TMPDIR/rmal/spec.envelope.json"
-  run eidolons run "map the auth flow" --verify "$BATS_TEST_TMPDIR/rmal/spec.envelope.json" --verify-block --json
+  run eidolons run --preview "map the auth flow" --verify "$BATS_TEST_TMPDIR/rmal/spec.envelope.json" --verify-block --json
   [ "$status" -eq 2 ]
   [[ "$output" =~ "refusing to route" ]]
 }

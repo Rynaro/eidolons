@@ -122,6 +122,10 @@ if [[ "$CHECK" != true && "$NON_INTERACTIVE" == true && "$YES" != true ]]; then
   exit 2
 fi
 
+if [[ "$SYSTEM_ONLY" != true ]] && manifest_exists; then
+  require_no_retired_eidolons || [[ "$CHECK" == true ]] || exit 1
+fi
+
 # B2: refresh the nexus cache up front so upgrade reads the latest roster.
 # Skip-gated internally by nexus_refresh's EIDOLONS_NEXUS / EIDOLONS_SKIP_REFRESH
 # guards, so test fixtures and offline CI are unaffected. This ensures that
@@ -162,8 +166,7 @@ normalize_target_list() {
   local item entry name
   for item in "${raw[@]}"; do
     [[ -z "$item" ]] && continue
-    if ! entry="$(roster_get "$item" 2>/dev/null)"; then
-      echo "Eidolon '$item' not found in roster. Try: eidolons list" >&2
+    if ! entry="$(roster_get "$item")"; then
       return 2
     fi
     name="$(echo "$entry" | jq -r '.name')"
@@ -276,7 +279,7 @@ render_human_report() {
 
   echo ""
   echo "  SUMMARY"
-  local n_avail=0 n_pinned=0 n_missing=0 n_uptodate=0
+  local n_avail=0 n_pinned=0 n_missing=0 n_uptodate=0 n_retired=0
   if [[ -n "$member_rows" ]]; then
     while IFS=$'\t' read -r _n _inst _lat _con st; do
       [[ -z "$st" ]] && continue
@@ -284,6 +287,7 @@ render_human_report() {
         upgrade-available) n_avail=$((n_avail+1)) ;;
         pinned-out)        n_pinned=$((n_pinned+1)) ;;
         not-installed)     n_missing=$((n_missing+1)) ;;
+        retired)           n_retired=$((n_retired+1)) ;;
         up-to-date)        n_uptodate=$((n_uptodate+1)) ;;
       esac
     done <<<"$member_rows"
@@ -298,7 +302,7 @@ render_human_report() {
   if (( n_missing > 0 )); then
     echo "    $n_missing member(s) declared but not installed (run: eidolons sync)"
   fi
-  if (( n_avail == 0 && n_pinned == 0 )) && [[ -n "$member_rows" ]]; then
+  if (( n_avail == 0 && n_pinned == 0 && n_retired == 0 )) && [[ -n "$member_rows" ]]; then
     echo "    All members up-to-date."
   fi
   if (( n_avail > 0 )); then
@@ -604,6 +608,7 @@ fi
 
 # Phase 3: mutating member upgrade.
 manifest_exists || die "No eidolons.yaml found. Run 'eidolons init' first."
+require_no_retired_eidolons || exit 1
 
 NX="$(collect_nexus_status)"
 ROWS="$(collect_member_rows)" || exit $?

@@ -10,7 +10,249 @@ Usage: eidolons remove <name> [--non-interactive]
 
 Removes only Eidolons-managed project state for the named member, then
 regenerates eidolons.lock and host wiring with `eidolons sync`.
+
+For retired members, archives their project state under .eidolons/ and
+removes their active records. Add successors separately after retiring
+every reported member.
 EOF
+}
+
+archive_retired_adapters() {
+  local name="$1" archive="$2" project package package_root custom custom_root="" receipt path parent link destination managed
+  project="$(pwd -P)"
+  package=".eidolons/$name"
+  package_root="$(realpath "$package" 2>/dev/null || true)"
+  custom=""
+  if [[ -f "$PROJECT_LOCK" ]]; then
+    custom="$(yaml_to_json "$PROJECT_LOCK" | jq -r --arg n "$name" '.members[]? | select(.name == $n) | .target // empty')"
+  fi
+  if [[ -z "$custom" && -f "$PROJECT_MANIFEST" ]]; then
+    custom="$(yaml_to_json "$PROJECT_MANIFEST" | jq -r --arg n "$name" '.members[]? | select(.name == $n) | .target // empty')"
+  fi
+  custom="${custom#./}"
+  if [[ -n "$custom" && "$custom" != "$package" ]]; then
+    warn "Review the custom '$name' target at $custom. It stays in place."
+  else
+    custom=""
+  fi
+
+  # Receipts identify adapters belonging to this package, but never supply
+  # paths to move. Inspect only known host discovery locations below.
+  local receipts=()
+  for receipt in "$package/install.receipt.json" "$package/install.manifest.json" \
+    "${custom:+$custom/install.receipt.json}" "${custom:+$custom/install.manifest.json}"; do
+    [[ -n "$receipt" && -f "$receipt" ]] || continue
+    jq -e --arg n "$name" '(.package.name // .name) == $n' "$receipt" >/dev/null 2>&1 || continue
+    receipts+=("$receipt")
+    if [[ -n "$custom" && "$receipt" == "$custom/"* ]]; then
+      custom_root="$(realpath "$custom" 2>/dev/null || true)"
+    fi
+  done
+
+  for path in ".claude/agents/$name.md" ".codex/agents/$name.toml" ".codex/agents/$name.md" \
+    ".cursor/agents/$name.md" ".cursor/rules/$name.mdc" \
+    ".opencode/agents/$name.md" ".opencode/agent/$name.md" \
+    ".github/agents/$name.agent.md" ".github/instructions/$name.instructions.md" \
+    .cursor/rules/"$name"-*.mdc .github/instructions/"$name"-*.instructions.md \
+    .claude/skills/"$name"-*/SKILL.md .cursor/skills/"$name"-*/SKILL.md; do
+    [[ -f "$path" || -L "$path" ]] || continue
+    parent="${path%/*}"
+    if [[ "$(realpath "$parent" 2>/dev/null || true)" != "$project/$parent" ]]; then
+      warn "Review '$path'. Its containing directory is a symlink."
+      continue
+    fi
+
+    if [[ -L "$path" ]]; then
+      link="$(readlink "$path")"
+      destination="$(realpath "$path" 2>/dev/null || true)"
+      # A relative EIIS v3 skill link may already be broken. Keep its
+      # original relative path in the archive for later restoration.
+      if ! [[ ( -n "$package_root" && "$destination" == "$package_root/"* ) ||
+              ( -n "$custom_root" && "$destination" == "$custom_root/"* ) ||
+              ( -z "$destination" && "$link" == "../../../$package/"* && "$path" == */skills/*/SKILL.md ) ]]; then
+        continue
+      fi
+    else
+      managed=false
+      for receipt in "${receipts[@]+"${receipts[@]}"}"; do
+        if jq -e --arg p "$path" '
+          any((.adapters[]?.path, .files[]?.path, .skills[]?.vendor_path) | strings; ltrimstr("./") == $p)
+        ' "$receipt" >/dev/null 2>&1; then
+          managed=true
+          break
+        fi
+      done
+      if ! "$managed" &&
+         ! grep -qiE "(^|[[:space:]\"])(load|read|see)[[:space:]].*[.]eidolons/$name/" "$path" &&
+         ! { grep -Fxq "<!-- eidolon:$name start -->" "$path" &&
+             grep -Fxq "<!-- eidolon:$name end -->" "$path"; }; then
+        warn "Review '$path' and disable it manually if it still invokes '$name'. The adapter has no installer ownership evidence."
+        continue
+      fi
+    fi
+    mkdir -p "$archive/$parent"
+    mv "$path" "$archive/$path"
+  done
+}
+
+prune_retired_opencode_gates() {
+  local name="$1" archive="$2" config="opencode.json" before after
+  [[ -f "$config" ]] || return 0
+  if [[ -L "$config" ]]; then
+    warn "Review '$config'. It is a symlink."
+    return 0
+  fi
+  # A generated gate denies '*' and allows Kupo. Leave custom OpenCode
+  # agents and permission rules for the operator to review.
+  before="$(jq -c '.' "$config" 2>/dev/null)" || return 0
+  after="$(jq -c --arg n "$name" '
+    def generated_gate:
+      .permission.task | type == "object" and .["*"] == "deny" and .kupo == "allow";
+    if (.agent | type) == "object" then
+      .agent |= with_entries(
+        if (.value | generated_gate) then
+          if .key == $n then
+            .value |= (del(.permission.task) | if .permission == {} then del(.permission) else . end) |
+            select(.value != {})
+          else .value.permission.task |= del(.[$n])
+          end
+        else . end)
+    else . end
+  ' <<<"$before" 2>/dev/null)" || return 0
+  if [[ "$before" != "$after" ]]; then
+    cp -p "$config" "$archive/$config"
+    cp -p "$config" "$archive/$config.next"
+    jq '.' <<<"$after" > "$archive/$config.next"
+    cmp -s "$archive/$config" "$config" || die "$config changed during removal; see $archive/."
+    mv -f "$archive/$config.next" "$config"
+  fi
+  if jq -e --arg n "$name" '.agent[$n] != null' <<<"$after" >/dev/null 2>&1; then
+    warn "Review the custom '$name' agent entry in $config. It stays in place."
+  fi
+}
+
+prune_retired_mcp_receipts() {
+  local name="$1" archive="$2" lock="eidolons.mcp.lock" path prior candidate
+  [[ -f "$lock" ]] || return 0
+  if [[ -L "$lock" ]]; then
+    warn "Review '$lock'. It is a symlink."
+    return 0
+  fi
+  candidate="$archive/$lock.next"
+  for path in ".claude/agents/$name.md" ".codex/agents/$name.md" ".codex/agents/$name.toml"; do
+    [[ ! -e "$path" && ! -L "$path" ]] || continue
+    # A retry may find an adapter already moved by a prior archive.
+    for prior in .eidolons/retired-"$name".*; do
+      [[ -e "$prior/$path" || -L "$prior/$path" ]] || continue
+      if [[ ! -f "$candidate" ]]; then
+        cp -p "$lock" "$archive/$lock"
+        cp -p "$lock" "$candidate"
+      fi
+      if ! EIDOLONS_ARCHIVED_ADAPTER="$path" yq eval -i '
+        del(.mcps[].hosts_wired[] | select(. == strenv(EIDOLONS_ARCHIVED_ADAPTER)))
+      ' "$candidate"; then
+        warn "Review stale '$name' receipts in $lock. The lock was preserved."
+        return 0
+      fi
+      break
+    done
+  done
+  [[ -f "$candidate" ]] || return 0
+  cmp -s "$archive/$lock" "$lock" || die "$lock changed during removal; see $archive/."
+  if cmp -s "$candidate" "$lock"; then
+    rm -f "$candidate"
+  else
+    mv -f "$candidate" "$lock"
+  fi
+}
+
+archive_retired_member() {
+  local name="$1" replacement="$2" names archive state_file candidate path marker
+  names="$(project_retired_eidolons)" || die "Cannot read $PROJECT_MANIFEST or $PROJECT_LOCK."
+  grep -Fxq "$name" <<<"$names" || die "'$name' has no retired entries in $PROJECT_MANIFEST or $PROJECT_LOCK."
+
+  # Keep exact originals for audit/recovery. Stage and validate both edits
+  # before moving adapters or changing the project configuration.
+  mkdir -p .eidolons
+  mkdir .eidolons/.retire-lock 2>/dev/null ||
+    die "Could not lock retired project state. Check whether another 'eidolons remove' is running."
+  trap 'rmdir .eidolons/.retire-lock' EXIT
+  names="$(project_retired_eidolons)" || die "Cannot read $PROJECT_MANIFEST or $PROJECT_LOCK."
+  grep -Fxq "$name" <<<"$names" || die "'$name' has already been removed."
+  archive="$(mktemp -d ".eidolons/retired-$name.XXXXXX")"
+  info "Archiving '$name' project state in $archive/"
+  for state_file in "$PROJECT_MANIFEST" "$PROJECT_LOCK"; do
+    [[ -f "$state_file" ]] || continue
+    cp -p "$state_file" "$archive/$state_file"
+    cp -p "$state_file" "$archive/$state_file.next"
+  done
+  if [[ -f "$PROJECT_MANIFEST" ]]; then
+    EIDOLONS_REMOVE_NAME="$name" yq eval -i '
+      del(.members[] | select(.name == strenv(EIDOLONS_REMOVE_NAME))) |
+      del(.composition.pipeline[] | select(. == strenv(EIDOLONS_REMOVE_NAME))) |
+      del(.models.members[strenv(EIDOLONS_REMOVE_NAME)]) |
+      del(.models.hosts[].members[strenv(EIDOLONS_REMOVE_NAME)])
+    ' "$archive/$PROJECT_MANIFEST.next" || die "Could not stage $PROJECT_MANIFEST; see $archive/."
+  fi
+  if [[ -f "$PROJECT_LOCK" ]]; then
+    EIDOLONS_REMOVE_NAME="$name" yq eval -i '
+      del(.members[] | select(.name == strenv(EIDOLONS_REMOVE_NAME)))
+    ' "$archive/$PROJECT_LOCK.next" || die "Could not stage $PROJECT_LOCK; see $archive/."
+  fi
+
+  archive_retired_adapters "$name" "$archive"
+  prune_retired_opencode_gates "$name" "$archive"
+  prune_retired_mcp_receipts "$name" "$archive"
+  if [[ -e ".eidolons/$name" || -L ".eidolons/$name" ]]; then
+    mkdir -p "$archive/.eidolons"
+    mv ".eidolons/$name" "$archive/.eidolons/$name"
+  fi
+
+  for path in EIDOLONS.md AGENTS.md CLAUDE.md GEMINI.md .github/copilot-instructions.md; do
+    [[ -f "$path" ]] || continue
+    if [[ -L "$path" ]]; then
+      warn "Review '$path'. It is a symlink."
+      continue
+    fi
+    candidate="$archive/$path.next"
+    for marker in "$name" "$name-pointer"; do
+      # A malformed marker can span user content. Leave it for manual review.
+      if ! awk -v start="<!-- eidolon:$marker start -->" -v end="<!-- eidolon:$marker end -->" '
+        $0 == start { if (active || count) invalid=1; active=1; count++ }
+        $0 == end { if (!active) invalid=1; active=0 }
+        END { exit(!count || active || invalid) }
+      ' "$path"; then
+        continue
+      fi
+      [[ -f "$candidate" ]] || {
+        mkdir -p "$archive/$(dirname "$path")"
+        cp -p "$path" "$archive/$path"
+        cp -p "$path" "$candidate"
+      }
+      remove_marker_block "$candidate" "$marker"
+    done
+    [[ -f "$candidate" ]] || continue
+    cmp -s "$archive/$path" "$path" || die "$path changed during removal; see $archive/."
+    chmod --reference="$path" "$candidate" 2>/dev/null ||
+      chmod "$(stat -f '%Lp' "$path")" "$candidate"
+    mv -f "$candidate" "$path"
+  done
+
+  for state_file in "$PROJECT_LOCK" "$PROJECT_MANIFEST"; do
+    candidate="$archive/$state_file.next"
+    [[ -f "$candidate" ]] || continue
+    # Abort on an intervening edit and retain both the original and staged
+    # file for recovery. Install the lock first so retry still sees a member
+    # while its manifest edit is pending.
+    cmp -s "$archive/$state_file" "$state_file" || die "$state_file changed during removal; see $archive/."
+    if cmp -s "$candidate" "$state_file"; then
+      rm -f "$candidate"
+    else
+      mv -f "$candidate" "$state_file"
+    fi
+  done
+  ok "Archived '$name' project state in $archive/"
+  info "After removing all retired entries, run 'eidolons add $replacement --version stable' (or 'eidolons sync' if already declared)."
 }
 
 NAME=""
@@ -24,7 +266,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -n "$NAME" ]] || { usage >&2; exit 2; }
+if replacement="$(retired_eidolon_replacement "$NAME")"; then
+  case "$replacement" in
+    ramza) archive_retired_member spectra "$replacement" ;;
+    vivi)  archive_retired_member apivr "$replacement" ;;
+  esac
+  exit 0
+fi
 manifest_exists || die "No eidolons.yaml found. Run 'eidolons init' first."
+require_no_retired_eidolons || exit 1
 roster_get "$NAME" >/dev/null
 manifest_members | grep -Fxq "$NAME" || die "$NAME is not a member of $PROJECT_MANIFEST."
 

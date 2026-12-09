@@ -87,7 +87,7 @@ EOF
 
 # Write an eidolons.yaml with a custom set of members & constraints.
 # Args: name=constraint pairs, e.g.
-#   seed_manifest_with atlas=^1.0.0 spectra=^4.2.0
+#   seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
 seed_manifest_with() {
   local pairs=("$@")
   {
@@ -103,6 +103,8 @@ seed_manifest_with() {
         atlas)   repo="github:Rynaro/ATLAS" ;;
         spectra) repo="github:Rynaro/SPECTRA" ;;
         apivr)   repo="github:Rynaro/APIVR-Delta" ;;
+        ramza)   repo="github:Rynaro/Ramza" ;;
+        vivi)    repo="github:Rynaro/Vivi" ;;
         idg)     repo="github:Rynaro/IDG" ;;
         forge)   repo="github:Rynaro/FORGE" ;;
         vigil)   repo="github:Rynaro/VIGIL" ;;
@@ -117,7 +119,7 @@ seed_manifest_with() {
 
 # Write an eidolons.lock with a custom set of resolved versions.
 # Args: name=version pairs, e.g.
-#   seed_lock_with_versions atlas=1.0.0 spectra=4.2.8
+#   seed_lock_with_versions atlas=1.0.0 ramza=1.0.0
 seed_lock_with_versions() {
   local pairs=("$@")
   {
@@ -133,6 +135,8 @@ seed_lock_with_versions() {
         atlas)   repo="Rynaro/ATLAS" ;;
         spectra) repo="Rynaro/SPECTRA" ;;
         apivr)   repo="Rynaro/APIVR-Delta" ;;
+        ramza)   repo="Rynaro/Ramza" ;;
+        vivi)    repo="Rynaro/Vivi" ;;
         idg)     repo="Rynaro/IDG" ;;
         forge)   repo="Rynaro/FORGE" ;;
         vigil)   repo="Rynaro/VIGIL" ;;
@@ -145,6 +149,49 @@ seed_lock_with_versions() {
       echo "    hosts_wired: [\"claude-code\"]"
     done
   } > eidolons.lock
+}
+
+# Install small offline packages and their discovery adapters for routing tests.
+# Usage: seed_routing_members 'claude-code,codex' atlas vivi
+seed_routing_members() {
+  local hosts="$1" name host adapter
+  shift
+  case "$(pwd -P)/" in
+    "$(cd "$BATS_TEST_TMPDIR" && pwd -P)/"*) ;;
+    *) printf 'Routing fixture must run inside BATS_TEST_TMPDIR\n' >&2; return 1 ;;
+  esac
+  {
+    printf 'version: 1\nhosts:\n  wire: [%s]\nmembers:\n' "$hosts"
+    for name in "$@"; do
+      printf '  - {name: %s, version: "^1.0.0", source: "github:Rynaro/%s"}\n' "$name" "$name"
+    done
+  } > eidolons.yaml
+  {
+    printf 'eidolons_cli_version: "1.0.0"\nmembers:\n'
+    for name in "$@"; do
+      printf '  - {name: %s, version: "1.0.0", target: "./.eidolons/%s", hosts_wired: [%s]}\n' "$name" "$name" "$hosts"
+    done
+  } > eidolons.lock
+  for name in "$@"; do
+    mkdir -p ".eidolons/$name"
+    printf '# %s persona\n' "$name" > ".eidolons/$name/PERSONA.md"
+    printf '# %s methodology\n' "$name" > ".eidolons/$name/SPEC.md"
+    for host in ${hosts//,/ }; do
+      case "$host" in
+        claude-code) adapter=".claude/agents/$name.md" ;;
+        codex)       adapter=".codex/agents/$name.toml" ;;
+        copilot)     adapter=".github/agents/$name.agent.md" ;;
+        cursor)      adapter=".cursor/agents/$name.md" ;;
+        opencode)    adapter=".opencode/agents/$name.md" ;;
+      esac
+      mkdir -p "$(dirname "$adapter")"
+      if [[ "$host" == codex ]]; then
+        printf 'name = "%s"\ndeveloper_instructions = "Load .eidolons/%s/PERSONA.md"\n' "$name" "$name" > "$adapter"
+      else
+        printf -- '---\nname: %s\n---\nLoad .eidolons/%s/PERSONA.md\n' "$name" "$name" > "$adapter"
+      fi
+    done
+  done
 }
 
 # Install a fake `git` on PATH that controls remote tag listings + clone behaviour

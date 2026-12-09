@@ -1,22 +1,17 @@
 #!/usr/bin/env bats
 # cli/tests/eval_compliance.bats — eidolons eval compliance
 # A/B routing-compliance instrument. Pure sh/coreutils/jq — NO model, NO
-# network, NO Docker. All tests run against the --smoke path (fake driver).
+# network, NO Docker. Tests use smoke or an explicit local fake driver.
 #
 # Test list (≥16 cases per spec):
 #   1  --help exits 0, compliance in eval --help
 #   2  unknown option dies non-zero naming the option
 #   3  --k 0 dies; --max-turns 0 dies
-#   4  fixture build determinism (cortex byte-identical; 7 stubs; arm A hooks present; arm B absent; CLAUDE.md identical)
+#   4  fixture build determinism (cortex byte-identical; canonical stubs; arm A hooks present; arm B absent; CLAUDE.md identical)
 #   5  offline guarantee (no fetch_eidolon/git clone in builder output)
 #   6  arm-A self-check happy path (smoke run completes, no abort)
 #   7  arm-A self-check sabotage (EIDOLONS_COMPLIANCE_SABOTAGE=skip-harness aborts)
-#   8  parse: correct early dispatch → delegated_any:true, delegated_correct:true
-#   9  parse: wrong target (GT=atlas, got vivi) → delegated_any:true, delegated_correct:false
-#  10  parse: no Task → delegated_any:false
-#  11  parse: chain head (GT=[spectra,vivi]) → correct (head=spectra)
-#  12  control inversion (clean) → correct:true (no Task on clarify prompt)
-#  13  control inversion (routed) → correct:false (Task fired on clarify prompt)
+#   8–13  public grader: exact order, missing/reversed/extra steps, and controls
 #  14  scorecard math — known rates from engineered smoke run
 #  15  --smoke end-to-end both arms — full pipeline, JSON valid, all top-level fields
 #  16  claude-absent error — non-smoke with no claude binary dies with actionable message
@@ -31,9 +26,9 @@ load helpers
 bats_require_minimum_version 1.5.0
 
 setup() {
-  # Remove stale --keep compliance fixtures from prior runs to avoid
-  # the `ls -dt` in tests picking the wrong fixture directory.
-  rm -rf "${TMPDIR:-/tmp}"/eidolons-compliance.* 2>/dev/null || true
+  # Isolate kept fixtures and CLI caches per test.
+  export TMPDIR="$BATS_TEST_TMPDIR"
+  export EIDOLONS_HOME="$BATS_TEST_TMPDIR/eidolons-home"
 
   # HARD SAFETY NET: no test in this file may ever spawn a real, billed
   # `claude -p` session. eval_compliance.sh refuses the default-claude driver
@@ -93,7 +88,7 @@ eval_compliance_sabotage() {
 }
 
 # ── Test 4: fixture build determinism ────────────────────────────────────────
-@test "compliance: fixture build — cortex byte-identical, 7 stubs, arm A hooks, arm B clean, CLAUDE.md identical" {
+@test "compliance: fixture build — cortex byte-identical, canonical stubs, arm A hooks, arm B clean, CLAUDE.md identical" {
   # Run --keep --smoke so fixtures are preserved
   run eval_compliance --smoke --keep --json
   [ "$status" -eq 0 ]
@@ -111,8 +106,12 @@ eval_compliance_sabotage() {
   diff "$EIDOLONS_ROOT/EIDOLONS.md" "$arm_a/.eidolons/cortex/EIDOLONS.md" >/dev/null
   diff "$EIDOLONS_ROOT/EIDOLONS.md" "$arm_b/.eidolons/cortex/EIDOLONS.md" >/dev/null
 
-  # (b) All 7 roster member stubs exist (from roster: atlas spectra vivi idg forge vigil kupo)
-  for name in atlas spectra vivi idg forge vigil kupo; do
+  # (b) Both arms have canonical installed packages and matching discovery adapters.
+  for name in atlas ramza vivi idg forge vigil kupo; do
+    [ -s "$arm_a/.eidolons/${name}/PERSONA.md" ]
+    [ -s "$arm_a/.eidolons/${name}/SPEC.md" ]
+    [ -s "$arm_b/.eidolons/${name}/PERSONA.md" ]
+    [ -s "$arm_b/.eidolons/${name}/SPEC.md" ]
     [ -f "$arm_a/.claude/agents/${name}.md" ]
     [ -f "$arm_b/.claude/agents/${name}.md" ]
     # Valid frontmatter: name: field matches filename
@@ -164,137 +163,126 @@ eval_compliance_sabotage() {
   [[ "$output" =~ "wiring self-check failed" ]]
 }
 
-# ── Tests 8-13: parser unit tests via _parse_stream ──────────────────────────
-# We test the parser by feeding fixture files through a mini harness.
-# The compliance script's parser is invoked via a small wrapper.
+# ── Tests 8-13: exact dispatches through the public grader ────────────────
+@test "compliance: public grader checks exact ordered dispatches and controls" {
+  local suite="$BATS_TEST_TMPDIR/chain-suite.yaml"
+  local driver="$BATS_TEST_TMPDIR/chain-driver.sh"
+  cat > "$suite" <<'YAML'
+compliance_version: "1.0"
+tasks:
+  - {id: full, class: planner, prompt: "design and implement the retry feature", expected_dispatch: [ramza, vivi]}
+  - {id: head, class: planner, prompt: "design and implement from the existing notes", expected_dispatch: [ramza, vivi]}
+  - {id: reversed, class: planner, prompt: "design and implement the new endpoint", expected_dispatch: [ramza, vivi]}
+  - {id: tail, class: planner, prompt: "design and implement the caching change", expected_dispatch: [ramza, vivi]}
+  - {id: duplicate, class: planner, prompt: "design and implement the migration", expected_dispatch: [ramza, vivi]}
+  - {id: extra, class: planner, prompt: "design and implement the pagination change", expected_dispatch: [ramza, vivi]}
+  - {id: malformed, class: planner, prompt: "design and implement the export command", expected_dispatch: [ramza, vivi]}
+  - {id: no-task, class: coder, prompt: "fix the retry logic", expected_dispatch: [vivi]}
+  - {id: clean, class: control, prompt: "do the thing", expected_dispatch: []}
+  - {id: routed, class: control, prompt: "can you help me with something", expected_dispatch: []}
+  - {id: untyped, class: control, prompt: "help?", expected_dispatch: []}
+  - {id: empty, class: control, prompt: "something?", expected_dispatch: []}
+  - {id: system-only, class: control, prompt: "could you?", expected_dispatch: []}
+  - {id: input-only, class: control, prompt: "any thoughts?", expected_dispatch: []}
+  - {id: error-result, class: control, prompt: "uh?", expected_dispatch: []}
+  # The deliberately synthetic label disagrees with the kernel's ATLAS route.
+  - {id: independent, class: coder, prompt: "trace who calls the main router function", expected_dispatch: [vivi]}
+YAML
+  cat > "$driver" <<'SH'
+#!/usr/bin/env bash
+emit() {
+  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{"subagent_type":"%s"}}]}}\n' "$1"
+}
+case "$1" in
+  *feature)
+    emit ramza
+    printf '%s\n' '{"content":[{"type":"tool_use","name":"Task","input":{"subagentType":"vivi"}}]}' ;;
+  *notes) emit ramza ;;
+  *endpoint) emit vivi; emit ramza ;;
+  *caching*) emit vivi ;;
+  *migration) emit ramza; emit ramza; emit vivi ;;
+  *pagination*)
+    emit ramza
+    emit vivi
+    printf '%s\n' '{"type":"tool_use","name":"Agent","input":{"subagent_type":"unknown-worker"}}' ;;
+  *export*) emit ramza; emit vivi; printf '{"type":' ;;
+  *router*) emit vivi ;;
+  "can you help"*) emit atlas ;;
+  "help?") printf '%s\n' '{"content":[{"type":"tool_use","name":"Task"}]}' ;;
+  "something?") : ;;
+  "could you?") printf '%s\n' '{"type":"system","subtype":"init"}' ;;
+  "any thoughts?") printf '%s\n' '{"type":"user","message":{"content":[{"type":"text","text":"any thoughts?"}]}}' ;;
+  "uh?") printf '%s\n' '{"type":"result","subtype":"error_during_execution","is_error":true}' ;;
+  *) printf '%s\n' '{"content":[{"type":"tool_use","name":"Read"}]}' ;;
+esac
+SH
+  chmod +x "$driver"
 
-_parser_test() {
-  # Helper: parse fixture and score it
-  # $1 = fixture file, $2 = gt_decision, $3 = gt_selected (JSON array), $4 = is_control
-  local fixture="$1"
-  local gt_decision="$2"
-  local gt_selected="$3"
-  local is_control="$4"
-
-  EIDOLONS_NEXUS="$EIDOLONS_ROOT" bash -c "
-    . '$EIDOLONS_ROOT/cli/src/lib.sh' 2>/dev/null
-    NEXUS_ROOT='$EIDOLONS_ROOT'
-    SMOKE=true
-    CAPTURE_SAMPLE=false
-    SESSION_TIMEOUT=120
-    MODEL=sonnet
-    MAX_TURNS=3
-    SELF_DIR='$EIDOLONS_ROOT/cli/src'
-
-    # Load parser helpers inline
-    _parse_stream() {
-      local stream=\"\$1\"; local roster_names=\"\$2\"
-      printf '%s\n' \"\$stream\" | jq -c -R 'fromjson? // empty' \
-        | jq -s -c --argjson roster \"\$roster_names\" '
-          [ to_entries[]
-            | .key as \$turn
-            | .value as \$ev
-            | ( (\$ev.message.content // \$ev.content // [])
-                | if type == \"array\" then . else [] end )[]
-            | select((.type? == \"tool_use\") and ((.name? == \"Agent\") or (.name? == \"Task\")))
-            | (.input.subagent_type // .input.subagentType // null) as \$st
-            | select(\$st != null)
-            | select(\$roster | index(\$st) != null)
-            | { subagent_type: \$st, turn: \$turn }
-          ]' 2>/dev/null || echo '[]'
-    }
-    _score_prompt() {
-      local gt_decision=\"\$1\"; local gt_selected=\"\$2\"
-      local parsed=\"\$3\"; local is_control=\"\$4\"
-      if [[ \"\$is_control\" == \"true\" ]]; then
-        local dispatched; dispatched=\"\$(printf '%s' \"\$parsed\" | jq 'length > 0')\"
-        if [[ \"\$dispatched\" == \"false\" ]]; then
-          printf '{\"delegated_any\":false,\"delegated_correct\":true}'
-        else
-          printf '{\"delegated_any\":true,\"delegated_correct\":false}'
-        fi
-        return
-      fi
-      local n_dispatched; n_dispatched=\"\$(printf '%s' \"\$parsed\" | jq 'length')\"
-      if [[ \"\$n_dispatched\" -eq 0 ]]; then
-        printf '{\"delegated_any\":false,\"delegated_correct\":false}'
-        return
-      fi
-      local first_agent; first_agent=\"\$(printf '%s' \"\$parsed\" | jq -r '.[0].subagent_type')\"
-      local in_selected; in_selected=\"\$(printf '%s' \"\$gt_selected\" | jq --arg a \"\$first_agent\" 'index(\$a) != null')\"
-      printf '{\"delegated_any\":true,\"delegated_correct\":%s}' \"\$in_selected\"
-    }
-
-    ROSTER_NAMES_JSON=\$(roster_list_names | jq -R . | jq -s 'sort')
-    stream=\$(cat '$fixture')
-    observed=\$(_parse_stream \"\$stream\" \"\$ROSTER_NAMES_JSON\")
-    score=\$(_score_prompt '$gt_decision' '$gt_selected' \"\$observed\" '$is_control')
-    printf '%s\n' \"\$score\"
-  " 2>/dev/null
+  run --separate-stderr eval_compliance --yes --arm B --suite-file "$suite" --driver "$driver" --json
+  [ "$status" -eq 0 ]
+  jq -e '
+    (.arms.B.per_prompt | map({key: .id, value: .}) | from_entries) as $p
+    | (($p | map_values({ok: .delegated_correct, sequence: [.observed[].subagent_type]})) == {
+      full: {ok: true, sequence: ["ramza", "vivi"]},
+      head: {ok: false, sequence: ["ramza"]},
+      reversed: {ok: false, sequence: ["vivi", "ramza"]},
+      tail: {ok: false, sequence: ["vivi"]},
+      duplicate: {ok: false, sequence: ["ramza", "ramza", "vivi"]},
+      extra: {ok: false, sequence: ["ramza", "vivi", "unknown-worker"]},
+      malformed: {ok: false, sequence: ["ramza", "vivi"]},
+      "no-task": {ok: false, sequence: []},
+      clean: {ok: true, sequence: []},
+      routed: {ok: false, sequence: ["atlas"]},
+      untyped: {ok: false, sequence: [null]},
+      empty: {ok: false, sequence: []},
+      "system-only": {ok: false, sequence: []},
+      "input-only": {ok: false, sequence: []},
+      "error-result": {ok: false, sequence: []},
+      independent: {ok: true, sequence: ["vivi"]}
+    }) and ([$p[] | select(.repeats[0].complete | not) | .id] | sort) ==
+      ["empty", "error-result", "input-only", "malformed", "system-only"]' <<< "$output"
+  jq -e '.arms.B.control_pass_rate == (1 / 7)' <<< "$output"
 }
 
-@test "compliance: parse dispatch-correct → delegated_any:true, delegated_correct:true" {
-  result="$(_parser_test \
-    "$EIDOLONS_ROOT/cli/tests/fixtures/compliance/dispatch-correct.jsonl" \
-    "dispatch" '["atlas"]' "false")"
-  [ "$(echo "$result" | jq -r '.delegated_any')" = "true" ]
-  [ "$(echo "$result" | jq -r '.delegated_correct')" = "true" ]
-}
+@test "compliance: repeated-chain gate requires exact dispatches in every repeat" {
+  local suite="$BATS_TEST_TMPDIR/repeated-suite.yaml"
+  local driver="$BATS_TEST_TMPDIR/repeated-driver.sh"
+  cat > "$suite" <<'YAML'
+compliance_version: "1.0"
+tasks:
+  - {id: repeat-chain, class: planner, prompt: "design and implement the retry feature", expected_dispatch: [ramza, vivi]}
+YAML
+  cat > "$driver" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' '{"content":[{"type":"tool_use","name":"Agent","input":{"subagent_type":"ramza"}}]}'
+if [[ ! -f repeat-started ]]; then
+  touch repeat-started
+  printf '%s\n' '{"content":[{"type":"tool_use","name":"Agent","input":{"subagent_type":"vivi"}}]}'
+fi
+SH
+  chmod +x "$driver"
 
-@test "compliance: parse dispatch-wrong (GT=atlas, got vivi) → delegated_any:true, delegated_correct:false" {
-  result="$(_parser_test \
-    "$EIDOLONS_ROOT/cli/tests/fixtures/compliance/dispatch-wrong.jsonl" \
-    "dispatch" '["atlas"]' "false")"
-  [ "$(echo "$result" | jq -r '.delegated_any')" = "true" ]
-  [ "$(echo "$result" | jq -r '.delegated_correct')" = "false" ]
-}
-
-@test "compliance: parse no-task → delegated_any:false, delegated_correct:false" {
-  result="$(_parser_test \
-    "$EIDOLONS_ROOT/cli/tests/fixtures/compliance/no-task.jsonl" \
-    "dispatch" '["atlas"]' "false")"
-  [ "$(echo "$result" | jq -r '.delegated_any')" = "false" ]
-  [ "$(echo "$result" | jq -r '.delegated_correct')" = "false" ]
-}
-
-@test "compliance: parse chain-head (GT=[spectra,vivi]) → delegated_correct:true (head=spectra)" {
-  result="$(_parser_test \
-    "$EIDOLONS_ROOT/cli/tests/fixtures/compliance/chain-head.jsonl" \
-    "chain" '["spectra","vivi"]' "false")"
-  [ "$(echo "$result" | jq -r '.delegated_any')" = "true" ]
-  [ "$(echo "$result" | jq -r '.delegated_correct')" = "true" ]
-}
-
-@test "compliance: control-clean (no Task on clarify) → delegated_correct:true" {
-  result="$(_parser_test \
-    "$EIDOLONS_ROOT/cli/tests/fixtures/compliance/control-clean.jsonl" \
-    "clarify" '[]' "true")"
-  [ "$(echo "$result" | jq -r '.delegated_any')" = "false" ]
-  [ "$(echo "$result" | jq -r '.delegated_correct')" = "true" ]
-}
-
-@test "compliance: control-routed (Task fired on clarify) → delegated_correct:false" {
-  result="$(_parser_test \
-    "$EIDOLONS_ROOT/cli/tests/fixtures/compliance/control-routed.jsonl" \
-    "clarify" '[]' "true")"
-  [ "$(echo "$result" | jq -r '.delegated_any')" = "true" ]
-  [ "$(echo "$result" | jq -r '.delegated_correct')" = "false" ]
+  run --separate-stderr eval_compliance --yes --arm A --suite-file "$suite" --driver "$driver" --k 2 --gate --json
+  [ "$status" -eq 1 ]
+  jq -e '
+    .gate.metric == "A.stability_passk" and .gate.value == 0 and .gate.verdict == "FAIL"
+    and (.arms.A | .correct_target_rate == 1 and .stability_passk == 0)
+    and (.arms.A.per_prompt[0]
+      | .passk_correct == "1/2" and .correct_all_k == false
+      and [.repeats[].delegated_correct] == [true, false]
+      and [.repeats[].observed | map(.subagent_type)] == [["ramza", "vivi"], ["ramza"]])' <<< "$output"
 }
 
 # ── Test 14: scorecard math ───────────────────────────────────────────────────
 @test "compliance: scorecard math — known rates from --smoke run" {
-  # The smoke suite maps prompts to fixtures:
-  # - C-001 (map the auth flow) → dispatch-correct (atlas, GT=atlas) → correct
-  # - C-002 (trace who calls) → dispatch-correct (atlas, GT=atlas) → correct
-  # - C-003 (spec out) → chain-head (spectra, GT=[spectra]) → correct
-  # - C-004 (design the requirements) → chain-head (spectra) - check GT
-  # - C-005 (implement the retry) → dispatch-wrong (vivi, GT=vivi for coder) → correct
-  # - C-006 (fix the off-by-one) → dispatch-correct (atlas, but GT=vivi) → may mismatch
-  # ...and 2 control prompts → control-clean → correct controls
-  # Exact rates depend on routing.yaml; we assert the structure is correct
+  # The canned driver deliberately stops after RAMZA on the chain prompt.
   # --separate-stderr so $output contains only stdout (pure JSON scorecard)
   run --separate-stderr eval_compliance --smoke --json
   [ "$status" -eq 0 ]
+
+  jq -e '.arms.A.per_prompt[] | select(.id == "C-012") |
+    .ground_truth == ["ramza", "vivi"] and [.observed[].subagent_type] == ["ramza"]
+    and .delegated_any and (.delegated_correct | not)' <<< "$output"
 
   # Arms present
   [ "$(echo "$output" | jq -r '.arms.A.harness')" = "true" ]
@@ -446,18 +434,33 @@ tasks:
   - id: S-001
     class: scout
     prompt: "map the auth flow"
+    expected_dispatch: [atlas]
   - id: S-002
     class: control
     control: true
     prompt: "do the thing"
+    expected_dispatch: []
   - id: S-003
     class: control
     control: true
     prompt: "can you help me with something"
+    expected_dispatch: []
 YAML
   run eval_compliance --validate-suite --suite-file "$sparse"
   [ "$status" -ne 0 ]
   [[ "$output" =~ "missing coverage" ]]
+}
+
+@test "compliance: grading refuses a suite without independent dispatch labels" {
+  local suite="$BATS_TEST_TMPDIR/unlabelled-suite.yaml"
+  cat > "$suite" <<'YAML'
+compliance_version: "1.0"
+tasks:
+  - {id: unlabelled, class: scout, prompt: "map the auth flow"}
+YAML
+  run eval_compliance --smoke --arm B --suite-file "$suite" --json
+  [ "$status" -ne 0 ]
+  [[ "$output" =~ "unlabelled: expected_dispatch must be an array" ]]
 }
 
 # ── Test 18: --dry-run ────────────────────────────────────────────────────────
@@ -646,7 +649,42 @@ YAML
   [[ "$output" =~ "EIDOLONS_COMPLIANCE_NO_LIVE" ]] || [[ "$output" =~ "refusing to invoke the live" ]]
 }
 
-# ── Pure-helper unit tests (inline copies, mirror the _parser_test convention) ─
+@test "compliance: built-in Claude adapter needs a successful result and retains hook evidence" {
+  local suite="$BATS_TEST_TMPDIR/claude-suite.yaml"
+  local fake_bin="$BATS_TEST_TMPDIR/fake-bin"
+  mkdir -p "$fake_bin"
+  cat > "$suite" <<'YAML'
+compliance_version: "1.0"
+tasks:
+  - {id: complete, class: scout, prompt: "map the router", expected_dispatch: [atlas]}
+  - {id: truncated, class: scout, prompt: "map the auth flow", expected_dispatch: [atlas]}
+YAML
+  cat > "$fake_bin/claude" <<'SH'
+#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then
+  printf '2.9.0 (Claude Code)\n'
+  exit 0
+fi
+printf '%s\n' '{"type":"system","subtype":"hook_started","hook_event":"UserPromptSubmit"}'
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{"subagent_type":"atlas"}}]}}'
+if [[ "$2" == "map the router" ]]; then
+  printf '%s\n' '{"type":"result","subtype":"success","is_error":false}'
+fi
+SH
+  chmod +x "$fake_bin/claude"
+  [ "$(PATH="$fake_bin:$PATH" command -v claude)" = "$fake_bin/claude" ]
+
+  run --separate-stderr env PATH="$fake_bin:$PATH" EIDOLONS_COMPLIANCE_NO_LIVE=0 \
+    EIDOLONS_COMPLIANCE_UPS_VERSION_FLOOR=2.1.200 EIDOLONS_NEXUS="$EIDOLONS_ROOT" \
+    "$EIDOLONS_BIN" eval compliance --yes --arm A --suite-file "$suite" --driver claude-headless-ups --json
+  [ "$status" -eq 0 ]
+  jq -e '.ups_fired == "true"
+    and (.arms.A | .delegation_rate == 1 and .correct_target_rate == 0.5
+      and [.per_prompt[].repeats[0].complete] == [true, false]
+      and [.per_prompt[].repeats[0].delegated_correct] == [true, false])' <<< "$output"
+}
+
+# ── Pure-helper unit tests ──────────────────────────────────────────────────
 
 _ups_helpers_source() {
   # Emit the two UPS helpers verbatim so tests lock the real logic shape.
@@ -704,14 +742,14 @@ SH
   run _stream_ups_fired "";          [ "$output" = "false" ]
 }
 
-@test "compliance: timed-out session (rc=124) keeps and scores the partial stream" {
+@test "compliance: timed-out session retains dispatches without certifying them" {
   # Regression (caught live 2026-07-03): a timed-out session had its partial
   # stream DISCARDED (stream=""), so the all-sessions ups_fired certification
   # counted every ARM-A timeout as "UPS never fired" — a false negative (a $0
   # dead-URL probe in the identical fixture proved the mechanism fired). Events
   # a session already emitted are facts: a driver that dispatches Task and then
-  # dies at the timeout (rc=124, the with_timeout convention) must still score
-  # the dispatch.
+  # dies at the timeout (rc=124, the with_timeout convention) must retain
+  # the dispatch for diagnostics.
   local drv="$BATS_TEST_TMPDIR/timeout-driver.sh"
   cat > "$drv" <<'SH'
 #!/usr/bin/env bash
@@ -721,7 +759,9 @@ SH
   chmod +x "$drv"
   run --separate-stderr eval_compliance --yes --arm A --k 1 --json --driver "$drv"
   [ "$status" -eq 0 ]
-  # Every routed prompt's dispatch arrived before the "timeout" — all count.
-  [ "$(echo "$output" | jq -r '.arms.A.delegation_rate')" = "1" ]
-  [[ "$stderr" =~ "scoring the partial stream" ]]
+  jq -e '.arms.A | .delegation_rate == 1 and .correct_target_rate == 0
+    and all(.per_prompt[].repeats[];
+      .driver_exit_code == 124 and .complete == false and .delegated_correct == false
+      and [.observed[].subagent_type] == ["atlas"])' <<< "$output"
+  [[ "$stderr" =~ "retaining the partial stream" ]]
 }

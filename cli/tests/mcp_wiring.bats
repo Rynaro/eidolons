@@ -33,7 +33,7 @@ mcps:
     kind: binary
     description: "Container-isolated agent harness."
     use_cases:
-      - "Sandbox APIVR-Delta implementation work."
+      - "Sandbox Vivi implementation work."
     related_eidolons: []
     grants_to_eidolons: all
     wiring_mode: transport
@@ -1026,7 +1026,7 @@ mcps:
     kind: binary
     description: "Container-isolated agent harness."
     use_cases:
-      - "Sandbox APIVR-Delta implementation work."
+      - "Sandbox Vivi implementation work."
     related_eidolons: []
     grants_to_eidolons: all
     wiring_mode: transport
@@ -1164,7 +1164,7 @@ EOF
   cp -r "$EIDOLONS_ROOT/schemas" "$EIDOLONS_NEXUS/schemas"
   seed_mcps_catalogue_with_crystalium "$EIDOLONS_NEXUS"
 
-  # Manifest with three agents.
+  # Three active agents plus one retired declaration awaiting migration.
   cat > eidolons.yaml <<'EOF'
 version: 1
 hosts:
@@ -1173,17 +1173,22 @@ members:
   - name: atlas
     version: "^1.5.0"
     source: github:Rynaro/ATLAS
+  - name: ramza
+    version: "^1.0.0"
+    source: github:Rynaro/Ramza
+  - name: vivi
+    version: "^1.0.0"
+    source: github:Rynaro/Vivi
   - name: spectra
-    version: "^4.0.0"
+    version: "=4.2.0"
     source: github:Rynaro/SPECTRA
-  - name: apivr
-    version: "^3.0.0"
-    source: github:Rynaro/APIVR-Delta
 EOF
 
   seed_claude_agent "atlas" "Read, Grep, Glob"
+  seed_claude_agent "ramza" "Read, Grep"
+  seed_claude_agent "vivi" "Read, Edit, Write"
   seed_claude_agent "spectra" "Read, Grep"
-  seed_claude_agent "apivr" "Read, Edit, Write"
+  cp .claude/agents/spectra.md before-retired.md
 
   run bash -c "
     $(_source_wiring_libs)
@@ -1192,12 +1197,13 @@ EOF
   [ "$status" -eq 0 ]
   # All three agent files MUST have crystalium injected (grants_to_eidolons: all).
   grep -q 'mcp__crystalium__\*' .claude/agents/atlas.md
-  grep -q 'mcp__crystalium__\*' .claude/agents/spectra.md
-  grep -q 'mcp__crystalium__\*' .claude/agents/apivr.md
+  grep -q 'mcp__crystalium__\*' .claude/agents/ramza.md
+  grep -q 'mcp__crystalium__\*' .claude/agents/vivi.md
+  cmp -s .claude/agents/spectra.md before-retired.md
   # No junction injection anywhere (junction is still transport-only).
   ! grep -q 'mcp__junction__' .claude/agents/atlas.md
-  ! grep -q 'mcp__junction__' .claude/agents/spectra.md
-  ! grep -q 'mcp__junction__' .claude/agents/apivr.md
+  ! grep -q 'mcp__junction__' .claude/agents/ramza.md
+  ! grep -q 'mcp__junction__' .claude/agents/vivi.md
 }
 
 @test "W11.3: crystalium wiring is idempotent — second apply_for_mcp crystalium produces no diff (G-IDEMP)" {
@@ -1427,30 +1433,30 @@ version: 1
 hosts:
   wire: [claude-code]
 members:
-  - name: spectra
+  - name: ramza
     version: "^4.0.0"
-    source: github:Rynaro/SPECTRA
+    source: github:Rynaro/Ramza
 EOF
 
   # Create an agent file with NO tools: line (inherit-all pattern used by
-  # SPECTRA/IDG/FORGE/VIGIL/Kupo upstream templates).
+  # RAMZA/IDG/FORGE/VIGIL/Kupo upstream templates).
   mkdir -p ".claude/agents"
-  cat > ".claude/agents/spectra.md" <<'AGENTEOF'
+  cat > ".claude/agents/ramza.md" <<'AGENTEOF'
 ---
-name: spectra
+name: ramza
 description: Planner agent.
-methodology: SPECTRA
+methodology: RAMZA
 methodology_version: "4.0"
 role: Planner
 handoffs: []
 ---
 
-# spectra body.
+# ramza body.
 AGENTEOF
 
   # Snapshot body lines (excluding sentinel) before wiring.
   local body_before
-  body_before="$(grep -v '^x-eidolons-mcp-wired:' .claude/agents/spectra.md)"
+  body_before="$(grep -v '^x-eidolons-mcp-wired:' .claude/agents/ramza.md)"
 
   run bash -c "
     $(_source_wiring_libs)
@@ -1459,19 +1465,19 @@ AGENTEOF
   [ "$status" -eq 0 ]
 
   # No tools: line must be synthesized.
-  ! grep -q '^tools:' .claude/agents/spectra.md
+  ! grep -q '^tools:' .claude/agents/ramza.md
 
   # mcp glob must NOT appear in the file.
-  ! grep -q 'mcp__crystalium__' .claude/agents/spectra.md
+  ! grep -q 'mcp__crystalium__' .claude/agents/ramza.md
 
   # Receipt must not claim exposure that did not happen.
-  ! grep -q 'x-eidolons-mcp-wired:' .claude/agents/spectra.md
+  ! grep -q 'x-eidolons-mcp-wired:' .claude/agents/ramza.md
 
   [[ "$output" =~ "missing or ambiguous tools metadata" ]]
 
   # Body lines (non-sentinel) must be unchanged.
   local body_after
-  body_after="$(grep -v '^x-eidolons-mcp-wired:' .claude/agents/spectra.md)"
+  body_after="$(grep -v '^x-eidolons-mcp-wired:' .claude/agents/ramza.md)"
   [ "$body_before" = "$body_after" ]
 }
 
@@ -1487,24 +1493,24 @@ version: 1
 hosts:
   wire: [claude-code]
 members:
-  - name: spectra
+  - name: ramza
     version: "^4.0.0"
-    source: github:Rynaro/SPECTRA
+    source: github:Rynaro/Ramza
 EOF
 
   mkdir -p ".claude/agents"
-  cat > ".claude/agents/spectra.md" <<'AGENTEOF'
+  cat > ".claude/agents/ramza.md" <<'AGENTEOF'
 ---
-name: spectra
+name: ramza
 description: Planner agent.
 ---
 
-# spectra body.
+# ramza body.
 AGENTEOF
 
   # First apply.
   bash -c "$(_source_wiring_libs); mcp_wiring_apply_for_mcp crystalium" 2>/dev/null
-  cp .claude/agents/spectra.md .claude/agents/spectra.md.snap
+  cp .claude/agents/ramza.md .claude/agents/ramza.md.snap
 
   # Second apply — must be byte-identical.
   run bash -c "
@@ -1512,7 +1518,7 @@ AGENTEOF
     mcp_wiring_apply_for_mcp crystalium
   "
   [ "$status" -eq 0 ]
-  diff .claude/agents/spectra.md.snap .claude/agents/spectra.md
+  diff .claude/agents/ramza.md.snap .claude/agents/ramza.md
 }
 
 @test "B1.3: strategy (d) codex skip+warn — no tools: block in codex agent → no tools: synthesized, warning emitted" {
@@ -1527,28 +1533,28 @@ version: 1
 hosts:
   wire: [codex]
 members:
-  - name: spectra
+  - name: ramza
     version: "^4.0.0"
-    source: github:Rynaro/SPECTRA
+    source: github:Rynaro/Ramza
 EOF
 
   # Codex agent with NO tools: block.
-  seed_codex_agent_no_tools "spectra"
+  seed_codex_agent_no_tools "ramza"
 
   run bash -c "
     $(_source_wiring_libs)
-    mcp_wiring_patch_agent_file codex .codex/agents/spectra.md crystalium mcp__crystalium__* 2>&1
+    mcp_wiring_patch_agent_file codex .codex/agents/ramza.md crystalium mcp__crystalium__* 2>&1
   "
   [ "$status" -eq 0 ]
 
   # No tools: block must NOT be synthesized.
-  ! grep -q '^tools:' .codex/agents/spectra.md
+  ! grep -q '^tools:' .codex/agents/ramza.md
 
   # mcp glob must NOT appear in the file.
-  ! grep -q 'mcp__crystalium__' .codex/agents/spectra.md
+  ! grep -q 'mcp__crystalium__' .codex/agents/ramza.md
 
   # Sentinel MUST be written.
-  grep -q 'x-eidolons-mcp-wired:.*crystalium' .codex/agents/spectra.md
+  grep -q 'x-eidolons-mcp-wired:.*crystalium' .codex/agents/ramza.md
 
   # Warning emitted.
   [[ "$output" =~ "no tools: line" ]] || [[ "$output" =~ "skipping allowlist injection" ]]
