@@ -11,6 +11,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 ## [4.11.0] — 2026-12-09 — Repeatable repair evaluation and bounded Atlas search
 
 ### Changed
+- Pin [Atlas-ACI 3.1.1](https://github.com/Rynaro/atlas-aci/releases/tag/v3.1.1) at `sha256:23eb2c4b4d59d409179766f86ed0e814c459711e3565f65ac50e2c8913fb72a8`. Its text search stops after detecting overflow and reports oversized input and backend errors explicitly. The release workflow signs the image and publishes its build provenance and software bill of materials.
 - SWE evaluation requires a failing base test and records per-repeat outcomes. Invalid fixtures and verifier failures now produce evidence and exit 2.
 - Matrix evaluations preserve same-day repeats and keep raw arm commands and environment values out of scorecards. Baseline checks compare matching runs and report declines in repeat reliability.
 - Gauge withholds task acceptance credit from interrupted runs and individual local checks while retaining their costs. Externally reported acceptance is identified as unverified. Gauge also checks digests of caller-supplied metrics on write, read and replay and no longer labels those metrics independently recomputed.
