@@ -85,9 +85,10 @@ Commands:
                    verify <path...> [--block]   batch SHA-256 integrity check
                    cost <path...> [--budget N]  per-Eidolon token attribution
                    otel <path...>               emit OpenTelemetry GenAI spans
-  eval <sub>     Measure the Eidolons against labelled ground truth (no LLM):
+  eval <sub>     Measure routing, delegation, and coding outcomes:
                    routing [--suite ...] [--min N]   deterministic routing benchmark
                    quality emit|grade <task> ...     human-in-the-loop quality (pass^k)
+                   chain [--out DIR | --verify DIR]  qualify the released RAMZA → Vivi chain
   sandbox <sub>  Bounded, delegated edit-run-test loop (adapter, not an engine):
                    check / run / loop  — delegates isolation (--via) + edits
                    (--fix-hook); diff-not-apply; VIGIL hand-off on cap-out

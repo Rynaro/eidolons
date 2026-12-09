@@ -611,6 +611,33 @@ eidolons canary atlas --validate /path/to/response.md
 
 ---
 
+## `eidolons eval chain`
+
+Qualify the **Eidolons v5.0.0** Codex route on a bundled Python slug-ID allocation task. The command installs the tagged RAMZA 1.1.0 and Vivi 1.4.0 packages into a new fixture project and verifies their release identities. RAMZA runs read-only. Vivi receives RAMZA’s complete plan and can edit the fixture. Each worker must observe the pinned CLI path and version inside its own shell before starting work.
+
+```bash
+eidolons eval chain --out ./chain-run
+```
+
+From a checkout containing this feature, use `EIDOLONS_NEXUS="$PWD" ./cli/eidolons eval chain --out ./chain-run`. The run requires Python 3.11+, Git, Bash, jq, a YAML reader supported by the CLI, an authenticated Codex CLI with access to the released models, and a running Docker engine. The qualification consumes two model sessions. The first run downloads the release repositories and the digest-pinned Atlas-ACI checker image.
+
+| Option | Effect |
+| --- | --- |
+| `--out NEW_DIR` | Create a private evidence directory. The default creates a temporary directory and prints its path. An existing directory is refused. |
+| `--timeout SECONDS` | Set the time limit per worker. The default is 600 seconds. |
+| `--release-source REPO` | Copy the exact release tag from a local Git repository. The expected commit, tree and archive digest still apply. |
+| `--member-cache DIR` | Copy the tagged `ramza@1.1.0` and `vivi@1.4.0` Git repositories from this cache. |
+
+A successful run prints the patch SHA-256. The checker applies those exact bytes to a clean baseline and runs the original suite, candidate suite and independent behavioral checks in network-isolated containers. The candidate tests must also detect a deliberately incorrect allocator. Live generations can produce different valid patches. Replaying the same patch exercises the same acceptance cases.
+
+Keep the printed digest separately. A reviewer needs only `receipt.json` and `candidate.patch` from the run to repeat the check. The worker transcripts stay in the private run directory. Supply the retained digest to also check the identity of the patch against your own record.
+
+```bash
+eidolons eval chain --verify ./chain-run --expect-sha256 "$PATCH_SHA256"
+```
+
+Replay requires Git and the Docker checker. It rebuilds the fixture from the qualification code, grades the patch without a Codex session, and leaves the original receipt intact. A failed or interrupted live run exits unsuccessfully and records the last phase reached.
+
 ## `eidolons eval swe --matrix` / `eidolons eval baseline`
 
 The (arm × suite) matrix runner and its regression tracker — the H-WIN measurement instrument.
