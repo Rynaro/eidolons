@@ -249,10 +249,25 @@ EOF
   seed_fake_atlas_cache_and_consumer
   # spectra is NOT seeded — so if it were included it would error/drift.
   run eidolons verify-release --eidolon atlas
-  [ "$status" -eq 0 ]
+  if [ "$status" -ne 0 ]; then
+    printf 'verify-release exited %s\n%s\n' "$status" "$output" >&2
+    return 1
+  fi
   # spectra should not appear in the output at all.
   [[ ! "$output" =~ "spectra" ]]
   [[ "$output" =~ "atlas" ]]
+}
+
+# VR-8a: a matching first member must succeed even when the lock exceeds a pipe buffer.
+@test "VR-8a: verify-release --eidolon finds the first member in a large lock" {
+  seed_yaml_simple
+  seed_fake_atlas_cache_and_consumer
+  jq -n '{members: ([{name: "atlas", version: "1.7.1"}] +
+    [range(10000) | {name: "unrelated-locked-member-\(.)", version: "1.0.0"}])}' > eidolons.lock
+
+  run eidolons verify-release --no-fetch --eidolon atlas
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ "1 verified, 0 drift, 0 errors" ]]
 }
 
 # VR-9: --eidolon unknown → die with "is not in eidolons.lock"
