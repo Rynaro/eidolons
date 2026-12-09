@@ -1,0 +1,24 @@
+{
+  "envelope_version": "1.0",
+  "from": {
+    "eidolon": "kupo"
+  },
+  "to": {
+    "eidolon": "orchestrator"
+  },
+  "performative": "INFORM",
+  "objective": "verify_pass",
+  "context_delta": {
+    "acceptance_checks": [
+      "AC-1"
+    ],
+    "evidence": "VERSION and CHANGELOG.md"
+  },
+  "ise": {
+    "verification": {
+      "fresh_context": true,
+      "checker": "kupo",
+      "transcript_access": "artifact-only"
+    }
+  }
+}

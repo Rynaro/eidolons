@@ -1,0 +1,25 @@
+{
+  "esl_version": "1.1",
+  "change_id": "release-nexus-5-0-0",
+  "status": "archived",
+  "tier": "trivial",
+  "maker": "vivi",
+  "checker": "kupo",
+  "acceptance_checks": [
+    {
+      "id": "AC-1",
+      "given": "The routing and evaluator changes were merged in PR 675.",
+      "when": "The maintainer cuts the Nexus release.",
+      "then": "The CLI reports 5.0.0 and the release notes describe the breaking migration, changes to routing and evaluation, and the prior lock verification fix.",
+      "verify_method": "Check the release version and changelog against the changes since v4.11.0."
+    }
+  ],
+  "spec_ref": null,
+  "drift_checked": true,
+  "archive_path": "archive/2026-12-09-release-nexus-5-0-0",
+  "has_code": false,
+  "memory_preflight": {
+    "ran": true,
+    "records": 0
+  }
+}
