@@ -32,8 +32,8 @@ Descriptor table placeholder for cortex mirror tests.
 | Name | Capability class |
 |------|-----------------|
 | ATLAS | scout |
-| SPECTRA | planner |
-| APIVR-Δ | coder |
+| RAMZA | planner |
+| Vivi | coder |
 | IDG | scriber |
 | FORGE | reasoner |
 | VIGIL | debugger |
@@ -115,8 +115,8 @@ restore_cortex_source() {
   REAL_CORTEX="$EIDOLONS_ROOT/EIDOLONS.md"
   [ -f "$REAL_CORTEX" ]
   grep -q 'ATLAS' "$REAL_CORTEX"
-  grep -q 'SPECTRA' "$REAL_CORTEX"
-  grep -q 'APIVR' "$REAL_CORTEX"
+  grep -q '^| RAMZA | planner' "$REAL_CORTEX"
+  grep -q '^| Vivi | coder' "$REAL_CORTEX"
   grep -q 'IDG' "$REAL_CORTEX"
   grep -q 'FORGE' "$REAL_CORTEX"
   grep -q 'VIGIL' "$REAL_CORTEX"
@@ -221,9 +221,9 @@ EOF
   # Cortex marker must not collide with any standard eidolon:<name> marker.
   REAL_CORTEX="$EIDOLONS_ROOT/EIDOLONS.md"
   # The cortex marker is "eidolon:cortex"; per-Eidolon markers use the
-  # Eidolon name (atlas, spectra, apivr, idg, forge, vigil). They are
+  # Eidolon name (atlas, ramza, vivi, idg, forge, vigil). They are
   # distinct, and eidolons remove depends on this.
-  ! grep -q 'eidolon:atlas\|eidolon:spectra\|eidolon:apivr\|eidolon:idg\|eidolon:forge\|eidolon:vigil' "$REAL_CORTEX"
+  ! grep -q 'eidolon:atlas\|eidolon:ramza\|eidolon:vivi\|eidolon:idg\|eidolon:forge\|eidolon:vigil' "$REAL_CORTEX"
 }
 
 @test "cortex: deep companion files exist under methodology/cortex/" {
@@ -442,9 +442,9 @@ members:
   - name: atlas
     version: "^1.0.0"
     source: github:Rynaro/ATLAS
-  - name: spectra
-    version: "^4.0.0"
-    source: github:Rynaro/SPECTRA
+  - name: ramza
+    version: "^1.0.0"
+    source: github:Rynaro/Ramza
 EOF
 
   run eidolons remove atlas
@@ -534,19 +534,19 @@ EOF
 }
 
 @test "routing: localized micro-task ('fix the import') prefers Kupo over the coder" {
-  run bash "$EIDOLONS_ROOT/cli/eidolons" run "fix the import in src/foo.py" --json
+  run bash "$EIDOLONS_ROOT/cli/eidolons" run --preview "fix the import in src/foo.py" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "kupo" ]
 }
 
 @test "routing: named coder still wins over Kupo's micro-task boost" {
-  run bash "$EIDOLONS_ROOT/cli/eidolons" run "Vivi, fix the import in src/foo.py" --json
+  run bash "$EIDOLONS_ROOT/cli/eidolons" run --preview "Vivi, fix the import in src/foo.py" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "vivi" ]
 }
 
 @test "routing: genuine feature work ('implement the import resolver') still routes to the coder" {
-  run bash "$EIDOLONS_ROOT/cli/eidolons" run "implement the import resolver module" --json
+  run bash "$EIDOLONS_ROOT/cli/eidolons" run --preview "implement the import resolver module" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "vivi" ]
 }

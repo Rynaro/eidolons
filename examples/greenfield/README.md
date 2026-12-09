@@ -24,19 +24,19 @@ new-project/
 ├── .cursor/
 │   └── rules/
 │       ├── atlas.mdc
-│       ├── spectra.mdc
-│       ├── apivr.mdc
+│       ├── ramza.mdc
+│       ├── vivi.mdc
 │       └── idg.mdc
 ├── .opencode/
 │   └── agents/
 │       ├── atlas.md
-│       ├── spectra.md
-│       ├── apivr.md
+│       ├── ramza.md
+│       ├── vivi.md
 │       └── idg.md
 ├── agents/
 │   ├── atlas/         ← full ATLAS methodology + install.manifest.json
-│   ├── spectra/       ← full SPECTRA
-│   ├── apivr/         ← full APIVR-Δ
+│   ├── ramza/       ← full RAMZA
+│   ├── vivi/         ← full Vivi
 │   └── idg/           ← full IDG
 ├── AGENTS.md          ← open-standard aggregated entry (one section per Eidolon)
 ├── CLAUDE.md          ← Claude Code pointers to each agent
@@ -59,18 +59,18 @@ members:
   - name: atlas
     version: "^1.0.0"
     source: github:Rynaro/ATLAS
-  - name: spectra
-    version: "^4.2.0"
-    source: github:Rynaro/SPECTRA
-  - name: apivr
-    version: "^3.0.0"
-    source: github:Rynaro/APIVR-Delta
+  - name: ramza
+    version: "^1.1.0"
+    source: github:Rynaro/Ramza
+  - name: vivi
+    version: "^1.4.0"
+    source: github:Rynaro/Vivi
   - name: idg
     version: "^1.1.0"
     source: github:Rynaro/IDG
 
 composition:
-  pipeline: [atlas, spectra, apivr, idg]
+  pipeline: [atlas, ramza, vivi, idg]
 ```
 
 ## First use
@@ -85,14 +85,14 @@ Feature flags via Flipper. Background jobs via Sidekiq."
 Decision target: entity list + module boundaries + key decisions needed before implementation.
 ```
 
-ATLAS responds with a scout-report. You hand it to SPECTRA:
+ATLAS responds with a scout-report. You hand it to RAMZA:
 
 ```
-@spectra — here's the ATLAS scout-report. Produce a spec for "Phase 1:
+@ramza — here's the ATLAS scout-report. Produce a spec for "Phase 1:
 authentication + user profile CRUD" with all validation gates.
 ```
 
-SPECTRA produces a spec. You hand it to APIVR-Δ for implementation. Then IDG chronicles the session.
+RAMZA produces a spec. You hand it to Vivi for implementation. Then IDG chronicles the session.
 
 ## Next
 

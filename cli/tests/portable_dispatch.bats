@@ -10,14 +10,14 @@ load helpers
            "No code changes. Audit the code and suggest a fix" \
            "Do not make any changes. Audit, then explain how to fix it" \
            "inspect the module without editing files"; do
-    run eidolons run "$p" --json
+    run eidolons run --preview "$p" --json
     [ "$status" -eq 0 ]
     jq -e '.selected == ["atlas"] and .confidence >= 0.6 and
       .route_contract.forbidden_operations == ["write"] and
       .route_contract.authorized_operations == ["read"]' <<< "$output"
   done
   for p in "do not fix the typo" "never remove src/index.js" "do not create a file in src/app.js so the tests pass"; do
-    run eidolons run "$p" --json
+    run eidolons run --preview "$p" --json
     jq -e '.selected == [] and .route_contract.authorized_operations == ["read"]' <<< "$output"
   done
 }
@@ -30,7 +30,7 @@ load helpers
            "Analyze code and report findings" "Review the current code and suggest a fix" \
            "Tell me how to fix this bug" "How do I build and patch this?" \
            "I am wondering whether to refactor and implement a cache"; do
-    run eidolons run "$p" --json
+    run eidolons run --preview "$p" --json
     jq -e '.route_contract.authorized_operations == ["read"] and
       all(.chain[]; .role != "coder" and .role != "executor")' <<< "$output"
   done
@@ -41,50 +41,52 @@ load helpers
   for p in "update the README and do not commit" "implement the patch but do not deploy" \
            "What broke? Diagnose and fix the bug." \
            "pin dependency in package.json" "autofix lint in app.ts" "code a parser in foo.py"; do
-    run eidolons run "$p" --json
+    run eidolons run --preview "$p" --json
     jq -e '.route_contract.authorized_operations == ["read","write"] and
       any(.chain[]; .role == "coder" or .role == "executor")' <<< "$output"
   done
 }
 
 @test "dispatch: explicit missing phases retain named peers and aligned tiers" {
-  run eidolons run "scan, reason, plan and implement" --json
+  run eidolons run --preview "scan, reason, plan and implement" --json
   jq -e '.selected == ["atlas","forge","ramza","vivi","idg"] and
     [.chain[].eidolon] == .selected and
     .model_tier_per_step == ["standard","deep","deep","standard","light"] and
     (.degraded_mode_per_step | length) == 5' <<< "$output"
-  run eidolons run "map auth, then have APIVR-Δ implement a patch" --json
-  jq -e '.selected == ["atlas","apivr"]' <<< "$output"
-  run eidolons run "ATLAS map auth and Vivi implement a patch" --json
+  run eidolons run --preview "map auth, then have Vivi implement a patch" --json
   jq -e '.selected == ["atlas","vivi"]' <<< "$output"
-  run eidolons run "explain the reason for a stack trace" --json
+  run eidolons run --preview "ATLAS map auth and Vivi implement a patch" --json
+  jq -e '.selected == ["atlas","vivi"]' <<< "$output"
+  run eidolons run --preview "explain the reason for a stack trace" --json
   jq -e '(.selected | index("forge")) == null' <<< "$output"
 }
 
 @test "dispatch: a passive build report permits a proposed fix only, explicit audits exclude coders" {
   local p="the build broke after the last merge"
+  seed_routing_members codex vigil vivi
   run eidolons run --hook codex "$p"
   jq -e '.hookSpecificOutput.additionalContext | contains("vigil → vivi") and
     contains("Read-only. No edits or mutating tools.")' <<< "$output"
   for p in "$p, investigate it" "$p. Explain the cause" "$p. No changes"; do
-    run eidolons run "$p" --json
+    run eidolons run --preview "$p" --json
     jq -e '.route_contract.authorized_operations == ["read"] and
       all(.chain[]; .role != "coder" and .role != "executor")' <<< "$output"
   done
 }
 
 @test "dispatch: explicit TRANCE supplies stakes only and requires independent complexity" {
-  run eidolons run "map the auth flow" --trance --json
+  run eidolons run --preview "map the auth flow" --trance --json
   jq -e '.tier == "standard" and (has("model_tier_lead") | not)' <<< "$output"
-  run eidolons run "map the auth flow" --trance --surface-files 25 --surface-modules 5 --json
+  run eidolons run --preview "map the auth flow" --trance --surface-files 25 --surface-modules 5 --json
   jq -e '.tier == "standard"' <<< "$output"
-  run eidolons run "map the auth flow" --trance --surface-files 26 --json
+  run eidolons run --preview "map the auth flow" --trance --surface-files 26 --json
   jq -e '.tier == "trance"' <<< "$output"
-  run eidolons run "map the auth flow" --trance --surface-modules 9 --json
+  run eidolons run --preview "map the auth flow" --trance --surface-modules 9 --json
   jq -e '.tier == "trance" and .model_tier_lead == "deep"' <<< "$output"
 }
 
 @test "hooks: host-specific compact instructions carry authority without an ESL write on audits" {
+  seed_routing_members claude-code,codex atlas ramza vivi idg
   printf '%s\n' '{"mcpServers":{"tonberry":{"command":"docker"}}}' > .mcp.json
   printf 'mcps:\n  - name: tonberry\n    enforcement: "block"\n' > eidolons.mcp.lock
   for host in claude-code codex; do
@@ -99,6 +101,21 @@ load helpers
     jq -e '.hookSpecificOutput.additionalContext | contains("MUST open a change") and
       contains("atlas → ramza → vivi → idg") and length < 600' <<< "$output"
   done
+}
+
+@test "hooks: a generated Codex hook exposes the missing step without delegating a partial chain" {
+  seed_routing_members codex ramza vivi
+  export PATH="$EIDOLONS_ROOT/cli:$PATH"
+  eidolons harness install --hosts codex --non-interactive
+  local event='{"prompt":"plan the patch and implement it"}'
+  local hook=.eidolons/harness/hooks/codex-UserPromptSubmit.sh
+  run bash "$hook" <<< "$event"
+  jq -e '.hookSpecificOutput.additionalContext | contains("Chain: ramza → vivi")' <<< "$output"
+
+  rm .codex/agents/vivi.toml
+  run bash "$hook" <<< "$event"
+  jq -e '.hookSpecificOutput.additionalContext | contains("No dispatch") and
+    contains("unavailable on codex: vivi") and (contains("Delegate in order") | not)' <<< "$output"
 }
 
 @test "hooks: a 5 MiB MCP response reaches the generated Codex shim without leaking into the meter" {

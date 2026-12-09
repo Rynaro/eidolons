@@ -42,7 +42,7 @@ classes:
     requires_edit_gate: true   # MUST declare a lint/compile + test-anchored Verify before commit (rubric, layer-2)
     rationale: "Brownfield implementer; edits gated by a per-edit lint/compile and test-anchored Verify (SWE-agent edit-with-linter)."
     bounded_primitives: ["lint-gated edits", "paginated view", "match-only search", "success-on-empty-output feedback"]
-    loop_native: "per-member: a loop-native coder (Vivi) MUST satisfy loop_contract below; APIVR-Δ is the non-loop conservative fallback and need not."
+    loop_native: "per-member: a loop-native coder (Vivi) MUST satisfy loop_contract below."
   executor:
     read_only: true            # never writes the REAL tree — emits a verified edit-proposal; the parent applies (like debugger's verified-patch.diff)
     reads_repo: true
@@ -73,14 +73,13 @@ classes:
     rationale: "Tier-gated MCP chokepoint; not a repo-tool-surface class."
 
 # ─── Loop contract — substrate (`eidolons sandbox loop`) ↔ loop-native coder ────
-# The closed edit-run-test loop and a loop-native coder (Vivi; APIVR-Δ as the
-# conservative control) communicate through this contract. Evidence: execution-
+# The closed edit-run-test loop and Vivi communicate through this contract.
+# Evidence: execution-
 # feedback loops are the dominant lever, but pay off only with LOCALIZED feedback
 # (Tyen et al. — a model fixes an error when told WHERE it is, not from a raw
 # tail) and only behind anti-reward-hacking guards (loops AMPLIFY evaluator-gaming
 # — a structural equilibrium, not a one-time check). Added 2026-06 for the
 # APIVR-Δ → Vivi succession; rationale in DOSSIER-APIVR-OVERHAUL-2026-06.md.
-# Per-member conformance: Vivi satisfies it; APIVR-Δ (non-loop fallback) does not.
 loop_contract:
   contract_version: "1.0"
   # The substrate writes a structured feedback artefact each failing iteration
@@ -132,4 +131,4 @@ loop_contract:
   escalation:
     rule: "methodology ≤3-same-category counter (authority) OR substrate --max-attempts (ceiling) — whichever trips first → ECL repair-failed-report to VIGIL (existing kind; closed 10-performative set preserved)"
   host_contingency:
-    note: "the loop's gain belongs to an RL-trained / loop-competent host; a methodology EXPLOITS it, never adds it. APIVR-Δ (non-loop) is the documented fallback for loop-incompetent hosts and governance-maximal contexts. Stage 2: on weak hosts the loop-native coder switches the SHAPE (--fanout N --max-attempts 1, parallel-sample-and-select) instead of falling off the loop entirely."
+    note: "the loop's gain belongs to an RL-trained / loop-competent host; a methodology EXPLOITS it, never adds it. On weak hosts, Vivi uses parallel sample-and-select (--fanout N --max-attempts 1)."

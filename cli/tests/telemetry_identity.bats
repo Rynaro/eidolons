@@ -21,7 +21,8 @@ FIXTURE_TRANSCRIPT=""
 setup() {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   export EIDOLONS_HOME="$BATS_TEST_TMPDIR/home"
-  mkdir -p "$EIDOLONS_HOME"
+  mkdir -p "$EIDOLONS_HOME" "$BATS_TEST_TMPDIR/project"
+  cd "$BATS_TEST_TMPDIR/project"
   FIXTURE_TRANSCRIPT="$BATS_TEST_DIRNAME/fixtures/telemetry/cc-transcript.jsonl"
 }
 
@@ -78,6 +79,7 @@ setup() {
 # before Phase E AND no .dispatch/ file is written.
 
 @test "telemetry identity: run.sh with telemetry OFF produces no .dispatch file and JSON unchanged (AC-F3-5 gating)" {
+  seed_routing_members claude-code atlas
   # EIDOLONS_HOME has no telemetry/ dir and EIDOLONS_TELEMETRY is unset.
   unset EIDOLONS_TELEMETRY
 
@@ -114,6 +116,7 @@ setup() {
 }
 
 @test "telemetry identity: run.sh with EIDOLONS_TELEMETRY=0 produces no .dispatch file (AC-F3-5 gating)" {
+  seed_routing_members claude-code atlas
   export EIDOLONS_TELEMETRY=0
 
   local dispatch_dir="$EIDOLONS_HOME/telemetry/.dispatch"
@@ -135,6 +138,7 @@ setup() {
 #      and routing stdout/exit is UNCHANGED vs telemetry-disabled.
 
 @test "telemetry identity: run.sh with EIDOLONS_TELEMETRY=1 writes .dispatch record (AC-F3-5)" {
+  seed_routing_members claude-code atlas
   export EIDOLONS_TELEMETRY=1
 
   local dispatch_dir="$EIDOLONS_HOME/telemetry/.dispatch"

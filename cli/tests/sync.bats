@@ -71,9 +71,9 @@ members:
   - name: atlas
     version: "^1.0.0"
     source: github:Rynaro/ATLAS
-  - name: spectra
-    version: "^4.2.0"
-    source: github:Rynaro/SPECTRA
+  - name: ramza
+    version: "^1.0.0"
+    source: github:Rynaro/Ramza
 EOF
   # --dry-run skips the preview confirmation prompt path; the codex preview
   # branch lives on the interactive path. Use --yes (skip preview) to keep
@@ -82,7 +82,7 @@ EOF
   [ "$status" -eq 0 ]
   # dry-run plans installs but should not fail before printing the plan.
   [[ "$output" =~ atlas ]]
-  [[ "$output" =~ spectra ]]
+  [[ "$output" =~ ramza ]]
 }
 
 @test "sync: codex manifest preserves shared_dispatch:false after override" {
@@ -111,13 +111,13 @@ members:
   - name: atlas
     version: "^1.0.0"
     source: github:Rynaro/ATLAS
-  - name: spectra
-    version: "^4.2.0"
-    source: github:Rynaro/SPECTRA
+  - name: ramza
+    version: "^1.0.0"
+    source: github:Rynaro/Ramza
 EOF
 
   # Reproduce an upgrade of an existing one-member project: the old lock omits
-  # the newly added spectra member. Wiring must use the final rebuilt lock.
+  # the newly added ramza member. Wiring must use the final rebuilt lock.
   seed_lock
 
   run eidolons sync --yes
@@ -126,14 +126,14 @@ EOF
   grep -q '^# eidolons:managed model$' .codex/agents/atlas.toml
   grep -q '^model = "gpt-6.2-sol"$' .codex/agents/atlas.toml
   grep -q '^model_reasoning_effort = "medium"$' .codex/agents/atlas.toml
-  [ -f .codex/agents/spectra.toml ]
-  grep -q '^# eidolons:managed model$' .codex/agents/spectra.toml
-  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/spectra.toml
+  [ -f .codex/agents/ramza.toml ]
+  grep -q '^# eidolons:managed model$' .codex/agents/ramza.toml
+  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/ramza.toml
   [ "$(yq eval '.members[] | select(.name == "atlas") | .model.effective_model' eidolons.lock)" = "gpt-6.2-sol" ]
   [ "$(yq eval '.members[] | select(.name == "atlas") | .model.tier' eidolons.lock)" = "standard" ]
   [ "$(yq eval '.members[] | select(.name == "atlas") | .model.profile' eidolons.lock)" = "openai" ]
   [ "$(yq eval '.members[] | select(.name == "atlas") | .model.source' eidolons.lock)" = "roster-tier" ]
-  [ "$(yq eval '.members[] | select(.name == "spectra") | .model.effective_model' eidolons.lock)" = "gpt-6.2-astra" ]
+  [ "$(yq eval '.members[] | select(.name == "ramza") | .model.effective_model' eidolons.lock)" = "gpt-6.2-astra" ]
   [ "$(stat -c '%a' eidolons.lock 2>/dev/null || stat -f '%Lp' eidolons.lock)" = "644" ]
 
   run eidolons doctor --deep
@@ -169,7 +169,7 @@ EOF
 # ─── G12: auto-recover single-member cache drift without aborting preset ──
 @test "sync auto-recovers single-member cache drift without aborting full preset" {
   setup_fake_git_for_upgrade
-  seed_manifest_with atlas=^1.0.0 spectra=^4.2.0
+  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
 
   # First sync — populates both caches.
   run eidolons sync --yes
@@ -183,7 +183,7 @@ EOF
     echo "stalestalestalestalestalestalestalestale" > "$atlas_cache/.git/FAKE_COMMIT"
   fi
 
-  # Second sync — atlas must auto-recover (re-clone) while spectra stays cached.
+  # Second sync — atlas must auto-recover (re-clone) while ramza stays cached.
   # Use --verbose so info/warn-tier cache messages are visible.
   run eidolons sync --yes --verbose
   [ "$status" -eq 0 ]
@@ -1741,19 +1741,19 @@ hosts:
   wire: [opencode]
   shared_dispatch: true
 members:
-  - name: spectra
-    version: "^4.0.0"
-    source: github:Rynaro/SPECTRA
+  - name: ramza
+    version: "^1.0.0"
+    source: github:Rynaro/Ramza
 EOF
   cat > eidolons.lock <<'EOF'
 generated_at: "2026-06-10T00:00:00Z"
 eidolons_cli_version: "1.0.0"
 nexus_commit: "test"
 members:
-  - name: spectra
-    version: "4.9.0"
-    resolved: "github:Rynaro/SPECTRA@test"
-    target: "./.eidolons/spectra"
+  - name: ramza
+    version: "1.1.0"
+    resolved: "github:Rynaro/Ramza@test"
+    target: "./.eidolons/ramza"
     hosts_wired: ["opencode"]
 EOF
 }
@@ -1763,7 +1763,7 @@ _run_opencode_permission_stage() {
   local _cwd
   _cwd="$(pwd)"
   local _driver
-  _driver="$(mktemp /tmp/oc_perm_XXXXXX.sh)"
+  _driver="$(mktemp "$BATS_TEST_TMPDIR/oc_perm_XXXXXX")"
   cat > "$_driver" << 'DRIVER'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1843,12 +1843,12 @@ DRIVER
 
 @test "sync: opencode permission.task written for members with {*:deny, downstream:allow, kupo:allow}" {
   _seed_opencode_project
-  # Spectra's downstream in roster: [apivr] + kupo universal.
+  # RAMZA's downstream in roster: [vivi, idg] plus kupo.
   _run_opencode_permission_stage
   [ -f "opencode.json" ]
-  run bash -c "jq -e '.agent.spectra.permission.task[\"*\"] == \"deny\"' opencode.json"
+  run bash -c "jq -e '.agent.ramza.permission.task[\"*\"] == \"deny\"' opencode.json"
   [ "$status" -eq 0 ]
-  run bash -c "jq -e '.agent.spectra.permission.task.kupo == \"allow\"' opencode.json"
+  run bash -c "jq -e '.agent.ramza.permission.task.kupo == \"allow\"' opencode.json"
   [ "$status" -eq 0 ]
 }
 
@@ -1857,9 +1857,9 @@ DRIVER
   _run_opencode_permission_stage
   [ -f "opencode.json" ]
   # The wildcard-deny must be present.
-  run bash -c "jq -e '.agent.spectra.permission.task | has(\"*\")' opencode.json"
+  run bash -c "jq -e '.agent.ramza.permission.task | has(\"*\")' opencode.json"
   [ "$status" -eq 0 ]
-  run bash -c "jq -e '.agent.spectra.permission.task[\"*\"] == \"deny\"' opencode.json"
+  run bash -c "jq -e '.agent.ramza.permission.task[\"*\"] == \"deny\"' opencode.json"
   [ "$status" -eq 0 ]
 }
 
@@ -1874,7 +1874,7 @@ DRIVER
   run bash -c "jq -e '.model == \"gpt-4o\"' opencode.json"
   [ "$status" -eq 0 ]
   # permission.task added.
-  run bash -c "jq -e '.agent.spectra.permission.task' opencode.json"
+  run bash -c "jq -e '.agent.ramza.permission.task' opencode.json"
   [ "$status" -eq 0 ]
   # Idempotency: run again — byte-identical.
   _before="$(jq -cS . opencode.json)"
@@ -1890,19 +1890,19 @@ hosts:
   wire: [claude-code]
   shared_dispatch: true
 members:
-  - name: spectra
-    version: "^4.0.0"
-    source: github:Rynaro/SPECTRA
+  - name: ramza
+    version: "^1.0.0"
+    source: github:Rynaro/Ramza
 EOF
   cat > eidolons.lock <<'EOF'
 generated_at: "2026-06-10T00:00:00Z"
 eidolons_cli_version: "1.0.0"
 nexus_commit: "test"
 members:
-  - name: spectra
-    version: "4.9.0"
-    resolved: "github:Rynaro/SPECTRA@test"
-    target: "./.eidolons/spectra"
+  - name: ramza
+    version: "1.1.0"
+    resolved: "github:Rynaro/Ramza@test"
+    target: "./.eidolons/ramza"
     hosts_wired: ["claude-code"]
 EOF
   _run_opencode_permission_stage
@@ -1913,9 +1913,9 @@ EOF
   _seed_opencode_project
   _run_opencode_permission_stage
   [ -f "opencode.json" ]
-  run bash -c "jq -e '.agent.spectra.permission.task' opencode.json"
+  run bash -c "jq -e '.agent.ramza.permission.task' opencode.json"
   [ "$status" -eq 0 ]
-  # Now remove spectra from the project (remove from members).
+  # Now remove ramza from the project (remove from members).
   cat > eidolons.yaml <<'EOF'
 version: 1
 hosts:
@@ -1930,8 +1930,8 @@ nexus_commit: "test"
 members: []
 EOF
   _run_opencode_permission_stage
-  # spectra's permission.task must be gone.
-  run bash -c "jq -e '.agent.spectra.permission.task // empty | length > 0' opencode.json 2>/dev/null || echo 'absent'"
+  # ramza's permission.task must be gone.
+  run bash -c "jq -e '.agent.ramza.permission.task // empty | length > 0' opencode.json 2>/dev/null || echo 'absent'"
   [[ "$output" == "absent" ]] || [ "$status" -ne 0 ]
 }
 

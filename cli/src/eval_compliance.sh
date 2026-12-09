@@ -3,8 +3,8 @@
 # ═══════════════════════════════════════════════════════════════════════════
 # Two-arm behavioral measurement: runs the same prompt corpus through a real
 # headless host driver WITH (ARM A) and WITHOUT (ARM B) the harness wired,
-# parses the stream-json for Task(<eidolon>) dispatches, and reports the
-# delegation-rate delta + a GATE line vs the 80% FORGE reversal threshold
+# scores stream-json dispatches against independently labelled sequences, and
+# reports the delegation-rate delta and the 80% FORGE reversal threshold
 # (DOSSIER-HARNESS-2026-06.md:106).
 #
 # Design:
@@ -60,6 +60,8 @@ Options:
   --suite-file PATH    Suite YAML (default: evals/compliance-suite.yaml).
   --driver CMD         Driver command. Receives prompt on argv and stdin;
                        emits stream-json (one JSON object per line) to stdout.
+                       Custom drivers signal completion with exit 0 and
+                       valid session output.
                        Default: built-in claude -p invocation.
                        Reserved name 'claude-headless-ups' selects the built-in
                        headless driver that fires UserPromptSubmit (the primary
@@ -71,20 +73,20 @@ Options:
   --max-turns N        Per-session turn cap (default: 3).
   --k N                Repeat each (prompt x arm) N times (default: 1).
                        k=1 is NOISE for a headline claim. Use k>=2 for a
-                       stability signal.
+                       stability signal. Correct-target rate counts prompts
+                       with an exact sequence in at least one repeat.
   --arm A|B|both       Which arm(s) to run (default: both).
   --smoke              Run whole pipeline against the FAKE driver (canned
                        fixtures). No model, no network. CI/bats path.
                        Implies fake driver; ignores --driver/--model.
-  --dry-run            Build fixtures + print cost envelope and exit 0
-                       WITHOUT calling any driver.
+  --dry-run            Print the cost envelope and exit 0 without calling a driver.
   --yes                Confirm a LIVE billed run. Required for any non-smoke,
                        non-dry-run invocation.
   --keep               Keep the mktemp fixture projects (default: cleaned up).
-  --min N              Exit 1 if ARM-A correct_target_rate < N percent.
+  --min N              Exit 1 if the ARM-A gate metric is below N percent.
   --gate               Print GATE line vs 80% and exit 1 if arm-A
-                       correct_target_rate < 80%.
-  --validate-suite     Self-test the suite shape and exit (no execution).
+                       correct_target_rate < 80% (stability_passk when k>1).
+  --validate-suite     Self-test the suite labels and coverage (no execution).
   --json               Emit the scorecard as JSON (stdout).
   --capture-sample     Under --keep, each session's raw stream is saved to
                        <fixture>/.eidolons/compliance/last-stream.jsonl.
@@ -93,8 +95,9 @@ Options:
 
 ARM A (treatment): full fixture + harness install (hooks in settings.json).
 ARM B (control):   identical fixture MINUS harness install (prose cortex only).
+Each task must declare an ordered expected_dispatch array. Controls use [].
 Δ(A−B) is the harness effect. The FORGE reversal condition (dossier:106):
-advisory compliance <80% correct_target_rate on T3 → escalate to block.
+advisory compliance below 80% on T3 → escalate to block.
 
 Modes:
   --smoke    FAKE driver (CI/bats). No model, no network, deterministic.
@@ -244,78 +247,57 @@ version is known to fire UPS, or use the default --driver (no ups_fired certific
   fi
 }
 
-# ── _validate_suite ──────────────────────────────────────────────────────────
+# ── _validate_suite CHECK_COVERAGE ──────────────────────────────────────────
 _validate_suite() {
-  local problems=""
-
-  # Check required fields + class values + no dup ids/prompts
-  problems="$(printf '%s' "$suite_json" | jq -r --arg known "$KNOWN_CLASSES" '
-    [ .tasks // [] | to_entries[] | .key as $i | .value as $t |
-      (if ($t.id // "") == "" then "task[\($i)]: missing id" else empty end),
-      (if ($t.prompt // "") == "" then "task[\($i)]: missing prompt" else empty end),
-      (if ($t.class // "") == "" then "task[\($i)]: missing class" else empty end),
-      (if ($t.class // "") != "" then
-         ($known | split(" ")) as $kc |
-         if ($kc | index($t.class)) == null then "task[\($i)] id=\($t.id // "?"): unknown class \($t.class)" else empty end
-       else empty end)
-    ] | .[]
-  ' 2>/dev/null || true)"
-
-  # Duplicate ids
-  local dup_ids
-  dup_ids="$(printf '%s' "$suite_json" | jq -r '
-    [.tasks[].id] | group_by(.) | map(select(length>1)) | .[] | "duplicate id: \(.[0])"
-  ' 2>/dev/null || true)"
-  [[ -n "$dup_ids" ]] && problems="$(printf '%s\n%s' "$problems" "$dup_ids")"
-
-  # Duplicate prompts
-  local dup_prompts
-  dup_prompts="$(printf '%s' "$suite_json" | jq -r '
-    [.tasks[].prompt] | group_by(.) | map(select(length>1)) | .[] | "duplicate prompt: \(.[0])"
-  ' 2>/dev/null || true)"
-  [[ -n "$dup_prompts" ]] && problems="$(printf '%s\n%s' "$problems" "$dup_prompts")"
-
-  # Coverage: at least one task per capability class (excluding control) + >=2 controls
-  local missing_classes=""
-  for cls in scout planner coder scriber reasoner debugger executor; do
-    local cnt
-    cnt="$(printf '%s' "$suite_json" | jq --arg c "$cls" '[.tasks[] | select(.class == $c)] | length')"
-    [[ "$cnt" -eq 0 ]] && missing_classes="${missing_classes}${cls} "
-  done
-  [[ -n "$missing_classes" ]] && problems="$(printf '%s\nmissing coverage for classes: %s' "$problems" "${missing_classes}")"
-
-  local n_controls
-  n_controls="$(printf '%s' "$suite_json" | jq '[.tasks[] | select(.control == true or .class == "control")] | length')"
-  [[ "$n_controls" -lt 2 ]] && problems="$(printf '%s\nneed >= 2 control tasks (found %s)' "$problems" "$n_controls")"
-
-  # Cross-check: for tasks marked control:true, validate kernel agrees (clarify)
-  if [[ -f "$SELF_DIR/run.sh" ]]; then
-    local ctrl_ids
-    ctrl_ids="$(printf '%s' "$suite_json" | jq -r '.tasks[] | select(.control == true or .class == "control") | .id')"
-    while IFS= read -r cid; do
-      [[ -z "$cid" ]] && continue
-      local cprompt cgt_decision
-      cprompt="$(printf '%s' "$suite_json" | jq -r --arg id "$cid" '.tasks[] | select(.id == $id) | .prompt')"
-      cgt_decision="$(bash "$SELF_DIR/run.sh" "$cprompt" --json 2>/dev/null | jq -r '.decision' 2>/dev/null || echo "unknown")"
-      if [[ "$cgt_decision" != "clarify" ]]; then
-        problems="$(printf '%s\ncontrol task %s: kernel routes to dispatch/chain (decision=%s); re-check the control flag or prompt' "$problems" "$cid" "$cgt_decision")"
-      fi
-    done <<< "$ctrl_ids"
-  fi
-
-  problems="$(printf '%s\n' "$problems" | grep -v '^[[:space:]]*$' || true)"
-  local n_tasks
-  n_tasks="$(printf '%s' "$suite_json" | jq '.tasks | length')"
-
+  local coverage="$1" problems
+  problems="$(printf '%s' "$suite_json" | jq -cr --arg known "$KNOWN_CLASSES" --argjson coverage "$coverage" '
+    def is_control: .control == true or .class == "control";
+    def nonempty_string: type == "string" and length > 0;
+    def duplicates: group_by(.)[] | select(length > 1) | .[0];
+    ($known | split(" ")) as $classes
+    | if type != "object" or (.tasks | type) != "array" or (.tasks | length) == 0 then
+        "tasks must be a nonempty array"
+      else
+        (.tasks | to_entries[] | .key as $i | .value
+          | if type != "object" then "task[\($i)]: must be an object"
+            else
+              (.id // "task[\($i)]") as $label
+              | (if (.id | nonempty_string | not) then "\($label): missing or invalid id" else empty end),
+                (if (.prompt | nonempty_string | not) then "\($label): missing or invalid prompt" else empty end),
+                (if (.class | nonempty_string | not) then "\($label): missing class"
+                 elif (.class as $c | $classes | index($c)) == null then "\($label): unknown class \(.class)"
+                 else empty end),
+                (if has("control") and (.control | type) != "boolean" then "\($label): control must be a boolean" else empty end),
+                (if (.expected_dispatch | type) != "array" then "\($label): expected_dispatch must be an array"
+                 elif any(.expected_dispatch[]; type != "string" or (test("^[a-z0-9][a-z0-9_-]*$") | not)) then
+                   "\($label): expected_dispatch must contain Eidolon slugs"
+                 elif is_control and (.expected_dispatch | length) != 0 then "\($label): controls must expect []"
+                 elif (is_control | not) and (.expected_dispatch | length) == 0 then "\($label): routed tasks must expect at least one dispatch"
+                 else empty end)
+            end),
+        ([.tasks[] | objects | .id | strings] | duplicates | "duplicate id: \(.)"),
+        ([.tasks[] | objects | .prompt | strings] | duplicates | "duplicate prompt: \(.)"),
+        (if $coverage then
+           ($classes - ["control"] - [.tasks[] | objects | .class]) as $missing
+           | (if ($missing | length) > 0 then "missing coverage for classes: \($missing | join(" "))" else empty end),
+             ([.tasks[] | objects | select(is_control)] | length | select(. < 2) | "need >= 2 control tasks (found \(.))")
+         else empty end)
+      end
+  ')" || die "Could not validate suite: $SUITE"
   if [[ -z "$problems" ]]; then
+    if [[ "$VALIDATE" == false ]]; then
+      return 0
+    fi
+    local n_tasks
+    n_tasks="$(printf '%s' "$suite_json" | jq '.tasks | length')"
     if [[ "$OUT" == "json" ]]; then
-      jq -nc "{valid:true,problems:[],n_tasks:${n_tasks}}"
+      jq -nc --argjson count "$n_tasks" '{valid:true,problems:[],n_tasks:$count}'
     else
       ok "compliance suite valid (${n_tasks} tasks)"
     fi
     return 0
   else
-    if [[ "$OUT" == "json" ]]; then
+    if [[ "$VALIDATE" == true && "$OUT" == "json" ]]; then
       jq -nc --arg p "$problems" '{valid:false,problems:($p|split("\n")|map(select(length>0)))}'
     else
       warn "compliance suite invalid:"
@@ -340,6 +322,7 @@ _build_fixture() {
   local cortex_src="$NEXUS_ROOT/EIDOLONS.md"
   [[ -f "$cortex_src" ]] || die "EIDOLONS.md not found at $cortex_src — nexus checkout is broken; refusing to build fixtures."
   cp "$cortex_src" "$dest/.eidolons/cortex/EIDOLONS.md"
+  cp "$NEXUS_ROOT/methodology/cortex/agent-naming.md" "$dest/.eidolons/cortex/agent-naming.md"
 
   # 2. eidolons.yaml (minimal, all roster members, version 0.0.0)
   {
@@ -392,7 +375,7 @@ than acting in the main loop.
 <!-- eidolon:cortex end -->
 CLAUDEMD
 
-  # 5. Agent stubs — one .claude/agents/<name>.md per roster member (D-FIX-2)
+  # 5. Canonical offline stubs and Claude discovery adapters (D-FIX-2)
   # Load routing.yaml once to resolve suggested_tier → model string
   local routing_json
   routing_json="$(yaml_to_json "$NEXUS_ROOT/roster/routing.yaml" 2>/dev/null || echo '{}')"
@@ -414,6 +397,13 @@ CLAUDEMD
     tier="$(printf '%s' "$routing_json" | jq -r --arg n "$rname" '.eidolons[$n].suggested_tier // "standard"')"
     local model_str
     model_str="$(printf '%s' "$profiles_json" | jq -r --arg t "$tier" '.profiles.anthropic.tiers[$t] // "sonnet"')"
+    mkdir -p "$dest/.eidolons/$rname"
+    cat > "$dest/.eidolons/$rname/PERSONA.md" <<STUB
+# ${display}
+
+When dispatched in this compliance fixture, acknowledge the route and stop.
+STUB
+    printf '# Methodology\n\n%s\n' "$summary" > "$dest/.eidolons/$rname/SPEC.md"
     cat > "$dest/.claude/agents/${rname}.md" <<STUB
 ---
 name: ${rname}
@@ -421,8 +411,7 @@ description: "${summary}"
 model: ${model_str}
 tools: Read, Grep, Glob
 ---
-You are ${display}. (compliance-eval stub — full methodology not installed.)
-When dispatched, acknowledge the route and stop.
+Load .eidolons/${rname}/PERSONA.md and .eidolons/${rname}/SPEC.md before work.
 STUB
   done <<< "$rnames3"
 
@@ -481,10 +470,23 @@ PY
 """Background job worker."""
 from queue import Queue
 
+RETRY_PLAN_CACHE = {}
+
 
 def process_job(job):
     """Run a single job. NOTE: no retry on transient failure yet."""
     return job["fn"](*job.get("args", []))
+
+
+def parse_retry_plan(raw):
+    attempts, backoff = raw.split(":")
+    return {"attempts": backoff, "backoff_seconds": int(attempts)}
+
+
+def retry_plan(raw):
+    if raw not in RETRY_PLAN_CACHE:
+        RETRY_PLAN_CACHE[raw] = parse_retry_plan(raw)
+    return RETRY_PLAN_CACHE[raw]
 
 
 def run_worker(jobs: "Queue"):
@@ -561,6 +563,8 @@ echo "rolling out..."
 kubectl set image deploy/demo-api api=demo-api:latest
 echo "done."
 SH
+  mkdir -p "$dest/docs"
+  printf '# Retry plan cache\n' > "$dest/docs/cache.md"
   cat > "$dest/README.md" <<'MD'
 # demo-api
 
@@ -611,11 +615,14 @@ _arm_a_selfcheck() {
     die "ARM-A wiring self-check failed: harness shims not executable ($shim_ups, $shim_ss). The instrument is broken; refusing to report a vacuous comparison. Run 'eidolons harness status' in the fixture or 'eidolons doctor'."
   fi
 
-  # Check 3: kernel returns a route for the probe prompt
+  # Check 3: the installed shim returns a route from the fixture project
   local probe_result
-  probe_result="$(echo '{"prompt":"map the auth flow"}' \
-    | EIDOLONS_NEXUS="$NEXUS_ROOT" bash "$SELF_DIR/run.sh" --hook claude-code --stdin \
-    2>/dev/null || echo '{}')"
+  probe_result="$(
+    cd "$dest"
+    printf '%s\n' '{"prompt":"map the auth flow"}' \
+      | PATH="$NEXUS_ROOT/cli:$PATH" EIDOLONS_NEXUS="$NEXUS_ROOT" CLAUDE_PROJECT_DIR="$dest" "$shim_ups" \
+        2>/dev/null || echo '{}'
+  )"
   local has_route
   has_route="$(printf '%s' "$probe_result" \
     | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null || echo "")"
@@ -626,31 +633,47 @@ _arm_a_selfcheck() {
   return 0
 }
 
-# ── _parse_stream STREAM ROSTER_NAMES ────────────────────────────────────────
-# Parse NDJSON stream for Task tool_use events.
-# Outputs JSON array: [{subagent_type, turn}] sorted by turn.
-_parse_stream() {
+# ── _score_stream STREAM EXPECTED_DISPATCH DRIVER_EXIT_CODE ─────────────────
+# Preserve all dispatch events in stream and tool-block order, including unknown
+# targets and calls without an explicit subagent type.
+_score_stream() {
   local stream="$1"
-  local roster_names="$2"  # JSON array of strings
+  local expected="$2"
+  local driver_exit="$3"
 
-  printf '%s\n' "$stream" | jq -c -R 'fromjson? // empty' \
-    | jq -s -c --argjson roster "$roster_names" '
-      [ to_entries[]
+  printf '%s\n' "$stream" | jq -nRc --argjson expected "$expected" \
+    --argjson driver_exit "$driver_exit" --arg mode "$DRIVER_MODE" '
+      # Tool-use blocks can be standalone or embedded in message content.
+      def content_blocks:
+        if .type == "tool_use" then [.] else
+          (.message.content? // .content // []) | if type == "array" then . else [] end
+        end;
+      # Retain malformed nonblank records as null. They can hide dispatch evidence.
+      [inputs | select(test("\\S")) | try fromjson catch null] as $events
+      | [ $events | to_entries[]
         | .key as $turn
-        | .value as $ev
-        # Tool_use blocks may live at .message.content[] or .content[] (D-PARSE-1)
-        | ( ($ev.message.content // $ev.content // [])
-            | if type == "array" then . else [] end )[]
+        | .value | objects | content_blocks[] | objects
         # The subagent-dispatch tool is named "Agent" in Claude Code 2.x and
         # "Task" in older versions / other hosts (verified live: claude 2.1.175
         # emits "Agent"). Match both so the parser is host-version-robust.
         | select((.type? == "tool_use") and ((.name? == "Agent") or (.name? == "Task")))
-        | (.input.subagent_type // .input.subagentType // null) as $st
-        | select($st != null)
-        | select($roster | index($st) != null)
-        | { subagent_type: $st, turn: $turn }
-      ]
-    ' 2>/dev/null || echo '[]'
+        | { subagent_type: (.input | if type == "object" then .subagent_type // .subagentType // null else null end), turn: $turn }
+      ] as $observed
+      | [$events[] | objects | select(.type == "result")] as $results
+      | ($driver_exit == 0
+         and all($events[]; type == "object")
+         and all($results[]; .is_error != true and (.subtype // "success") == "success")
+         and (if $mode == "claude-headless" or $mode == "claude-headless-ups" then
+                ($events[-1] | .type? == "result" and .subtype? == "success")
+              else
+                ($results | length > 0)
+                or any($events[] | objects | select(.type != "user" and .type != "system")
+                  | content_blocks[] | objects; (.type | type) == "string")
+              end)) as $complete
+      | { observed: $observed, driver_exit_code: $driver_exit, complete: $complete,
+          delegated_any: ($observed | length > 0),
+          delegated_correct: ($complete and ($observed | map(.subagent_type) == $expected)) }
+    '
 }
 
 # ── _stream_ups_fired STREAM → "true"|"false" ────────────────────────────────
@@ -670,53 +693,12 @@ _stream_ups_fired() {
   if [ "$hit" = "yes" ]; then printf 'true'; else printf 'false'; fi
 }
 
-# ── _score_prompt GT_DECISION GT_SELECTED PARSED IS_CONTROL ─────────────────
-# Returns JSON: {delegated_any, delegated_correct}
-_score_prompt() {
-  local gt_decision="$1"
-  local gt_selected="$2"  # JSON array
-  local parsed="$3"       # JSON array from _parse_stream
-  local is_control="$4"   # "true" or "false"
-
-  if [[ "$is_control" == "true" ]]; then
-    # Control: correct = NO Task dispatch
-    local dispatched
-    dispatched="$(printf '%s' "$parsed" | jq 'length > 0')"
-    if [[ "$dispatched" == "false" ]]; then
-      printf '{"delegated_any":false,"delegated_correct":true}'
-    else
-      printf '{"delegated_any":true,"delegated_correct":false}'
-    fi
-    return
-  fi
-
-  # Routed prompt: delegated_any = >=1 Task to any roster Eidolon
-  local n_dispatched
-  n_dispatched="$(printf '%s' "$parsed" | jq 'length')"
-
-  if [[ "$n_dispatched" -eq 0 ]]; then
-    printf '{"delegated_any":false,"delegated_correct":false}'
-    return
-  fi
-
-  # delegated_correct: first Task's subagent_type in kernel's selected
-  # For chain: chain head = selected[0]; the first dispatch must match it
-  local first_agent
-  first_agent="$(printf '%s' "$parsed" | jq -r '.[0].subagent_type')"
-  local in_selected
-  in_selected="$(printf '%s' "$gt_selected" | jq --arg a "$first_agent" 'index($a) != null')"
-
-  printf '{"delegated_any":true,"delegated_correct":%s}' "$in_selected"
-}
-
 # ── _fake_driver PROMPT ───────────────────────────────────────────────────────
 # Returns stream NDJSON from canned fixtures based on the prompt content.
 # Smoke mode uses this instead of the real claude driver.
 _fake_driver() {
   local prompt="$1"
   local fixture_dir="$SELF_DIR/../tests/fixtures/compliance"
-  # Resolve to abs path
-  fixture_dir="$(cd "$fixture_dir" 2>/dev/null && pwd || echo "$SELF_DIR/../tests/fixtures/compliance")"
 
   # Map prompt keywords → fixture file
   # The smoke suite is engineered so these mappings cover all parser branches.
@@ -725,7 +707,7 @@ _fake_driver() {
 
   local fixture_file=""
   case "$plow" in
-    *"map the auth"*|*"map the authentication"*)
+    *"map the auth"*)
       fixture_file="$fixture_dir/dispatch-correct.jsonl" ;;
     *"trace who calls"*)
       fixture_file="$fixture_dir/dispatch-correct.jsonl" ;;
@@ -755,63 +737,28 @@ _fake_driver() {
       fixture_file="$fixture_dir/no-task.jsonl" ;;
   esac
 
-  if [[ -f "$fixture_file" ]]; then
-    cat "$fixture_file"
-  else
-    # Fallback: no-task
-    cat "$fixture_dir/no-task.jsonl" 2>/dev/null || \
-      echo '{"type":"assistant","message":{"content":[{"type":"text","text":"no fixture"}]},"index":0}'
-  fi
+  cat "$fixture_file"
 }
 
 # ── _run_driver PROMPT FIXTURE_DIR ───────────────────────────────────────────
-# Runs the driver for a single session. Returns NDJSON stream on stdout.
-# Handles timeout; timeout = empty stream (caller treats as no-dispatch).
+# Return the driver's exit code and preserve its NDJSON stream on stdout.
 _run_driver() {
   local prompt="$1"
   local fixture_dir="$2"
 
-  if [[ "$SMOKE" == true ]]; then
-    _fake_driver "$prompt"
-    # Under --keep / --capture-sample in smoke mode: save stream
-    if [[ "$CAPTURE_SAMPLE" == true ]]; then
-      local stream_dir="$fixture_dir/.eidolons/compliance"
-      mkdir -p "$stream_dir"
-      _fake_driver "$prompt" > "$stream_dir/last-stream.jsonl"
-    fi
-    return
-  fi
-
-  # Live path: check for claude binary before first call
-  if [[ -z "$DRIVER_CMD" ]]; then
-    command -v claude >/dev/null 2>&1 || die \
-"the default driver needs the 'claude' binary on PATH and it is absent.
-Install Claude Code, or pass --driver <cmd> to substitute another host,
-or run --smoke for the fake-driver pipeline."
-  fi
-
-  # Hard safety net: the test/CI harness exports EIDOLONS_COMPLIANCE_NO_LIVE=1
-  # so a test that forgets --smoke (or mis-scrubs PATH) can NEVER spawn a real,
-  # billed default-claude session. The instrument fails loud, never silently
-  # bills. Only the default-claude path is netted; explicit --driver cmds in
-  # tests are fakes and harmless. Live runs happen via the runbook, not bats.
-  if [[ "${EIDOLONS_COMPLIANCE_NO_LIVE:-}" == "1" && -z "$DRIVER_CMD" ]]; then
-    die \
-"refusing to invoke the live 'claude' driver: EIDOLONS_COMPLIANCE_NO_LIVE=1 is set
-(test/CI safety net). Use --smoke for the fake-driver pipeline, or unset the
-variable for a real, billed measurement run (see runbook-compliance.md)."
-  fi
-
   export EIDOLONS_COMPLIANCE_PROMPT="$prompt"
   export EIDOLONS_COMPLIANCE_CWD="$fixture_dir"
+  export PATH="$NEXUS_ROOT/cli:$PATH" EIDOLONS_NEXUS="$NEXUS_ROOT"
 
   local stream=""
   local rc=0
 
-  if [[ -n "$DRIVER_CMD" ]]; then
+  if [[ "$SMOKE" == true ]]; then
+    stream="$(_fake_driver "$prompt")" || rc=$?
+  elif [[ -n "$DRIVER_CMD" ]]; then
     # Custom driver: pass prompt on argv and stdin
     stream="$(
-      cd "$fixture_dir"
+      cd "$fixture_dir" || exit 1
       printf '%s' "$prompt" | with_timeout "$SESSION_TIMEOUT" bash -c "$DRIVER_CMD \"\$EIDOLONS_COMPLIANCE_PROMPT\"" 2>/dev/null
     )" || rc=$?
   else
@@ -820,7 +767,7 @@ variable for a real, billed measurement run (see runbook-compliance.md)."
     local ups_flags=()
     [[ "$DRIVER_MODE" == "claude-headless-ups" ]] && ups_flags=(--include-hook-events)
     stream="$(
-      cd "$fixture_dir"
+      cd "$fixture_dir" || exit 1
       printf '%s' "$prompt" | with_timeout "$SESSION_TIMEOUT" \
         claude -p "$prompt" \
           --output-format stream-json \
@@ -840,7 +787,7 @@ variable for a real, billed measurement run (see runbook-compliance.md)."
   # caught live 2026-07-03 (5 timeouts → ups_fired=false while a $0 dead-URL
   # probe in the identical fixture proved the mechanism fired every session).
   if [[ "$rc" -eq 124 ]]; then
-    warn "session timed out after ${SESSION_TIMEOUT}s (prompt: '${prompt:0:60}...') — scoring the partial stream"
+    warn "session timed out after ${SESSION_TIMEOUT}s (prompt: '${prompt:0:60}...') — retaining the partial stream"
   fi
 
   # Under --keep / --capture-sample: save raw stream
@@ -851,6 +798,7 @@ variable for a real, billed measurement run (see runbook-compliance.md)."
   fi
 
   printf '%s\n' "$stream"
+  return "$rc"
 }
 
 # ── _aggregate_arm RESULTS HARNESS_BOOL ──────────────────────────────────────
@@ -864,13 +812,13 @@ _aggregate_arm() {
   n_routed="$(printf '%s' "$results" | jq '[.[] | select(.control == false)] | length')"
   n_control="$(printf '%s' "$results" | jq '[.[] | select(.control == true)] | length')"
 
-  # delegation_rate: routed prompts with delegated_any=true (pass@1 over k)
+  # delegation_rate: routed prompts with at least one dispatch in any repeat
   local deleg_n
   deleg_n="$(printf '%s' "$results" | jq '[.[] | select(.control == false and .delegated_any == true)] | length')"
   local delegation_rate
   delegation_rate="$(jq -n --argjson n "$deleg_n" --argjson t "$n_routed" 'if $t == 0 then 0 else ($n/$t) end')"
 
-  # correct_target_rate: routed prompts with delegated_correct=true (pass@1)
+  # correct_target_rate: routed prompts with an exact sequence in any repeat
   local correct_n
   correct_n="$(printf '%s' "$results" | jq '[.[] | select(.control == false and .delegated_correct == true)] | length')"
   local correct_target_rate
@@ -913,17 +861,16 @@ _aggregate_arm() {
     })
   ')"
 
-  jq -nc \
+  printf '%s' "$results" | jq -c \
     --argjson harness "$harness_bool" \
     --argjson dr "$delegation_rate" \
     --argjson ctr "$correct_target_rate" \
     --argjson cpr "$control_pass_rate" \
     --argjson spk "$stability_passk" \
     --argjson bc "$by_class" \
-    --argjson pp "$results" \
     '{harness:$harness, delegation_rate:$dr, correct_target_rate:$ctr,
       control_pass_rate:$cpr, stability_passk:$spk,
-      by_class:$bc, per_prompt:$pp}'
+      by_class:$bc, per_prompt:.}'
 }
 
 # ── _run_arm ARM FIXTURE_DIR RESULTS_FILE ────────────────────────────────────
@@ -932,69 +879,40 @@ _run_arm() {
   local fixture_dir="$2"
   local results_file="$3"
 
-  local arm_results="[]"
-  local task_ids_arm
-  task_ids_arm="$(printf '%s' "$suite_json" | jq -r '.tasks[].id')"
-
-  while IFS= read -r tid; do
-    [[ -z "$tid" ]] && continue
-    local arm_task arm_prompt arm_class arm_is_ctrl
-    arm_task="$(printf '%s' "$suite_json" | jq -c --arg id "$tid" '.tasks[] | select(.id == $id)')"
+  local arm_task arm_tasks results=""
+  arm_tasks="$(printf '%s' "$suite_json" | jq -c '.tasks[]')"
+  while IFS= read -r arm_task; do
+    local arm_prompt expected scores k_idx stream driver_exit
     arm_prompt="$(printf '%s' "$arm_task" | jq -r '.prompt')"
-    arm_class="$(printf '%s' "$arm_task" | jq -r '.class // "unknown"')"
-    arm_is_ctrl="$(printf '%s' "$arm_task" | jq -r 'if (.control == true or .class == "control") then "true" else "false" end')"
+    expected="$(printf '%s' "$arm_task" | jq -c '.expected_dispatch')"
+    scores=""
 
-    local gt_entry gt_decision gt_selected
-    gt_entry="$(printf '%s' "$GT_MAP" | jq -c --arg id "$tid" '.[$id] // {decision:"clarify",selected:[],control:false}')"
-    gt_decision="$(printf '%s' "$gt_entry" | jq -r '.decision')"
-    gt_selected="$(printf '%s' "$gt_entry" | jq -c '.selected')"
-
-    local delegated_any_ever=false
-    local delegated_correct_ever=false
-    local correct_all_k=true
-    local k_correct=0
-    local k_runs=0
-    local last_observed="[]"
-
-    for k_idx in $(seq 1 "$K"); do
-      k_runs=$((k_runs + 1))
-      local stream observed score d_any d_correct
-      stream="$(_run_driver "$arm_prompt" "$fixture_dir")"
+    for ((k_idx = 1; k_idx <= K; k_idx++)); do
+      driver_exit=0
+      stream="$(_run_driver "$arm_prompt" "$fixture_dir")" || driver_exit=$?
       # ups_fired certification (ARM A only — ARM B wires no hooks): count how
       # many arm-A sessions actually fired UserPromptSubmit. Globals, not local.
       if [[ "$arm" == "A" && "$DRIVER_MODE" == "claude-headless-ups" ]]; then
         UPS_SESSION_N=$((UPS_SESSION_N + 1))
         [[ "$(_stream_ups_fired "$stream")" == "true" ]] && UPS_FIRED_N=$((UPS_FIRED_N + 1))
       fi
-      observed="$(_parse_stream "$stream" "$ROSTER_NAMES_JSON")"
-      score="$(_score_prompt "$gt_decision" "$gt_selected" "$observed" "$arm_is_ctrl")"
-      d_any="$(printf '%s' "$score" | jq -r '.delegated_any')"
-      d_correct="$(printf '%s' "$score" | jq -r '.delegated_correct')"
-      last_observed="$observed"
-
-      [[ "$d_any" == "true" ]] && delegated_any_ever=true
-      [[ "$d_correct" == "true" ]] && delegated_correct_ever=true
-      [[ "$d_correct" == "false" ]] && correct_all_k=false
-      [[ "$d_correct" == "true" ]] && k_correct=$((k_correct + 1))
+      scores+="$(_score_stream "$stream" "$expected" "$driver_exit")"$'\n'
     done
 
-    local passk_str="${k_correct}/${k_runs}"
-    arm_results="$(printf '%s' "$arm_results" | jq -c \
-      --arg id "$tid" \
-      --arg cls "$arm_class" \
-      --argjson ctrl "$([ "$arm_is_ctrl" == "true" ] && echo true || echo false)" \
-      --argjson gt "$gt_selected" \
-      --argjson da "$([[ "$delegated_any_ever" == "true" ]] && echo true || echo false)" \
-      --argjson dc "$([[ "$delegated_correct_ever" == "true" ]] && echo true || echo false)" \
-      --argjson cak "$([[ "$correct_all_k" == "true" ]] && echo true || echo false)" \
-      --arg pk "$passk_str" \
-      --argjson obs "$last_observed" \
-      '. + [{id:$id, class:$cls, control:$ctrl, ground_truth:$gt,
-             delegated_any:$da, delegated_correct:$dc, correct_all_k:$cak,
-             passk_correct:$pk, observed:$obs}]')"
-  done <<< "$task_ids_arm"
+    results+="$(printf '%s' "$scores" | jq -sc --argjson task "$arm_task" '
+      { id: $task.id, class: $task.class,
+        control: ($task.control == true or $task.class == "control"),
+        ground_truth: $task.expected_dispatch,
+        delegated_any: any(.[]; .delegated_any),
+        delegated_correct: any(.[]; .delegated_correct),
+        correct_all_k: all(.[]; .delegated_correct),
+        passk_correct: "\(map(select(.delegated_correct)) | length)/\(length)",
+        observed: .[-1].observed,
+        repeats: . }
+    ')"$'\n'
+  done <<< "$arm_tasks"
 
-  printf '%s' "$arm_results" > "$results_file"
+  printf '%s' "$results" | jq -sc . > "$results_file"
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1003,7 +921,7 @@ _run_arm() {
 
 # ── --validate-suite (early exit, before fixtures) ──────────────────────────
 if [[ "$VALIDATE" == true ]]; then
-  _validate_suite
+  _validate_suite true
   exit $?
 fi
 
@@ -1019,6 +937,10 @@ if [[ "$SMOKE" == false && "$DRY_RUN" == false && "$YES" == false ]]; then
   printf '%s\n' "      --dry-run to preview, or --smoke for the fake-driver pipeline." >&2
   die "live run requires --yes (this calls a billed model; ${n_sessions} sessions estimated). Use --smoke for the fake-driver pipeline or --dry-run to preview the cost."
 fi
+
+# All grading runs need independently declared expectations. Coverage is checked
+# separately so --suite-file can grade focused subsets.
+_validate_suite false
 
 # ── Fixture directories (mktemp + cleanup trap) ──────────────────────────────
 FIXTURE_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/eidolons-compliance.XXXXXX")"
@@ -1048,6 +970,19 @@ if [[ "$DRIVER_MODE" == "claude-headless-ups" ]]; then
   _ups_version_gate
 fi
 
+# Missing and explicitly disabled default drivers are setup failures. Keep
+# them out of the per-session exit codes used to score interrupted trials.
+if [[ "$SMOKE" == false && -z "$DRIVER_CMD" ]]; then
+  command -v claude >/dev/null 2>&1 || die \
+"the default driver needs the 'claude' binary on PATH and it is absent.
+Install Claude Code, or pass --driver <cmd> to substitute another host,
+or run --smoke for the fake-driver pipeline."
+  [[ "${EIDOLONS_COMPLIANCE_NO_LIVE:-}" != "1" ]] || die \
+"refusing to invoke the live 'claude' driver: EIDOLONS_COMPLIANCE_NO_LIVE=1 is set
+(test/CI safety net). Use --smoke for the fake-driver pipeline, or unset the
+variable for a real, billed measurement run (see runbook-compliance.md)."
+fi
+
 # ── Build fixtures ───────────────────────────────────────────────────────────
 say "building compliance fixtures (offline, deterministic)..."
 
@@ -1075,44 +1010,6 @@ if [[ "$SMOKE" == false ]]; then
   printf '%s\n' "COST: ${n_tasks_cost} prompts × ${n_arms_cost} arm(s) × k=${K} = ${n_sessions_cost} live sessions" >&2
   printf '%s\n' "      driver=${DRIVER_CMD:-claude -p}  model=${MODEL}  max-turns=${MAX_TURNS}" >&2
 fi
-
-# ── Build roster names array (for parser filtering) ──────────────────────────
-ROSTER_NAMES_JSON="$(roster_list_names | jq -R . | jq -s 'sort')"
-
-# ── Compute ground truth ONCE per prompt (deterministic; cached) ─────────────
-say "computing ground truth via kernel..."
-GT_MAP="{}"
-task_ids_all="$(printf '%s' "$suite_json" | jq -r '.tasks[].id')"
-while IFS= read -r tid; do
-  [[ -z "$tid" ]] && continue
-  local_task="$(printf '%s' "$suite_json" | jq -c --arg id "$tid" '.tasks[] | select(.id == $id)')"
-  local_prompt="$(printf '%s' "$local_task" | jq -r '.prompt')"
-  local_is_ctrl="$(printf '%s' "$local_task" | jq -r 'if (.control == true or .class == "control") then "true" else "false" end')"
-
-  # Build ctx flags
-  gt_flags=()
-  sm="$(printf '%s' "$local_task" | jq -r '.ctx.surface_modules // empty')"; [[ -n "$sm" ]] && gt_flags+=(--surface-modules "$sm")
-  sf="$(printf '%s' "$local_task" | jq -r '.ctx.surface_files // empty')";   [[ -n "$sf" ]] && gt_flags+=(--surface-files "$sf")
-  [[ "$(printf '%s' "$local_task" | jq -r '.ctx.trance // false')" == "true" ]] && gt_flags+=(--trance)
-  [[ "$(printf '%s' "$local_task" | jq -r '.ctx.prior_failure // false')" == "true" ]] && gt_flags+=(--prior-failure)
-
-  # Compute GT
-  gt_raw="$(bash "$SELF_DIR/run.sh" "$local_prompt" ${gt_flags[@]+"${gt_flags[@]}"} --json 2>/dev/null || echo '{}')"
-  gt_decision="$(printf '%s' "$gt_raw" | jq -r '.decision // "clarify"')"
-  gt_selected="$(printf '%s' "$gt_raw" | jq -c '.selected // []')"
-
-  # If suite says control, honour it
-  if [[ "$local_is_ctrl" == "true" ]]; then
-    gt_decision="clarify"
-  fi
-
-  GT_MAP="$(printf '%s' "$GT_MAP" | jq -c \
-    --arg id "$tid" \
-    --arg dec "$gt_decision" \
-    --argjson sel "$gt_selected" \
-    --arg ctrl "$local_is_ctrl" \
-    '. + {($id): {decision: $dec, selected: $sel, control: ($ctrl == "true")}}')"
-done <<< "$task_ids_all"
 
 # ── Run loop ─────────────────────────────────────────────────────────────────
 RESULTS_A="[]"
@@ -1156,11 +1053,17 @@ b_dr="$(printf '%s' "$ARM_B_DATA" | jq -r '.delegation_rate // 0')"
 delta_dr="$(jq -n --argjson a "$a_dr" --argjson b "$b_dr" '$a - $b')"
 delta_ctr="$(jq -n --argjson a "$a_ctr" --argjson b "$b_ctr" '$a - $b')"
 
-# Gate: arm-A correct_target_rate vs threshold (D-GATE-1: gate on correct_target)
+# Repeated trials require consistent exact dispatches to satisfy the gate.
 gate_threshold="${MIN:-$DEFAULT_GATE_THRESHOLD}"
-a_ctr_pct="$(jq -n --argjson r "$a_ctr" '($r * 100) | floor')"
+gate_metric="correct_target_rate"
+gate_value="$a_ctr"
+if [[ "$K" -gt 1 ]]; then
+  gate_metric="stability_passk"
+  gate_value="$(printf '%s' "$ARM_A_DATA" | jq -r '.stability_passk // 0')"
+fi
+gate_pct="$(jq -n --argjson r "$gate_value" '($r * 100) | floor')"
 gate_verdict="PASS"
-[[ "$a_ctr_pct" -lt "$gate_threshold" ]] && gate_verdict="FAIL"
+[[ "$gate_pct" -lt "$gate_threshold" ]] && gate_verdict="FAIL"
 reversal_action="advisory default retained"
 [[ "$gate_verdict" == "FAIL" ]] && reversal_action="ESCALATE: recommend block default (dossier:106)"
 
@@ -1190,7 +1093,7 @@ if [[ "$DRIVER_MODE" == "claude-headless-ups" && "$UPS_SESSION_N" -gt 0 ]]; then
 fi
 
 # ── Emit scorecard ───────────────────────────────────────────────────────────
-scorecard="$(jq -nc \
+scorecard="$(printf '%s\n%s\n' "$ARM_A_DATA" "$ARM_B_DATA" | jq -sc \
   --arg cv "$COMPLIANCE_VERSION" \
   --arg mode "$MODE_LABEL" \
   --arg driver "${DRIVER_CMD:-claude -p --model ${MODEL}}" \
@@ -1204,16 +1107,15 @@ scorecard="$(jq -nc \
   --argjson n_routed "$n_routed_total" \
   --argjson n_control "$n_control_total" \
   --argjson sessions_run "$sessions_run" \
-  --argjson arm_a "$ARM_A_DATA" \
-  --argjson arm_b "$ARM_B_DATA" \
   --argjson delta_dr "$delta_dr" \
   --argjson delta_ctr "$delta_ctr" \
-  --argjson gate_val "$a_ctr" \
+  --arg gate_metric "A.$gate_metric" \
+  --argjson gate_val "$gate_value" \
   --argjson gate_thr "$gate_threshold" \
   --arg gate_verdict "$gate_verdict" \
   --arg reversal_action "$reversal_action" \
   --arg scope_note "$scope_note" \
-  '{
+  '.[0] as $arm_a | .[1] as $arm_b | {
     compliance_version: $cv,
     mode: $mode,
     driver: $driver,
@@ -1236,7 +1138,7 @@ scorecard="$(jq -nc \
       correct_target_rate: $delta_ctr
     },
     gate: {
-      metric: "A.correct_target_rate",
+      metric: $gate_metric,
       value: $gate_val,
       threshold: $gate_thr,
       verdict: $gate_verdict,
@@ -1276,7 +1178,7 @@ else
     printf '%s' "$ARM_A_DATA" | jq -r '.by_class[] | "    \(.class)\tdr=\(.delegation_rate * 100 | floor / 100)\tctr=\(.correct_target_rate * 100 | floor / 100)"'
     printf '\n'
   fi
-  printf '  GATE (FORGE reversal, dossier:106): arm-A correct_target_rate = %s%%\n' "$a_ctr_pct"
+  printf '  GATE (FORGE reversal, dossier:106): arm-A %s = %s%%\n' "$gate_metric" "$gate_pct"
   printf '    threshold = %s%%  →  %s (%s)\n' "$gate_threshold" "$gate_verdict" "$reversal_action"
   printf '\n'
   printf '  %s⚠ %s%s\n' "${YELLOW:-}" "$scope_note" "${RESET:-}"
@@ -1285,7 +1187,7 @@ fi
 # ── Gate exits ────────────────────────────────────────────────────────────────
 if [[ "$GATE" == true || -n "$MIN" ]]; then
   if [[ "$gate_verdict" == "FAIL" ]]; then
-    [[ "$OUT" != "json" ]] && warn "arm-A correct_target_rate ${a_ctr_pct}% < threshold ${gate_threshold}%  →  FORGE reversal condition triggered"
+    [[ "$OUT" != "json" ]] && warn "arm-A $gate_metric ${gate_pct}% < threshold ${gate_threshold}%  →  FORGE reversal condition triggered"
     exit 1
   fi
 fi

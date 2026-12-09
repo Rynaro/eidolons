@@ -1,0 +1,46 @@
+{
+  "esl_version": "1.1",
+  "change_id": "canonical-installed-routing",
+  "status": "archived",
+  "tier": "full",
+  "maker": "vivi",
+  "checker": "vigil",
+  "acceptance_checks": [
+    {
+      "id": "AC-1",
+      "given": "A project declares a complete or partial team with host-specific adapters.",
+      "when": "The router receives a request for a specialist or a sequence of specialists.",
+      "then": "A dispatch selects only installed members and every selected chain step is available to the host.",
+      "verify_method": "Partial-install routing and host-hook regressions"
+    },
+    {
+      "id": "AC-2",
+      "given": "A request names a planning artifact, limits an edit or makes permission conditional.",
+      "when": "The CLI routes the prompt and renders its host hook.",
+      "then": "Local edits preserve scoped restrictions and noun mentions do not add planning phases.",
+      "verify_method": "Paired positive and negative authorization and chain cases"
+    },
+    {
+      "id": "AC-3",
+      "given": "A compliance task declares an expected sequence before running.",
+      "when": "The evaluator grades a complete or interrupted stream of host events.",
+      "then": "The compliance evaluator grades the complete ordered sequence against independent expectations.",
+      "verify_method": "Complete, incomplete, reordered, duplicated and extra step cases"
+    },
+    {
+      "id": "AC-4",
+      "given": "An installation is new or contains a retired member with local state.",
+      "when": "The operator chooses a preset or explicitly removes the retired member.",
+      "then": "RAMZA and Vivi are the only selectable planning and coding members and existing projects can retire previous members explicitly.",
+      "verify_method": "Catalogue, preset and migration tests"
+    }
+  ],
+  "spec_ref": "spec.md",
+  "drift_checked": true,
+  "archive_path": "archive/2026-12-09-canonical-installed-routing",
+  "has_code": true,
+  "memory_preflight": {
+    "ran": true,
+    "records": 0
+  }
+}

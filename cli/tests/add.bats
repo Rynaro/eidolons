@@ -26,11 +26,11 @@ EOF
 @test "add: appends a new member entry" {
   setup_fake_git
   seed_manifest
-  # seed_manifest only includes atlas — add spectra.
-  run eidolons add spectra
+  # seed_manifest only includes atlas — add ramza.
+  run eidolons add ramza
   # sync will fail — but the manifest-append happens before sync.
   run cat eidolons.yaml
-  [[ "$output" =~ spectra ]]
+  [[ "$output" =~ ramza ]]
   [[ "$output" =~ atlas ]]
 }
 
@@ -60,6 +60,19 @@ EOF
   run eidolons add not-a-real-eidolon
   [ "$status" -ne 0 ]
   [[ "$output" =~ not\ found ]]
+}
+
+@test "add and init cannot install retired names" {
+  run eidolons init --members spectra --hosts raw --non-interactive
+  [ "$status" -ne 0 ]
+  [[ "$output" == *retired* && "$output" == *'add ramza --version stable'* ]]
+  [ ! -f eidolons.yaml ]
+  seed_manifest
+  cp eidolons.yaml before.yaml
+  run eidolons add apivr
+  [ "$status" -ne 0 ]
+  [[ "$output" == *retired* && "$output" == *'add vivi --version stable'* ]]
+  cmp -s eidolons.yaml before.yaml
 }
 
 @test "add: with no arguments prints usage and exits 2" {

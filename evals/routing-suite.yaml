@@ -1,6 +1,6 @@
 # Eidolons Routing Eval Suite
 # ───────────────────────────
-# A labelled benchmark for the mechanical routing kernel (`eidolons run`).
+# A labelled benchmark for the mechanical routing kernel (`eidolons run --preview`).
 # Consumed by `eidolons eval routing`. Because the kernel is DETERMINISTIC
 # (I-C6), this benchmark is fully automated — no LLM, no human, reproducible —
 # and is the first MEASURED Eidolons evidence (retires the routing half of the
@@ -25,7 +25,7 @@
 
 eval_version: "1.0"
 created_at: "2026-06-03"
-target: "eidolons run (routing kernel)"
+target: "eidolons run --preview (routing kernel)"
 
 # Each task: a prompt + optional context flags + the ground-truth expected
 # routing outcome. A task PASSES iff every present `expect` field matches the
@@ -549,6 +549,19 @@ suites:
       category: guard-unbounded
       prompt: "rename the helper globally"
       expect: { decision: clarify }
+
+    - id: N-G30
+      category: guard-clause
+      prompt: "Fix the bug in the retry plan parser"
+      expect: { decision: dispatch, selected: [vivi] }
+    - id: N-G31
+      category: guard-clause
+      prompt: "Fix the issue without changing the public API"
+      expect: { decision: dispatch, selected: [vivi] }
+    - id: N-G32
+      category: guard-clause
+      prompt: "Document the plan cache behavior in docs/cache.md"
+      expect: { decision: dispatch, selected: [idg] }
 
     - id: N-G05
       category: guard-trance

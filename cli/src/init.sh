@@ -280,6 +280,7 @@ if manifest_exists && [[ "$FORCE" != "true" ]]; then
   warn "eidolons.yaml already exists. Use --force to overwrite, or 'eidolons add/sync' instead."
   exit 1
 fi
+require_no_retired_eidolons || exit 1
 
 # ─── Resolve members ──────────────────────────────────────────────────────
 resolve_members() {
@@ -506,7 +507,7 @@ say "Writing $PROJECT_MANIFEST"
   echo ""
   echo "# Optional documentation of the intended pipeline:"
   echo "# composition:"
-  echo "#   pipeline: [atlas, spectra, apivr, idg]"
+  echo "#   pipeline: [atlas, ramza, vivi, idg]"
 } > "$PROJECT_MANIFEST"
 
 ok "$PROJECT_MANIFEST written"

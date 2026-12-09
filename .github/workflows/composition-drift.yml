@@ -1,17 +1,17 @@
 name: composition-drift
 
-# Gates `methodology/composition.md` against drift from
-# `Rynaro/eidolons-ecl@v1.2.0`'s `contracts/*.yaml`.
+# Gates `methodology/ecl-composition.md` against drift from
+# `Rynaro/eidolons-ecl@v2.2.0`'s `contracts/*.yaml`.
 #
 # Runs on every PR + push to main. Fails if the file as committed
 # differs from what `eidolons-ecl compose-gen` produces against the
-# pinned v1.2.0 contracts and the pinned template.
+# pinned v2.2.0 contracts and the pinned template.
 #
 # To accept a new contracts shape:
 #   1. Edit / add contracts in eidolons-ecl, tag a new release.
 #   2. Bump the pinned tag below to the new release.
 #   3. Re-run `eidolons-ecl compose-gen` locally; commit the regenerated
-#      `methodology/composition.md`.
+#      `methodology/ecl-composition.md`.
 #   4. Open a PR — this workflow will then pass.
 #
 # Per `eidolons-ecl/.spectra/phase2-scoping.md` decision D-P2-4.
@@ -19,13 +19,13 @@ name: composition-drift
 on:
   pull_request:
     paths:
-      - "methodology/composition.md"
+      - "methodology/ecl-composition.md"
       - "methodology/composition.md.j2"
       - ".github/workflows/composition-drift.yml"
   push:
     branches: [main]
     paths:
-      - "methodology/composition.md"
+      - "methodology/ecl-composition.md"
       - "methodology/composition.md.j2"
       - ".github/workflows/composition-drift.yml"
 
@@ -76,9 +76,9 @@ jobs:
 
       - name: Diff regenerated output against committed file
         run: |
-          diff -u methodology/composition.md /tmp/regen.md \
+          diff -u methodology/ecl-composition.md /tmp/regen.md \
             || {
-              echo "::error::methodology/composition.md drifted from the regenerated output."
-              echo "Run \`eidolons-ecl compose-gen --contracts <pinned-contracts> --template methodology/composition.md.j2 --out methodology/composition.md\` locally and commit the result."
+              echo "::error::methodology/ecl-composition.md drifted from the regenerated output."
+              echo "Run \`eidolons-ecl compose-gen --contracts <pinned-contracts> --template methodology/composition.md.j2 --out methodology/ecl-composition.md\` locally and commit the result."
               exit 1
             }

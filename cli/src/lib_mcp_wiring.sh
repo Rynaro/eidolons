@@ -722,6 +722,7 @@ mcp_wiring_grant_targets() {
   local eidolon
   while IFS= read -r eidolon; do
     [ -z "$eidolon" ] && continue
+    retired_eidolon_replacement "$eidolon" >/dev/null && continue
 
     # Check exclusion list using awk (no pipeline).
     local excluded

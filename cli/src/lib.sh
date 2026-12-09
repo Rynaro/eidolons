@@ -140,12 +140,27 @@ yaml_to_json() {
 roster_list_names() {
   yaml_to_json "$ROSTER_FILE" | jq -r '.eidolons[].name'
 }
+
+# These names are migration inputs only. Keep the historical package identities
+# distinct from the newly installed successors and their release provenance.
+retired_eidolon_replacement() {
+  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+    spectra) printf '%s\n' ramza ;;
+    apivr|apivr-delta|apivr-Δ|apivr-δ) printf '%s\n' vivi ;;
+    *) return 1 ;;
+  esac
+}
+
 roster_get() {
   local name="$1"
   local result
   result="$(yaml_to_json "$ROSTER_FILE" \
     | jq --arg n "$name" '.eidolons[] | select(.name == $n or ((.aliases // []) | index($n) != null))')"
   if [[ -z "$result" || "$result" == "null" ]]; then
+    local replacement
+    if replacement="$(retired_eidolon_replacement "$name")"; then
+      die "Eidolon '$name' is retired. Use 'eidolons add $replacement --version stable' after removing any retired project entries."
+    fi
     die "Eidolon '$name' not found in roster. Try: eidolons list"
   fi
   echo "$result"
@@ -689,6 +704,39 @@ manifest_exists() { [[ -f "$PROJECT_MANIFEST" ]]; }
 manifest_members() {
   [[ -f "$PROJECT_MANIFEST" ]] || return 0
   yaml_to_json "$PROJECT_MANIFEST" | jq -r '.members[].name // empty'
+}
+
+# Emit names that still appear in project state. This includes orphaned lock
+# rows and old model pins, even when their member rows were edited out manually.
+project_retired_eidolons() {
+  local names="" manifest_json lock_json
+  if [[ -f "$PROJECT_MANIFEST" ]]; then
+    manifest_json="$(yaml_to_json "$PROJECT_MANIFEST")" || return 1
+    names="$(jq -r '
+      .members[]?.name,
+      .composition.pipeline[]?,
+      (.models.members // {} | keys[]),
+      (.models.hosts[]?.members // {} | keys[]) |
+      select(. == "spectra" or . == "apivr")
+    ' <<<"$manifest_json")" || return 1
+  fi
+  if [[ -f "$PROJECT_LOCK" ]]; then
+    lock_json="$(yaml_to_json "$PROJECT_LOCK")" || return 1
+    names="$names"$'\n'"$(jq -r '.members[]?.name | select(. == "spectra" or . == "apivr")' <<<"$lock_json")" || return 1
+  fi
+  printf '%s\n' "$names" | sed '/^$/d' | sort -u
+}
+
+require_no_retired_eidolons() {
+  local names name replacement
+  names="$(project_retired_eidolons)" || die "Cannot read $PROJECT_MANIFEST or $PROJECT_LOCK."
+  [[ -n "$names" ]] || return 0
+  while IFS= read -r name; do
+    replacement="$(retired_eidolon_replacement "$name")"
+    warn "'$name' is retired. Run 'eidolons remove $name' to archive its project state. Its successor is '$replacement'."
+  done <<<"$names"
+  warn "Remove all reported retired entries first, then add the successors with '--version stable' or sync if they are already declared."
+  return 1
 }
 
 # ─── Bash 3.2-portable timeout wrapper ────────────────────────────────────
@@ -2156,7 +2204,7 @@ _lib_nexus_status_label() {
 # collect_member_upgrade_rows [TARGET_LIST]
 # Echoes one TSV line per declared member (filtered by TARGET_LIST if given):
 #   name<TAB>installed<TAB>latest<TAB>constraint<TAB>status
-# status ∈ {up-to-date, upgrade-available, pinned-out, not-installed}
+# status ∈ {up-to-date, upgrade-available, pinned-out, not-installed, retired}
 # TARGET_LIST is a comma-separated list of member names; empty = all members.
 # Silently skips if eidolons.yaml is absent (manifest_exists returns false).
 collect_member_upgrade_rows() {
@@ -2188,7 +2236,9 @@ collect_member_upgrade_rows() {
       latest="$(echo "$roster_entry" | jq -r '.versions.latest // empty')"
     fi
     installed="$(lock_member_version "$name")"
-    if [[ -z "$installed" ]]; then
+    if [[ -z "$roster_entry" ]] && retired_eidolon_replacement "$name" >/dev/null; then
+      status="retired"
+    elif [[ -z "$installed" ]]; then
       status="not-installed"
     elif [[ -z "$latest" || "$installed" == "$latest" ]]; then
       status="up-to-date"
@@ -3003,11 +3053,8 @@ deep_check_coder_edit_gate() {
     rc=$((rc + 1))
   fi
   # 2. SPEC.md SHOULD reference the lint/edit-gate contract — ADVISORY (warn, not
-  #    fail). The edit-gate methodology is a staged layer-2 rollout, and the
-  #    conservative non-loop coder (apivr) legitimately omits it; a new gate must
-  #    not regress an existing roster member (staged opt-in — dossier V.3 #5). The
-  #    HARD invariant is the ACI class declaration (check 1); the per-member
-  #    pointer is surfaced as a warning so loop-native coders adopt it over time.
+  #    fail). The hard invariant is the ACI class declaration (check 1).
+  #    The advisory pointer check also supports older installed packages.
   local spec_file=".eidolons/$name/SPEC.md"
   if [[ ! -f "$spec_file" ]]; then
     warn "$name: SPEC.md not installed at $spec_file — cannot verify lint-gate pointer (D11 advisory)"

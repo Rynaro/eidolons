@@ -7,10 +7,10 @@
 #   HELP         --help exits 0 with usage text.
 #   LIST         model list shows profiles + marks active.
 #   SHOW         model show table + --json; unknown eidolon → 2.
-#   USE-TIER     model use spectra@standard sets members.spectra.tier.
-#   USE-PIN      model use apivr@sonnet sets pin; source=pin.
+#   USE-TIER     model use ramza@standard sets members.ramza.tier.
+#   USE-PIN      model use vivi@sonnet sets pin; source=pin.
 #   PROFILE      model profile openai updates profile; unknown → 2.
-#   RESET-ONE    model reset spectra clears members.spectra.
+#   RESET-ONE    model reset ramza clears members.ramza.
 #   RESET-ALL    model reset (no arg) clears all overrides.
 #   NON-INTER    --non-interactive bare prints usage, exits 0, no prompt.
 #   DRY-RUN      --dry-run does not mutate eidolons.yaml.
@@ -26,7 +26,7 @@ setup_model_project() {
   # Start with no models block.
   mkdir -p .claude/agents
   local id
-  for id in atlas spectra apivr; do
+  for id in atlas ramza vivi; do
     cat > ".claude/agents/${id}.md" <<EOF
 ---
 name: $id
@@ -43,7 +43,7 @@ setup_codex_model_project() {
   yq -i '.hosts.wire = ["codex"]' eidolons.yaml
   mkdir -p .codex/agents
   local id
-  for id in atlas spectra apivr; do
+  for id in atlas ramza vivi; do
     printf 'name = "%s"\n' "$id" > ".codex/agents/${id}.toml"
   done
 }
@@ -120,12 +120,12 @@ setup_codex_model_project() {
   [ "$status" -eq 0 ]
 }
 
-@test "model show: table includes 'spectra'" {
+@test "model show: table includes 'ramza'" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
   run eidolons model show
   [ "$status" -eq 0 ]
-  [[ "$output" =~ "spectra" ]]
+  [[ "$output" =~ "ramza" ]]
 }
 
 @test "model show: --json exits 0 and is valid JSON array" {
@@ -136,17 +136,17 @@ setup_codex_model_project() {
   printf '%s' "$output" | jq '. | type == "array"' | grep -q true
 }
 
-@test "model show spectra: exits 0" {
+@test "model show ramza: exits 0" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  run eidolons model show spectra
+  run eidolons model show ramza
   [ "$status" -eq 0 ]
 }
 
-@test "model show spectra: shows deep tier" {
+@test "model show ramza: shows deep tier" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  run eidolons model show spectra
+  run eidolons model show ramza
   [ "$status" -eq 0 ]
   [[ "$output" =~ "deep" ]]
 }
@@ -163,7 +163,7 @@ setup_codex_model_project() {
 @test "model use: missing @ exits 2" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  run eidolons model use spectra
+  run eidolons model use ramza
   [ "$status" -eq 2 ]
 }
 
@@ -174,53 +174,53 @@ setup_codex_model_project() {
   [ "$status" -eq 2 ]
 }
 
-@test "model use spectra@standard: exits 0 and sets tier" {
+@test "model use ramza@standard: exits 0 and sets tier" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  run eidolons model use spectra@standard
+  run eidolons model use ramza@standard
   [ "$status" -eq 0 ]
-  # eidolons.yaml should now contain members.spectra.tier = standard.
+  # eidolons.yaml should now contain members.ramza.tier = standard.
   local tier
   if command -v yq >/dev/null 2>&1; then
-    tier="$(yq eval '.models.members.spectra.tier' eidolons.yaml 2>/dev/null || true)"
+    tier="$(yq eval '.models.members.ramza.tier' eidolons.yaml 2>/dev/null || true)"
   else
-    tier="$(python3 -c "import yaml; d=yaml.safe_load(open('eidolons.yaml').read()); print(d.get('models',{}).get('members',{}).get('spectra',{}).get('tier',''))" 2>/dev/null || true)"
+    tier="$(python3 -c "import yaml; d=yaml.safe_load(open('eidolons.yaml').read()); print(d.get('models',{}).get('members',{}).get('ramza',{}).get('tier',''))" 2>/dev/null || true)"
   fi
   [ "$tier" = "standard" ]
 }
 
-@test "model use spectra@deep: model show reflects deep tier" {
+@test "model use ramza@deep: model show reflects deep tier" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  run eidolons model use spectra@deep
+  run eidolons model use ramza@deep
   [ "$status" -eq 0 ]
-  run eidolons model show spectra
+  run eidolons model show ramza
   [ "$status" -eq 0 ]
   [[ "$output" =~ "deep" ]]
 }
 
 # ─── USE-PIN ──────────────────────────────────────────────────────────────────
 
-@test "model use apivr@sonnet: sets pin in eidolons.yaml" {
+@test "model use vivi@sonnet: sets pin in eidolons.yaml" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  run eidolons model use apivr@sonnet
+  run eidolons model use vivi@sonnet
   [ "$status" -eq 0 ]
   local pin
   if command -v yq >/dev/null 2>&1; then
-    pin="$(yq eval '.models.members.apivr.model' eidolons.yaml 2>/dev/null || true)"
+    pin="$(yq eval '.models.members.vivi.model' eidolons.yaml 2>/dev/null || true)"
   else
-    pin="$(python3 -c "import yaml; d=yaml.safe_load(open('eidolons.yaml').read()); print(d.get('models',{}).get('members',{}).get('apivr',{}).get('model',''))" 2>/dev/null || true)"
+    pin="$(python3 -c "import yaml; d=yaml.safe_load(open('eidolons.yaml').read()); print(d.get('models',{}).get('members',{}).get('vivi',{}).get('model',''))" 2>/dev/null || true)"
   fi
   [ "$pin" = "sonnet" ]
 }
 
-@test "model use apivr@custom-model: show reports source=pin" {
+@test "model use vivi@custom-model: show reports source=pin" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  run eidolons model use apivr@my-custom-model
+  run eidolons model use vivi@my-custom-model
   [ "$status" -eq 0 ]
-  run eidolons model show apivr --json
+  run eidolons model show vivi --json
   [ "$status" -eq 0 ]
   local src
   src="$(printf '%s' "$output" | jq -r '.source')"
@@ -270,24 +270,24 @@ setup_codex_model_project() {
 
 # ─── RESET ────────────────────────────────────────────────────────────────────
 
-@test "model reset spectra: exits 0" {
+@test "model reset ramza: exits 0" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
   # Set then reset.
-  eidolons model use spectra@standard >/dev/null 2>&1 || true
-  run eidolons model reset spectra
+  eidolons model use ramza@standard >/dev/null 2>&1 || true
+  run eidolons model reset ramza
   [ "$status" -eq 0 ]
 }
 
-@test "model reset spectra: clears per-member tier" {
+@test "model reset ramza: clears per-member tier" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  eidolons model use spectra@standard >/dev/null 2>&1 || true
-  run eidolons model reset spectra
+  eidolons model use ramza@standard >/dev/null 2>&1 || true
+  run eidolons model reset ramza
   [ "$status" -eq 0 ]
   local tier
   if command -v yq >/dev/null 2>&1; then
-    tier="$(yq eval '.models.members.spectra.tier // ""' eidolons.yaml 2>/dev/null || true)"
+    tier="$(yq eval '.models.members.ramza.tier // ""' eidolons.yaml 2>/dev/null || true)"
   else
     tier=""
   fi
@@ -355,11 +355,7 @@ EOF
   mkdir -p "$fake_bin"
   cat > "$fake_bin/yq" <<'SH'
 #!/usr/bin/env bash
-for arg in "$@"; do
-  case "$arg" in
-    *eidolons.lock) exit 1 ;;
-  esac
-done
+[[ -z "${EIDOLONS_MEMBER_ID:-}" ]] || exit 1
 exec "$REAL_YQ" "$@"
 SH
   chmod +x "$fake_bin/yq"
@@ -396,7 +392,7 @@ SH
   setup_model_project
   local before
   before="$(cat eidolons.yaml)"
-  run eidolons model use spectra@standard --dry-run
+  run eidolons model use ramza@standard --dry-run
   [ "$status" -eq 0 ]
   local after
   after="$(cat eidolons.yaml)"
@@ -406,10 +402,10 @@ SH
 @test "model reset --dry-run: no mutation" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_model_project
-  eidolons model use spectra@standard >/dev/null 2>&1 || true
+  eidolons model use ramza@standard >/dev/null 2>&1 || true
   local before
   before="$(cat eidolons.yaml)"
-  run eidolons model reset spectra --dry-run
+  run eidolons model reset ramza --dry-run
   [ "$status" -eq 0 ]
   local after
   after="$(cat eidolons.yaml)"

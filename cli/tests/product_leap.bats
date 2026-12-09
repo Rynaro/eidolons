@@ -25,6 +25,7 @@ load helpers
 }
 
 @test "run: opt-in ledger records planned but not completed work" {
+  seed_routing_members claude-code atlas
   run env EIDOLONS_LEDGER=1 "$EIDOLONS_BIN" run "audit the loader" --json
   [ "$status" -eq 0 ]
   id="$(jq -r '.semantic_decision_digest' <<< "$output")"

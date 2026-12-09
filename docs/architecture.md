@@ -24,7 +24,7 @@
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Layer 2 — EIDOLONS (5 × individual repos)                           │
 │                                                                      │
-│   Rynaro/ATLAS    Rynaro/SPECTRA   Rynaro/APIVR-Delta               │
+│   Rynaro/ATLAS    Rynaro/Ramza   Rynaro/Vivi               │
 │   Rynaro/IDG      Rynaro/FORGE     ...                              │
 │                                                                      │
 │   Each is:                                                          │
@@ -77,7 +77,7 @@ What `eidolons init --preset pipeline` actually does in a brownfield project:
 
 ```
 1. Read roster/index.yaml from $EIDOLONS_HOME/nexus/
-   └─ Resolve "pipeline" preset → [atlas, spectra, apivr, idg]
+   └─ Resolve "pipeline" preset → [atlas, ramza, vivi, idg]
 
 2. Detect hosts in cwd
    └─ Finds: .github/, CLAUDE.md, .cursor/, AGENTS.md, .codex/
@@ -88,7 +88,7 @@ What `eidolons init --preset pipeline` actually does in a brownfield project:
 3. Write eidolons.yaml with:
    - version: 1
    - hosts.wire: [claude-code, copilot, codex, cursor]
-   - members: [atlas@^1.0.0, spectra@^4.2.0, apivr@^3.0.0, idg@^1.1.0]
+   - members: [atlas@^1.0.0, ramza@^1.1.0, vivi@^1.4.0, idg@^1.1.0]
 
 4. For each member:
    a. Fetch repo to ~/.eidolons/cache/<n>@<version>/
@@ -151,7 +151,7 @@ The two `docker run`-style invocations on either side preserve layer separation:
 
 ## Why not a monorepo
 
-Every Eidolon currently has its own public repo (atlas, SPECTRA, apivr, idg, forge). A monorepo would:
+Every Eidolon currently has its own public repo (atlas, RAMZA, vivi, idg, forge). A monorepo would:
 
 - ✗ Break existing `git subtree` installs that consumers already use for ATLAS
 - ✗ Couple release cadence across five distinct products
@@ -390,18 +390,17 @@ The harness injects **routing** (P1–P3) AND **memory** (GAP-2) on the same Ses
 
 ### Measuring the harness effect (`eidolons eval compliance`)
 
-The harness verdict (inject-by-default; escalate to block only if measured advisory
-compliance falls below 80% on T3 hosts — `DOSSIER-HARNESS-2026-06.md:106`) was a standing
-*reversal condition* with no instrument behind it. `eidolons eval compliance` is that
-instrument. It runs the prompt suite through a headless host driver in two offline fixture
-arms — **ARM A** with `harness install` wired (hooks live), **ARM B** prose-cortex-only —
-parses the host's `stream-json` for `Task(<eidolon>)` dispatches, and scores each against the
-deterministic kernel's live routing decision (`eidolons run --json`). The gate metric is
-ARM A's `correct_target_rate` vs 80%; `Δ(A−B)` isolates the injection effect from the host's
-baseline routing ability. Tool restriction is common-mode across both arms, so the delta is
-robust while the absolute arm-A rate is a floor under a read-only surface. CI runs only the
-fake-driver `--smoke` path; live measurement is human-driven (`runbook-compliance.md`) and
-mechanically fenced from the test suite by `EIDOLONS_COMPLIANCE_NO_LIVE`.
+`eidolons eval compliance` runs the same prompts in two projects. Arm A installs
+the harness and Arm B uses the prose routing instructions. The suite declares the
+expected agent sequence for each prompt before either arm runs. A completed session
+passes when its observed dispatches match that sequence in order. Controls expect
+zero dispatches.
+
+The default gate requires 80% of Arm A's routed prompts to pass. With multiple repeats,
+every repeat of a prompt must pass for that prompt to count toward the gate.
+The scorecard retains individual attempts and reports controls separately for each arm.
+CI exercises the fixture driver with `--smoke`. Live measurements require a host
+driver. The test suite sets `EIDOLONS_COMPLIANCE_NO_LIVE` to prevent model calls.
 
 ---
 

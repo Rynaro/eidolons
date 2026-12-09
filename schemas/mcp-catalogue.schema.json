@@ -21,7 +21,7 @@
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
           "display_name": { "type": "string" },
-          "scope": { "enum": ["system", "eidolon:atlas", "eidolon:spectra", "eidolon:apivr", "eidolon:idg", "eidolon:forge", "eidolon:vigil"] },
+          "scope": { "enum": ["system", "eidolon:atlas", "eidolon:ramza", "eidolon:vivi", "eidolon:idg", "eidolon:forge", "eidolon:vigil", "eidolon:kupo", "eidolon:gilgamesh", "eidolon:crystalium"] },
           "kind": { "enum": ["oci-image", "binary", "script"] },
           "description": { "type": "string" },
           "use_cases": { "type": "array", "items": { "type": "string" } },

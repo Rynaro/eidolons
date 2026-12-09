@@ -1,0 +1,24 @@
+plan:
+  change_id: canonical-installed-routing
+  baseline: c778a1c5d73022f5b5eae95f57a03bf1c95ab2fe
+  maker: vivi
+  checker: vigil
+  steps:
+    - id: AC-1
+      deliverable: Only dispatch a full route available to the project on one host.
+      files: [cli/src/run.sh, cli/src/harness_hook.sh]
+      tests: [run, portable_dispatch, eiis_v3_effectiveness]
+    - id: AC-2
+      deliverable: Carry scope and approval conditions through the routing contract and host hooks.
+      files: [cli/src/run.sh, cli/src/harness_hook.sh]
+      tests: [routing_authorization, routing_chains, routing_negation]
+    - id: AC-3
+      deliverable: Grade completed sessions against independently declared full sequences.
+      files: [cli/src/eval_compliance.sh, evals/compliance-suite.yaml, schemas/compliance-suite.schema.json]
+      tests: [eval_compliance, eval]
+    - id: AC-4
+      deliverable: Publish canonical planning and coding seats in the catalogue and explicitly retire legacy installs.
+      files: [roster/index.yaml, roster/routing.yaml, cli/src/remove.sh]
+      tests: [roster, init, remove, v180_migration]
+  validation:
+    evidence: verification.md

@@ -20,7 +20,7 @@
 
 | Term | Meaning |
 |------|---------|
-| **Methodology** | The named phase cycle belonging to a specific Eidolon (ATLAS, SPECTRA, APIVR-Δ, IDG) |
+| **Methodology** | The named phase cycle belonging to a specific Eidolon (ATLAS, RAMZA, Vivi, IDG) |
 | **Cycle** | The Eidolon's phase sequence (e.g. `A→T→L→A→S`) |
 | **Entry point** | The always-loaded `agent.md` with identity + cycle + rules (~900 tokens) |
 | **Skill** | On-demand Markdown with phase-specific methodology (`skills/<phase>/SKILL.md`) |
@@ -36,8 +36,8 @@
 | Term | Meaning |
 |------|---------|
 | **Handoff** | A structured artifact passed between Eidolons in a pipeline |
-| **Handoff contract** | The schema + content requirements for a specific handoff (e.g. ATLAS → SPECTRA) |
-| **Pipeline** | The canonical left-to-right sequence: ATLAS → SPECTRA → APIVR-Δ → IDG |
+| **Handoff contract** | The schema + content requirements for a specific handoff (e.g. ATLAS → RAMZA) |
+| **Pipeline** | The canonical left-to-right sequence: ATLAS → RAMZA → Vivi → IDG |
 | **Consultation** | Lateral handoff to FORGE for reasoning, not part of the linear pipeline |
 | **Partial-team deployment** | Installing a subset of members (e.g. just ATLAS + IDG) |
 | **Preset** | A named bundle of members (`minimal`, `pipeline`, `full`, etc.) |
@@ -89,7 +89,7 @@
 
 | Term | Meaning |
 |------|---------|
-| **Methodology version** | SemVer of the *methodology* itself (e.g. APIVR-Δ v3.0 refers to the methodology, not the repo tag) |
+| **Methodology version** | SemVer of the *methodology* itself (e.g. a methodology can have a separate version from the repo tag) |
 | **Eidolon version** | SemVer of the *package* — may bump without a methodology change (e.g. doc fixes) |
 | **EIIS version** | SemVer of the install standard — versioned independently from any Eidolon |
 | **Registry version** | Version of the roster schema (`roster/index.yaml`) |

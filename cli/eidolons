@@ -163,7 +163,7 @@ Commands:
                  Run 'eidolons canary --help' for modes.
   upgrade        Upgrade pinned Eidolon versions (or 'upgrade self' to upgrade the CLI)
   release        One-touch Eidolon release + Roster Intake (maintainer-only)
-  <eidolon> <sub>  Run a per-Eidolon subcommand (e.g. 'eidolons spectra fit').
+  <eidolon> <sub>  Run a per-Eidolon subcommand (e.g. 'eidolons atlas aci').
                  Each Eidolon exposes its own subcommands via
                  .eidolons/<eidolon>/commands/*.sh after install.
                  Run 'eidolons <eidolon> --help' to list available ones.
@@ -368,6 +368,9 @@ case "$cmd" in
     # per-Eidolon subcommand dispatcher. Otherwise, unknown command.
     if bash -c ". '$CLI_LIB' && roster_list_names" 2>/dev/null | grep -Fxq "$cmd"; then
       exec bash "$CLI_SRC/dispatch_eidolon.sh" "$cmd" "$@"
+    fi
+    if bash -c '. "$1"; retired_eidolon_replacement "$2"' _ "$CLI_LIB" "$cmd" >/dev/null; then
+      exec bash -c '. "$1"; roster_get "$2" >/dev/null' _ "$CLI_LIB" "$cmd"
     fi
     echo "Unknown command: $cmd" >&2
     echo "" >&2

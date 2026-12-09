@@ -47,17 +47,17 @@ members:
 EOF
 }
 
-# Seed an eidolons.lock with spectra@4.5.1 (two missions)
-seed_canary_lock_spectra() {
+# Seed an eidolons.lock with ramza@1.1.0 (two missions)
+seed_canary_lock_ramza() {
   cat > eidolons.lock <<'EOF'
 generated_at: "2026-05-26T00:00:00Z"
 eidolons_cli_version: "1.13.0"
 nexus_commit: "test"
 members:
-  - name: spectra
-    version: "4.5.1"
-    resolved: "github:Rynaro/SPECTRA@abc9999"
-    target: "./.eidolons/spectra"
+  - name: ramza
+    version: "1.1.0"
+    resolved: "github:Rynaro/Ramza@abc9999"
+    target: "./.eidolons/ramza"
     hosts_wired: ["claude-code"]
 EOF
 }
@@ -84,15 +84,15 @@ and mentions of the core skill paths.
 EOF
 }
 
-# Materialise a fake spectra cache with TWO missions
-seed_spectra_cache_with_two_missions() {
-  local cache_dir="$EIDOLONS_HOME/cache/spectra@4.5.1"
+# Materialise a fake ramza cache with TWO missions
+seed_ramza_cache_with_two_missions() {
+  local cache_dir="$EIDOLONS_HOME/cache/ramza@1.1.0"
   mkdir -p "$cache_dir/.git" "$cache_dir/evals"
   cat > "$cache_dir/evals/canary-missions.md" <<'EOF'
 ## Mission: default
 
 ### Prompt
-You are SPECTRA. Plan the rollout.
+You are RAMZA. Plan the rollout.
 
 ### Expected output shape
 A planning document.
@@ -103,7 +103,7 @@ A planning document.
 ## Mission: cross-skill-load
 
 ### Prompt
-You are SPECTRA performing cross-skill loading.
+You are RAMZA performing cross-skill loading.
 
 ### Expected output shape
 A cross-skill analysis.
@@ -271,10 +271,10 @@ RESPONSE
 
 # CAN-8: --mission selects non-default mission
 @test "CAN-8: --mission selects non-default mission content" {
-  seed_canary_lock_spectra
-  seed_spectra_cache_with_two_missions
+  seed_canary_lock_ramza
+  seed_ramza_cache_with_two_missions
 
-  run eidolons canary spectra --mission cross-skill-load
+  run eidolons canary ramza --mission cross-skill-load
   [ "$status" -eq 0 ]
   [[ "$output" =~ "Mission: cross-skill-load" ]]
   [[ "$output" =~ "Cross-Skill Analysis" ]]
@@ -899,7 +899,7 @@ DSHIM
   [[ "$stderr" =~ "canary-forget-fails" ]]
 }
 
-# CAN-BT: backticked criteria (the shipped SPECTRA/RAMZA mission authoring
+# CAN-BT: backticked criteria (the shipped RAMZA/RAMZA mission authoring
 # convention) match bare text — regression for the validator/authoring seam
 # where fixtures were bare but every real mission file wraps args in backticks.
 @test "CAN-BT: backtick-wrapped criteria args match un-backticked output" {
@@ -937,7 +937,7 @@ RESPONSE
   [[ "$output" =~ "2 pass, 0 fail, 1 inconclusive" ]]
 }
 
-# CAN-OR: the `X` OR `Y` authoring convention (used by shipped SPECTRA/RAMZA
+# CAN-OR: the `X` OR `Y` authoring convention (used by shipped RAMZA/RAMZA
 # missions) becomes ERE alternation; dash-leading phrases survive grep.
 @test "CAN-OR: OR-alternation criteria and dash-leading phrases evaluate correctly" {
   seed_canary_lock_atlas_only

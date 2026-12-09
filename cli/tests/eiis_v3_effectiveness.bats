@@ -119,13 +119,16 @@ JSON
   ! grep -q 'send implementation' .codex/agents/atlas.toml
 }
 
-@test "v3 effectiveness: adapter rendering does not alter deterministic routing" {
+@test "v3 effectiveness: an installed adapter activates the same route on repeated rendering" {
   seed_manifest
+  seed_lock
   setup_effective_package
   before="$(eidolons run --json 'map the authentication flow')"
   bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code,codex,copilot,cursor,opencode' _ "$EIDOLONS_ROOT"
   after="$(eidolons run --json 'map the authentication flow')"
-  [ "$before" = "$after" ]
+  [ "$(jq -r '.selected | length' <<< "$before")" -eq 0 ]
+  bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code,codex,copilot,cursor,opencode' _ "$EIDOLONS_ROOT"
+  [ "$after" = "$(eidolons run --json 'map the authentication flow')" ]
   [ "$(printf '%s' "$after" | jq -r '.selected[0]')" = "atlas" ]
 }
 

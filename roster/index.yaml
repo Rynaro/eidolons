@@ -243,7 +243,7 @@ eidolons:
       standalone: true
     handoffs:
       upstream: []
-      downstream: [spectra, apivr]
+      downstream: [ramza, vivi, idg]
       lateral: [forge, vigil]
     comm:
       envelope_version: "2.0"
@@ -259,223 +259,15 @@ eidolons:
       - "research/papers/agent-fold.md"
       - "research/papers/scatter-gather.md"
       - "research/production-patterns.md#bounded-aci"
-  - name: spectra
-    display_name: SPECTRA
-    capability_class: planner
-    status: shipped
-    methodology:
-      name: SPECTRA
-      version: "4.9"
-      cycle: "S→P→E→C→T→R→A"
-      summary: "Decision-ready specifications. Scoring rubrics, validation gates, GIVEN/WHEN/THEN stories."
-    source:
-      type: github
-      repo: Rynaro/SPECTRA
-      default_ref: main
-    versions:
-      latest: "4.12.0"
-      pins:
-        stable: "4.12.0"
-      releases:
-        4.2.10:
-          tag: v4.2.10
-          commit: 2230ac5bbb2be47173b959b804aae6176a544731
-          tree: 47903139ff1b39e482934c54f7dd1e11ad8b29db
-          archive_sha256: 4331a9f36f0424cdc4bf2162ec2db11885ca04a8db8f71b11305bcfb017be26e
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.2.11:
-          tag: v4.2.11
-          commit: 9b9bc31d0275e54f0aac31b1eeb78db1ff12963f
-          tree: 061320c0948d3475cdf3063815fe4a8c94c27063
-          archive_sha256: 49d3f713816c6420a4924e4ff6d224ee7c5ecb2fe5a0456d4cdd2a14d6ea44ba
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.3.0:
-          tag: v4.3.0
-          commit: e38f88f115725b6266f335406f0c07c1ea8aca4f
-          tree: a82084fd2fcb76465ce4e8750bd5b74cad6a2393
-          archive_sha256: c249667e35fcd4d3bc24a6842fc37fbd61cf073b1741abc00a97521d9fc7d9dd
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.3.1:
-          tag: v4.3.1
-          commit: a6cc0ba06b75baa3c8761800ed89af95a0065bc3
-          tree: 614e22c3f212a23dfa2886a64b9e70edf1bcc9a9
-          archive_sha256: 4025ed26d651cfee7797307f0816e28b3785a924c607341e21dbdf459adf795e
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.3.2:
-          tag: v4.3.2
-          commit: f68df8b3dcb9a017ab471279850aa6284b4b8b8f
-          tree: b38607be826bc3c534107891c15d409f62776076
-          archive_sha256: b06c7ae1e7720be56726ea6a111ad4dd93db6adb3882e0a52a4578cf5a336b6f
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.3.3:
-          tag: v4.3.3
-          commit: 39eabeec99347979eaefc9606988a335d1aaae64
-          tree: d9e94b384776dee7345f50dcddb07cf018bc764d
-          archive_sha256: 9e03ddbfc420030dcc0e3346c7ad23a768217e7d31a4d4c38c243c6de0bd7f99
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.4.0:
-          tag: v4.4.0
-          commit: f73ea03441bce6581a2574544fef61a31a768cb5
-          tree: e378591cd366ad95f561112dac824c377b429dde
-          archive_sha256: 651ff717c1f671a5d7cb09da616807dcad8337eadd32ccdafb2aa6247f3d58a6
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.4.1:
-          tag: v4.4.1
-          commit: 64418b4841e42e5a8d04cabfa2e5e4db7ddc2451
-          tree: 861835e26e15a5689251828bf77b42b124bb230c
-          archive_sha256: 1d99f54f1a9e70b0ec9c32760d452215c4c18de8da7ec5a348f2031f6a1cec82
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.5.0:
-          tag: v4.5.0
-          commit: 0a937c435049509a5671abfa5c312c2d31b809e3
-          tree: c2dbd089ae8a2153ca35c51099fd8e6f91768267
-          archive_sha256: a53fac9711fc5c8d5b51ffe1609ade9b1cc493d45bc62b0e810fee4a39b521bb
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.5.1:
-          tag: v4.5.1
-          commit: c254a341704913af82e3df4d3ec8ebce4136ab91
-          tree: 2f5ec7224b83eaf3973d9dffa11e15ee55f41309
-          archive_sha256: 6b2080f819b8660373a3b816b618290c34154193670dbb3df8b7732e8af04416
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.5.2:
-          tag: v4.5.2
-          commit: f164b1572ef287658d9797c65be5c7427b44b657
-          tree: 5e87a964d4981f9c81d0ea086b7ebad6e78d8349
-          archive_sha256: 5acc2d34822009a4d01f230833de2ce67db2cbbd5feeb61f0801b1c6c1caa327
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.6.0:
-          tag: v4.6.0
-          commit: ee1677fde8b22e1c44fcfb9addf95564925e3ab4
-          tree: c5970b654e40297a1e788c118c0a0a827cb1a8cb
-          archive_sha256: de444dc6e7238d262f3eb1772cc4a07e15b49064effe887eacd3529d50661259
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.7.0:
-          tag: v4.7.0
-          commit: 5eed129f6499ac16e3a46911e098c7eca1795e50
-          tree: db90da7e34e1c96fb44f1a70ac73183d760171a3
-          archive_sha256: 4f94e51d119d4410c9a9cd0f92e3559d0f8793ac88b324bdbf989280552799b3
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.8.0:
-          tag: v4.8.0
-          commit: 6cac79938f1842d0ab28a401ad39dd0876ee4703
-          tree: bcce30000c10530c98ef104b87693d7a59ca0caa
-          archive_sha256: 85fcccd6a48b77bd3091bfa10a01a79f908b28791f43080a89b086a2afc772e4
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.9.0:
-          tag: v4.9.0
-          commit: c6c40d27c4f4e9e74de503d4824ba96c563d071e
-          tree: 4f63eba74bb84ce469de7eaea651f3c11b322f16
-          archive_sha256: 3b3f855a8fdd09c0c0d938f7b3c5595aabbcf4b440b130977338aedfee2a359e
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.9.1:
-          tag: v4.9.1
-          commit: 86d9471095022c051a0025d1a472051f42aa88ea
-          tree: 54a4e4fa5c70ddd27385b52c828bcc006e61dcd5
-          archive_sha256: 9eeb02cedd238375180c7d1242faf1011c7d84285b28cc766a739cd265df468f
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.10.0:
-          tag: v4.10.0
-          commit: be06a1f20250f14ae51e1c7d43b5be2a6adb5503
-          tree: 1d481fb4450d00ed2d811347785b2070fdeb8858
-          archive_sha256: 9c152aef9214e598d59c4886c3a1263e2619a2971fc12c5f03c2fdc0abe79e65
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.11.0:
-          tag: v4.11.0
-          commit: a570f4380b58fb8945060943e1e1feceb1b8ed70
-          tree: bbc6546a50f1ba76aa62f8d5d6afbae27bf3b756
-          archive_sha256: 0e9fcbcb4bab1c018eb532a2ec6f79dccc10abdbd2312fd437a9d8f2cb0df9e7
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        4.12.0:
-          tag: v4.12.0
-          commit: 7e5e8c033835d56c94852e503e1c979b345374a1
-          tree: 732df888684ac2d42549b240318a63e76f1b9e97
-          archive_sha256: 89545128321b0337ded23adcec45b14cecb62d93e5260ff966e5670c2df549dc
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-    install:
-      target_default: "./.eidolons/spectra"
-      standalone: true
-    handoffs:
-      upstream: [atlas]
-      downstream: [apivr]
-      lateral: [forge, vigil]
-    comm:
-      envelope_version: "2.0"
-    working_set_tokens:
-      entry: 900
-      target: 3500
-    security:
-      reads_repo: true
-      reads_network: false
-      writes_repo: false
-      persists: []
-    references:
-      - "research/production-patterns.md#plan-mode"
   - name: ramza
     display_name: "RAMZA"
     capability_class: planner
-    status: shipped # Stage 3: measurement complete (AC-001/002/003 all green; pre-registered planner A/B non-inferior + holdout-consistent, 2026-07-05) → default planner seat; SPECTRA retained as conservative opt-in fallback
+    status: shipped
     methodology:
       name: "RAMZA"
       version: "1.0"
       cycle: "RS→S→P→E→C→T→R→A"
-      summary: "Mechanized planning. Tier-gated cycle (mechanical right-sizing), code-enforced gates — rubric arithmetic, EARS criteria lint, SHA-256 criteria freeze/amend, plan-vs-diff drift, maker≠checker critique. Successor to SPECTRA (retained as conservative fallback)."
+      summary: "Mechanized planning. Tier-gated cycle (mechanical right-sizing), code-enforced gates — rubric arithmetic, EARS criteria lint, SHA-256 criteria freeze/amend, plan-vs-diff drift, maker≠checker critique."
     source:
       type: github
       repo: Rynaro/Ramza
@@ -517,7 +309,7 @@ eidolons:
       standalone: true
     handoffs:
       upstream: [atlas]
-      downstream: [vivi, apivr]
+      downstream: [vivi, idg]
       lateral: [forge, vigil]
     comm:
       envelope_version: "2.0"
@@ -534,198 +326,15 @@ eidolons:
       - ".spectra/plans/spectra-v2/CURATION.md"
       - ".spectra/plans/spectra-v2/GAP-MAP.md"
       - ".spectra/plans/spectra-v2/SUCCESSION-BRIEF.md"
-  - name: apivr
-    display_name: "APIVR-Δ"
-    capability_class: coder
-    status: shipped
-    methodology:
-      name: "APIVR-Δ"
-      version: "3.0"
-      cycle: "A→P→I→V→Δ/R"
-      summary: "Brownfield feature implementation. Test-anchored, pattern-first, bounded failure recovery."
-    source:
-      type: github
-      repo: Rynaro/APIVR-Delta
-      default_ref: main
-    versions:
-      latest: "3.9.0"
-      pins:
-        stable: "3.9.0"
-      releases:
-        3.0.5:
-          tag: v3.0.5
-          commit: e79663204a4db868f82264041c3fd79fdd5e6613
-          tree: 48a7151075e2ddbc3499b70366e4dd5141792b69
-          archive_sha256: 9cad7f3f0662b5a6196bfc04ba2436423154a946fdd8cb030f37e7ad789d4edf
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.1.0:
-          tag: v3.1.0
-          commit: 04c2084feacd7278936e46f6ca9210be8b4b8479
-          tree: 955f53f0d112e4dd1ccde8ba86f949915b270612
-          archive_sha256: 050fb19770d78c44ec04021fe65dbbabe049630cf52916ed37d33b2d43f9a7c1
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.1.1:
-          tag: v3.1.1
-          commit: 035e868d48576578e9c0cfe4917e477de2426b99
-          tree: 4fdbc49d6cf0966e8cc8645ef7a00622f8ecf2ed
-          archive_sha256: c62b19135e6dc09acf6fbad0f44db1e49981c2c42e839c9933e0c55e559717b8
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.1.2:
-          tag: v3.1.2
-          commit: 2951b1fb2c3dea64d4341948ba44540da43261ef
-          tree: 5ee2a610578e8f3bbd3deb8553f169bfb41ef670
-          archive_sha256: e999c76edc8fba2bb17e1e5fbdcca2572515a7e83c0e2bcfb53a0c0711435436
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.1.3:
-          tag: v3.1.3
-          commit: 03bd80d8c3f52d7eef0308556e7783547b4a7564
-          tree: 7cca9d8a3c98034ac6a6e1d304a7935384629726
-          archive_sha256: 7bcf84daba3b78375a2b93b8d803650a344bbc4be530f4ba16c020c19e9d088d
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.2.0:
-          tag: v3.2.0
-          commit: 89c5524be01e7678ba731c361b2977e32efad17b
-          tree: 339c41550c4af553963dd7a7b0b078c98dc4f38e
-          archive_sha256: b49600f2594f1e3832cc6c0fc7572f10221380764f5cb43b5f28bbda65c8a3df
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.2.1:
-          tag: v3.2.1
-          commit: b6244783ace5be709dcde0eaa53199600e6dbb32
-          tree: e21789334743eed6d853b686c57c0b51c53b2122
-          archive_sha256: 963152cb2a48caea8626df95db551c1956967400e83626142f4df1803734a0ec
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.3.0:
-          tag: v3.3.0
-          commit: ed8bbd3fda19b65b1471e8071649e5519967f5e9
-          tree: 32a883eea0160f2cd6922843be3f8ca7e0387c1d
-          archive_sha256: 748a6cf448832b50b7a3a39e960c22ea9d7d8d511a636c500d916b219f2aaac4
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.3.1:
-          tag: v3.3.1
-          commit: fb3b38508f1bb0181c691606af6369424116a8a8
-          tree: 53196233901740f75a4a66663a606ec2a18abd14
-          archive_sha256: 2613c6228fd880f5298aa14f1ee2dc62db640c403039553fc49945f6c46be588
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.4.0:
-          tag: v3.4.0
-          commit: 14a31d94c0476eb5af6bcdbce9dfb7a98408e261
-          tree: 477f83102717835f44f439844d4256edaf937ff0
-          archive_sha256: 7972217d15ba2717f868f423b156612d61d84175b5af0d60155881071e8a4793
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.5.0:
-          tag: v3.5.0
-          commit: ed2e833f91144666b5835cc1ecc2aa9971eea759
-          tree: 29fe086bf69f91cd66513f20fee78e5e7350af24
-          archive_sha256: d9993148512ee250f285e7b238d85bdec22a22ef0604d0aee7039944060bf540
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.6.0:
-          tag: v3.6.0
-          commit: 65122efc2676e995881b0dee24c25a08c00d4ce7
-          tree: a0479adafd2dd7edc82d1ce083a07bde78be69dd
-          archive_sha256: 2a04703c9a841f751b32b5d2415411fdfa467bbf56329f2c9fe2ac3ca2eac3a1
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.7.0:
-          tag: v3.7.0
-          commit: adcc8474c997672a89c3043c7aab387708a2eef9
-          tree: 957833b52d5b9590ff0dafb05bb87ce95555976d
-          archive_sha256: 719cbcd09d20a49e381ef087a65f1349767d74a378d2b4a19a6a90c23dd89125
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.7.1:
-          tag: v3.7.1
-          commit: e6bf105ea5cfed4ffb7a885bc694a1d5110fd751
-          tree: c1330d0d631f108332c7c0907a5921f969a9e5a5
-          archive_sha256: 2d7391dcc5987af54ab7725d66702bc29a3202697d3ec26485a8d9963d090e7c
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.8.0:
-          tag: v3.8.0
-          commit: a8845b73f7727eaabf96a1ac8dd2b48e018a272c
-          tree: dbca79758e42a6d9c0d4a49d033ee790228b3761
-          archive_sha256: 40e3dde859318b1571fd1b6196b64dc16d48b7f36f7031a21247723282178a04
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-        3.9.0:
-          tag: v3.9.0
-          commit: 8fffc0a04fa79b76c47cd1857226506a66cc8fb6
-          tree: 0da9c062e59fd8fce11e1055113933233f270e8e
-          archive_sha256: 3559a837b72e736a0c15774dae7feac49d32e8c828a32568506b591e7f3430b4
-          manifest_sha256:
-          provenance:
-            github_attestation: true
-            workflow: .github/workflows/release.yml
-    install:
-      target_default: "./.eidolons/apivr"
-      standalone: true
-    handoffs:
-      upstream: [atlas, spectra]
-      downstream: [idg]
-      lateral: [forge, vigil]
-    comm:
-      envelope_version: "2.0"
-    working_set_tokens:
-      entry: 2000
-      target: 4500
-    security:
-      reads_repo: true
-      reads_network: false
-      writes_repo: true
-      persists: [".eidolons/apivr/memories/"]
-    references:
-      - "research/papers/correctbench.md"
-      - "research/papers/reflexion.md"
-      - "research/production-patterns.md#failure-recovery"
   - name: vivi
     display_name: "Vivi"
     capability_class: coder
-    status: shipped # v1.0.0 released + intaken (PR #305); default-coder seat granted at Stage 3b on the Stage-2 measurement
+    status: shipped
     methodology:
       name: "Vivi"
       version: "1.0"
       cycle: "A→P→I→V→Δ/R"
-      summary: "Loop-native coding. Closed, autonomous, bounded edit-run-test loop (localized feedback, fresh-context retry, anti-reward-hacking, pass^k); loop-native successor to APIVR-Δ, inheriting its discipline spine. APIVR-Δ retained as the conservative opt-in fallback."
+      summary: "Loop-native coding. Closed, autonomous, bounded edit-run-test loop (localized feedback, fresh-context retry, anti-reward-hacking, pass^k)."
     source:
       type: github
       repo: Rynaro/Vivi
@@ -802,7 +411,7 @@ eidolons:
       target_default: "./.eidolons/vivi"
       standalone: true
     handoffs:
-      upstream: [atlas, spectra]
+      upstream: [atlas, ramza]
       downstream: [idg]
       lateral: [forge, vigil]
     comm:
@@ -1002,7 +611,7 @@ eidolons:
       target_default: "./.eidolons/idg"
       standalone: true
     handoffs:
-      upstream: [apivr, spectra, atlas]
+      upstream: [vivi, ramza, atlas]
       downstream: []
       lateral: [forge, vigil]
     comm:
@@ -1196,7 +805,7 @@ eidolons:
     handoffs:
       upstream: [] # lateral consultant — called by any member
       downstream: []
-      lateral: [atlas, spectra, vivi, apivr, idg, vigil]
+      lateral: [atlas, ramza, vivi, idg, vigil]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -1392,9 +1001,9 @@ eidolons:
       target_default: "./.eidolons/vigil"
       standalone: true
     handoffs:
-      upstream: [] # lateral specialist — invoked via coder escalation (Vivi/APIVR-Δ), user, or orchestrator
+      upstream: [] # lateral specialist — invoked via coder escalation (Vivi), user, or orchestrator
       downstream: []
-      lateral: [atlas, spectra, vivi, apivr, idg, forge]
+      lateral: [atlas, ramza, vivi, idg, forge]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -1637,8 +1246,8 @@ eidolons:
     handoffs:
       # Bidirectional shared substrate: every roster Eidolon both writes handoff
       # artifacts into CRYSTALIUM and recalls them from it.
-      upstream: [atlas, spectra, apivr, idg, forge, vigil]
-      downstream: [atlas, spectra, apivr, idg, forge, vigil]
+      upstream: [atlas, ramza, vivi, idg, forge, vigil]
+      downstream: [atlas, ramza, vivi, idg, forge, vigil]
     working_set_tokens:
       entry: 944
       target: 3500
@@ -1736,7 +1345,7 @@ eidolons:
       target_default: "./.eidolons/kupo"
       standalone: true
     handoffs:
-      upstream: [spectra, vigil, forge, vivi, apivr, atlas] # the Eidolons that may FLAG a micro-task for the orchestrator to dispatch (orchestrator-brokered; no subagent spawn)
+      upstream: [ramza, vigil, forge, vivi, atlas] # the Eidolons that may FLAG a micro-task for the orchestrator to dispatch (orchestrator-brokered; no subagent spawn)
       downstream: [] # pure worker — replies only to the orchestrator that dispatched it
       lateral: []
     comm:
@@ -2454,20 +2063,20 @@ presets:
     description: "Solo scout. For read-only exploration of unfamiliar codebases."
     members: [atlas]
   pipeline:
-    description: "Full pipeline. Scout → Plan → Build → Chronicle. (RAMZA is the default planner and Vivi the default coder; SPECTRA/APIVR-Δ stay opt-in via `eidolons add spectra|apivr`.)"
+    description: "Full pipeline. Scout → Plan → Build → Chronicle."
     members: [atlas, ramza, vivi, idg]
   plan-and-build:
     description: "Skip scouting and documentation. Plan and implement only."
     members: [ramza, vivi]
   full:
-    description: "The default crew — pipeline plus lateral specialists (FORGE, VIGIL), the Kupo executor, and the Gilgamesh fallthrough generalist. Single-planner/single-coder by design; SPECTRA and APIVR-Δ are the opt-in conservative fallbacks (`eidolons add spectra|apivr`)."
+    description: "The default crew — pipeline plus lateral specialists (FORGE, VIGIL), the Kupo executor, and the Gilgamesh fallthrough generalist."
     members: [atlas, ramza, vivi, idg, forge, vigil, kupo, gilgamesh]
   research:
     description: "Scout + chronicle. For understanding and documenting, not changing."
     members: [atlas, idg]
   diagnostics:
     description: "Debug-focused bundle. Implementation + forensic attribution."
-    members: [apivr, vigil, forge]
+    members: [vivi, vigil, forge]
   errands:
     description: "Pipeline plus the low-effort executor — delegate quick localized micro-tasks to Kupo (in_construction until eval-gated)."
-    members: [atlas, ramza, apivr, kupo]
+    members: [atlas, ramza, vivi, kupo]

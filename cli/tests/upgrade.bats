@@ -246,14 +246,14 @@ v1.1.0"
 seed_stale_codex_models() {
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0" FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  local atlas_latest spectra_latest id
+  local atlas_latest ramza_latest id
   atlas_latest="$(yq -r '.eidolons[] | select(.name == "atlas") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  spectra_latest="$(yq -r '.eidolons[] | select(.name == "spectra") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  seed_manifest_with atlas="^$atlas_latest" spectra="^$spectra_latest"
-  seed_lock_with_versions atlas="$atlas_latest" spectra="$spectra_latest"
+  ramza_latest="$(yq -r '.eidolons[] | select(.name == "ramza") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
+  seed_manifest_with atlas="^$atlas_latest" ramza="^$ramza_latest"
+  seed_lock_with_versions atlas="$atlas_latest" ramza="$ramza_latest"
   yq -i '.hosts.wire = ["codex"]' eidolons.yaml
   mkdir -p .codex/agents
-  for id in atlas spectra; do
+  for id in atlas ramza; do
     cat > ".codex/agents/$id.toml" <<EOF
 # eidolons:managed model
 model = "gpt-5.6-terra"
@@ -270,7 +270,7 @@ EOF
   [ ! -f "$FAKE_INSTALL_LOG" ]
   grep -q '^model = "gpt-6.2-sol"$' .codex/agents/atlas.toml
   grep -q '^model_reasoning_effort = "medium"$' .codex/agents/atlas.toml
-  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/spectra.toml
+  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/ramza.toml
   grep -q '^default_subagent_model = "gpt-6-luna"$' .codex/config.toml
   [ "$(yq '.members[] | select(.name == "atlas") | .model.hosts.codex.effective_model' eidolons.lock)" = "gpt-6.2-sol" ]
   [ "$(yq '.members[] | select(.name == "atlas") | .resolved' eidolons.lock)" = "github:Rynaro/ATLAS@test" ]
@@ -288,8 +288,8 @@ EOF
   [ "$status" -eq 0 ]
   grep -q '^model = "custom-model"$' .codex/agents/atlas.toml
   grep -q '^model_reasoning_effort = "high"$' .codex/agents/atlas.toml
-  grep -q '^model = "gpt-5.6-terra"$' .codex/agents/spectra.toml
-  [ "$(yq '.members[] | select(.name == "spectra") | .model' eidolons.lock)" = "null" ]
+  grep -q '^model = "gpt-5.6-terra"$' .codex/agents/ramza.toml
+  [ "$(yq '.members[] | select(.name == "ramza") | .model' eidolons.lock)" = "null" ]
 }
 
 @test "upgrade: model refresh remains read-only for check and dry-run" {
@@ -313,28 +313,28 @@ EOF
   export FAKE_INSTALL_REPLACE_DESCRIPTORS=true
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
-  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/spectra.toml
-  [ "$(yq '.members[] | select(.name == "spectra") | .model.hosts.codex.effective_model' eidolons.lock)" = "gpt-6.2-astra" ]
-  [ "$(yq '.members[] | select(.name == "spectra") | .resolved' eidolons.lock)" = "github:Rynaro/SPECTRA@test" ]
+  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/ramza.toml
+  [ "$(yq '.members[] | select(.name == "ramza") | .model.hosts.codex.effective_model' eidolons.lock)" = "gpt-6.2-astra" ]
+  [ "$(yq '.members[] | select(.name == "ramza") | .resolved' eidolons.lock)" = "github:Rynaro/Ramza@test" ]
 }
 
 @test "upgrade: targeted package upgrade preserves unselected model provenance" {
   seed_stale_codex_models
   yq -i '(.members[] | select(.name == "atlas") | .version) = "1.0.0" |
-    (.members[] | select(.name == "spectra") | .model) = {"effective_model": "old-model", "profile": "custom"}' eidolons.lock
+    (.members[] | select(.name == "ramza") | .model) = {"effective_model": "old-model", "profile": "custom"}' eidolons.lock
   yq -i '(.members[] | select(.name == "atlas") | .version) = "^1.0.0"' eidolons.yaml
   export FAKE_INSTALL_REPLACE_DESCRIPTORS=true
   run eidolons upgrade atlas --non-interactive --yes
   [ "$status" -eq 0 ]
-  [ "$(yq '.members[] | select(.name == "spectra") | .model.effective_model' eidolons.lock)" = "old-model" ]
-  [ "$(yq '.members[] | select(.name == "spectra") | .model.profile' eidolons.lock)" = "custom" ]
-  grep -q '^model = "gpt-5.6-terra"$' .codex/agents/spectra.toml
+  [ "$(yq '.members[] | select(.name == "ramza") | .model.effective_model' eidolons.lock)" = "old-model" ]
+  [ "$(yq '.members[] | select(.name == "ramza") | .model.profile' eidolons.lock)" = "custom" ]
+  grep -q '^model = "gpt-5.6-terra"$' .codex/agents/ramza.toml
 }
 
 @test "upgrade: current-package model conflicts fail before changing adapters or lock" {
   seed_stale_codex_models
-  sed '/# eidolons:managed model$/d' .codex/agents/spectra.toml > unmanaged.toml
-  mv unmanaged.toml .codex/agents/spectra.toml
+  sed '/# eidolons:managed model$/d' .codex/agents/ramza.toml > unmanaged.toml
+  mv unmanaged.toml .codex/agents/ramza.toml
   local before_lock before_agent
   before_lock="$(cat eidolons.lock)"
   before_agent="$(cat .codex/agents/atlas.toml)"
@@ -346,13 +346,13 @@ EOF
 
 @test "upgrade: model refresh skips absent adapters and uninstalled members" {
   seed_stale_codex_models
-  rm .codex/agents/spectra.toml
+  rm .codex/agents/ramza.toml
   yq -i '.members += [{"name": "vivi", "version": "^1.0.0", "source": "github:Rynaro/Vivi"}]' eidolons.yaml
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
   grep -q '^model = "gpt-6.2-sol"$' .codex/agents/atlas.toml
-  [ ! -f .codex/agents/spectra.toml ]
-  [ "$(yq '.members[] | select(.name == "spectra") | .model' eidolons.lock)" = "null" ]
+  [ ! -f .codex/agents/ramza.toml ]
+  [ "$(yq '.members[] | select(.name == "ramza") | .model' eidolons.lock)" = "null" ]
   [ "$(yq '.members | length' eidolons.lock)" -eq 2 ]
 }
 
@@ -373,10 +373,10 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  # atlas stale (1.0.0 → roster latest); set spectra to its current latest so it's up-to-date.
-  spectra_latest="$(yq -r '.eidolons[] | select(.name == "spectra") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  seed_manifest_with atlas=^1.0.0 spectra=^4.2.0
-  seed_lock_with_versions atlas=1.0.0 spectra="$spectra_latest"
+  # atlas stale (1.0.0 → roster latest); set ramza to its current latest so it's up-to-date.
+  ramza_latest="$(yq -r '.eidolons[] | select(.name == "ramza") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
+  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
+  seed_lock_with_versions atlas=1.0.0 ramza="$ramza_latest"
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
   # exactly one install: atlas
@@ -384,7 +384,7 @@ EOF
   count="$(grep -c '^install ' "$FAKE_INSTALL_LOG" 2>/dev/null || echo 0)"
   [ "$count" -eq 1 ]
   grep -q atlas "$FAKE_INSTALL_LOG"
-  ! grep -q spectra "$FAKE_INSTALL_LOG"
+  ! grep -q ramza "$FAKE_INSTALL_LOG"
 }
 
 # T16
@@ -446,16 +446,16 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0 spectra=^4.2.0
-  seed_lock_with_versions atlas=1.0.0 spectra=4.2.0
+  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
+  seed_lock_with_versions atlas=1.0.0 ramza=1.0.0
   run eidolons upgrade --non-interactive --yes atlas
   [ "$status" -eq 0 ]
   count="$(grep -c '^install ' "$FAKE_INSTALL_LOG" 2>/dev/null || echo 0)"
   [ "$count" -eq 1 ]
   grep -q atlas "$FAKE_INSTALL_LOG"
-  ! grep -q spectra "$FAKE_INSTALL_LOG"
-  # The lockfile should still record spectra.
-  grep -q 'name: spectra' eidolons.lock
+  ! grep -q ramza "$FAKE_INSTALL_LOG"
+  # The lockfile should still record ramza.
+  grep -q 'name: ramza' eidolons.lock
 }
 
 # T20
@@ -463,15 +463,15 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0 spectra=^4.2.0 apivr=^3.0.0
-  seed_lock_with_versions atlas=1.0.0 spectra=4.2.0 apivr=3.0.0
-  run eidolons upgrade --non-interactive --yes atlas,spectra
+  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0 vivi=^1.0.0
+  seed_lock_with_versions atlas=1.0.0 ramza=1.0.0 vivi=1.0.0
+  run eidolons upgrade --non-interactive --yes atlas,ramza
   [ "$status" -eq 0 ]
   count="$(grep -c '^install ' "$FAKE_INSTALL_LOG" 2>/dev/null || echo 0)"
   [ "$count" -eq 2 ]
   grep -q atlas "$FAKE_INSTALL_LOG"
-  grep -q spectra "$FAKE_INSTALL_LOG"
-  ! grep -q apivr "$FAKE_INSTALL_LOG"
+  grep -q ramza "$FAKE_INSTALL_LOG"
+  ! grep -q vivi "$FAKE_INSTALL_LOG"
 }
 
 # T21
@@ -600,7 +600,7 @@ v1.1.0"
 # T29
 @test "upgrade --system: with positional member name fails with mutex error" {
   setup_fake_git_for_upgrade
-  run eidolons upgrade --system spectra
+  run eidolons upgrade --system ramza
   [ "$status" -eq 2 ]
   [[ "$output" =~ "operates on the nexus only" ]] || [[ "$output" =~ "project scope" ]]
 }
@@ -718,8 +718,8 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0 spectra=^4.2.0
-  # Hand-craft a lockfile with realistic integrity fields on spectra.
+  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
+  # Hand-craft a lockfile with realistic integrity fields on ramza.
   cat > eidolons.lock <<'EOF'
 generated_at: "2026-04-21T00:00:00Z"
 eidolons_cli_version: "1.0.0"
@@ -730,21 +730,21 @@ members:
     resolved: "github:Rynaro/ATLAS@test"
     target: "./.eidolons/atlas"
     hosts_wired: ["claude-code"]
-  - name: spectra
-    version: "4.2.0"
-    resolved: "github:Rynaro/SPECTRA@deadbeef0deadbeef0deadbeef0deadbeef0dead"
+  - name: ramza
+    version: "1.0.0"
+    resolved: "github:Rynaro/Ramza@deadbeef0deadbeef0deadbeef0deadbeef0dead"
     commit: "deadbeef0deadbeef0deadbeef0deadbeef0dead"
     tree: "feedfeedfeedfeedfeedfeedfeedfeedfeedfeed"
     archive_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
     manifest_sha256: "2222222222222222222222222222222222222222222222222222222222222222"
     verification: "verified"
-    target: "./.eidolons/spectra"
+    target: "./.eidolons/ramza"
     hosts_wired: ["claude-code"]
 EOF
-  # Upgrade only atlas — spectra goes through emit_lock_fragment_carry.
+  # Upgrade only atlas — ramza goes through emit_lock_fragment_carry.
   run eidolons upgrade --non-interactive --yes atlas
   [ "$status" -eq 0 ]
-  grep -q 'name: spectra' eidolons.lock
+  grep -q 'name: ramza' eidolons.lock
   grep -q 'commit: "deadbeef0deadbeef0deadbeef0deadbeef0dead"' eidolons.lock
   grep -q 'tree: "feedfeedfeedfeedfeedfeedfeedfeedfeedfeed"' eidolons.lock
   grep -q 'archive_sha256: "1111111111111111111111111111111111111111111111111111111111111111"' eidolons.lock

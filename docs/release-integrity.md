@@ -155,7 +155,7 @@ Run:
 
 ```bash
 eidolons verify
-eidolons verify atlas spectra
+eidolons verify atlas ramza
 ```
 
 The command is read-only. It compares lockfile entries with current roster

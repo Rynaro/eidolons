@@ -78,7 +78,7 @@ _aci() {
 }
 
 @test "D7: the SHIPPED roster is ACI-clean (all members conform)" {
-  for n in atlas spectra apivr idg forge vigil crystalium; do
+  for n in atlas ramza vivi idg forge vigil crystalium; do
     run _aci "$EIDOLONS_ROOT/roster/index.yaml" "$n"
     [ "$status" -eq 0 ]
   done

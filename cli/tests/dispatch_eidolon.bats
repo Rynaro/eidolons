@@ -16,48 +16,48 @@ load helpers
 }
 
 @test "dispatch_eidolon: known eidolon with no install and no cache explains clearly" {
-  # spectra is a known roster entry, but nothing is installed and no cache
-  run eidolons spectra fit
+  # atlas is a known roster entry, but nothing is installed and no cache
+  run eidolons atlas fit
   [ "$status" -ne 0 ]
   [[ "$output" =~ no\ commands/\ directory ]]
 }
 
 @test "dispatch_eidolon: --help lists available subcommands from installed commands/" {
-  mkdir -p ".eidolons/spectra/commands"
-  cat > ".eidolons/spectra/commands/fit.sh" <<'EOF'
+  mkdir -p ".eidolons/atlas/commands"
+  cat > ".eidolons/atlas/commands/fit.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "fit ran: $*"
 EOF
-  chmod +x ".eidolons/spectra/commands/fit.sh"
+  chmod +x ".eidolons/atlas/commands/fit.sh"
 
-  run eidolons spectra --help
+  run eidolons atlas --help
   [ "$status" -eq 0 ]
-  [[ "$output" =~ Available\ subcommands\ for\ spectra ]]
+  [[ "$output" =~ Available\ subcommands\ for\ atlas ]]
   [[ "$output" =~ fit ]]
 }
 
 @test "dispatch_eidolon: dispatches to subcommand script with pass-through args" {
-  mkdir -p ".eidolons/spectra/commands"
-  cat > ".eidolons/spectra/commands/fit.sh" <<'EOF'
+  mkdir -p ".eidolons/atlas/commands"
+  cat > ".eidolons/atlas/commands/fit.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "fit ran: $*"
 EOF
-  chmod +x ".eidolons/spectra/commands/fit.sh"
+  chmod +x ".eidolons/atlas/commands/fit.sh"
 
-  run eidolons spectra fit --some-flag value
+  run eidolons atlas fit --some-flag value
   [ "$status" -eq 0 ]
   [[ "$output" =~ fit\ ran:\ --some-flag\ value ]]
 }
 
 @test "dispatch_eidolon: unknown subcommand for known eidolon errors actionably" {
-  mkdir -p ".eidolons/spectra/commands"
-  cat > ".eidolons/spectra/commands/fit.sh" <<'EOF'
+  mkdir -p ".eidolons/atlas/commands"
+  cat > ".eidolons/atlas/commands/fit.sh" <<'EOF'
 #!/usr/bin/env bash
 echo "ok"
 EOF
-  chmod +x ".eidolons/spectra/commands/fit.sh"
+  chmod +x ".eidolons/atlas/commands/fit.sh"
 
-  run eidolons spectra not-a-subcommand
+  run eidolons atlas not-a-subcommand
   [ "$status" -ne 0 ]
   [[ "$output" =~ no\ subcommand ]]
   [[ "$output" =~ --help ]]

@@ -8,7 +8,7 @@ exposes an override for a display name, task title, or visible task description:
 Example: `Vivi [Sol 6.1 | Medium] - Implementing Pokéball Experience`.
 
 Use the roster's `display_name`, preserving case and punctuation (for example,
-`ATLAS`, `Vivi`, `APIVR-Δ`). Generated agent adapters supply this identity.
+`ATLAS`, `Vivi`, `RAMZA`). Generated agent adapters supply this identity.
 For an unregistered package, use its manifest methodology, then its slug.
 Task is a concise, specific description of the work; never leave `<Task>` literal.
 

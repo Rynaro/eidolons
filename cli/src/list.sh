@@ -59,16 +59,19 @@ case "$MODE" in
 
   installed)
     [[ -f "$PROJECT_MANIFEST" ]] || die "No eidolons.yaml here. Use 'eidolons list --available' or run 'eidolons init'."
+    require_no_retired_eidolons || true
     printf "${BOLD}%-10s %-12s %s${RESET}\n" "NAME" "VERSION" "TARGET"
     if [[ -f "$PROJECT_LOCK" ]]; then
       yaml_to_json "$PROJECT_LOCK" | jq -r '.members[]? | [.name, .version, .target] | @tsv' \
         | while IFS=$'\t' read -r n ver target; do
+            retired_eidolon_replacement "$n" >/dev/null && continue
             printf "%-10s %-12s %s\n" "$n" "$ver" "$target"
           done
     else
       info "No eidolons.lock yet — run 'eidolons sync'"
       yaml_to_json "$PROJECT_MANIFEST" | jq -r '.members[] | [.name, .version, "(not installed)"] | @tsv' \
         | while IFS=$'\t' read -r n ver target; do
+            retired_eidolon_replacement "$n" >/dev/null && continue
             printf "%-10s %-12s %s\n" "$n" "$ver" "$target"
           done
     fi

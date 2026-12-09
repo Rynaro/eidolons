@@ -8,7 +8,7 @@
 #   eidolons eval routing [--suite public|holdout|all] [--validate-suite]
 #                         [--min N] [--json] [--verbose]
 #
-# ROUTING is fully automated because the kernel (`eidolons run`) is DETERMINISTIC
+# ROUTING is fully automated because the kernel (`eidolons run --preview`) is DETERMINISTIC
 # (I-C6): no LLM, no human, reproducible. The harness NEVER embeds a model and
 # NEVER uses an LLM-judge — it grades the kernel's structured output against
 # Eidolons-authored GROUND TRUTH (evals/routing-suite.yaml), the same
@@ -31,7 +31,7 @@ eidolons eval — measure the Eidolons against labelled ground truth (no LLM)
 
 Usage: eidolons eval <routing|quality|swe|compliance|baseline> [OPTIONS]
 
-routing     Run the DETERMINISTIC routing benchmark: drive 'eidolons run' against
+routing     Run the DETERMINISTIC routing benchmark: drive 'eidolons run --preview' against
             evals/routing-suite.yaml and score per-category accuracy + cost.
 quality     HUMAN-IN-THE-LOOP contract-conformance quality benchmark (emit a mission,
             run the Eidolon, grade the saved output; pass^k). See
@@ -160,7 +160,7 @@ while IFS= read -r task; do
   [[ "$(printf '%s' "$task" | jq -r '.ctx.prior_failure // false')" == "true" ]] && flags+=(--prior-failure)
 
   # bash 3.2 + set -u safe empty-array expansion.
-  artifact="$(bash "$SELF_DIR/run.sh" "$prompt" ${flags[@]+"${flags[@]}"} --json 2>/dev/null || echo '{}')"
+  artifact="$(bash "$SELF_DIR/run.sh" "$prompt" ${flags[@]+"${flags[@]}"} --preview --json 2>/dev/null || echo '{}')"
 
   graded="$(jq -nc \
     --argjson task "$task" --argjson a "$artifact" '

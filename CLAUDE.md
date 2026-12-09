@@ -6,7 +6,7 @@ The canonical Eidolons routing contract is [EIDOLONS.md](./EIDOLONS.md). This fi
 
 ## What this repo is
 
-This is the **Eidolons nexus** — the registry and CLI orchestrator for a team of AI agents (ATLAS, SPECTRA, APIVR-Δ, IDG, FORGE). It is **not** itself an Eidolon. Each Eidolon lives in its own public repo (`Rynaro/ATLAS`, `Rynaro/SPECTRA`, etc.) and is independently installable, versioned, and self-contained. The nexus only coordinates: it publishes the roster, ships the `eidolons` CLI, and defines how members compose.
+This is the **Eidolons nexus** — the registry and CLI orchestrator for a team of AI agents (ATLAS, RAMZA, Vivi, IDG, FORGE). It is **not** itself an Eidolon. Each Eidolon lives in its own public repo (`Rynaro/ATLAS`, `Rynaro/Ramza`, etc.) and is independently installable, versioned, and self-contained. The nexus only coordinates: it publishes the roster, ships the `eidolons` CLI, and defines how members compose.
 
 The four-layer model is load-bearing — changes stay inside a layer whenever possible (see `docs/architecture.md`):
 
@@ -65,7 +65,7 @@ macOS ships bash 3.2 as the system shell, and users run the CLI through it. Avoi
 - **Per-Eidolon `install.sh` writes only to cwd.** The nexus CLI writes to `$EIDOLONS_HOME` and cwd; per-Eidolon installers get cwd only. See the table in `docs/architecture.md` §"Security model".
 - **Roster entries drive CI.** The matrix in `.github/workflows/roster-health.yml` hardcodes the Eidolon names — adding a new member means updating both `roster/index.yaml` and the matrix. `in_construction` status skips the EIIS conformance check.
 - **Install target is `./.eidolons/<member>/`** (dot-prefixed, hidden). This moved from a visible directory in commit `3540ca2`; don't regress to a top-level `eidolons/` target.
-- **Canonical repo casing matters.** `source.repo` values in the roster must match GitHub's canonical casing (`Rynaro/APIVR-Delta`, not `rynaro/apivr-delta`) — the clone works either way but the manifest is used as an identity key downstream. Commit `67949f7` locked this in.
+- **Canonical repo casing matters.** `source.repo` values in the roster must match GitHub's canonical casing (`Rynaro/Vivi`, not `rynaro/vivi`) — the clone works either way but the manifest is used as an identity key downstream. Commit `67949f7` locked this in.
 
 ## Roster changes
 
@@ -73,7 +73,7 @@ macOS ships bash 3.2 as the system shell, and users run the CLI through it. Avoi
 
 When a shipped Eidolon publishes a new version, the path is: update the Eidolon's own repo + tag → bump `versions.latest` and `versions.pins.stable` here → merge → nightly `roster-health` catches any upstream regression.
 
-This version-bump flow is the most frequent change in this repo — the majority of recent commits are `fix(roster): publish <EIDOLON> vX.Y.Z`. Follow the branch convention `fix/roster-<eidolon>-<version>` (e.g. `fix/roster-spectra-4-2-8`) and land it through a PR; direct pushes to `main` are not the pattern here. CHANGELOG.md gets a matching entry.
+This version-bump flow is the most frequent change in this repo — the majority of recent commits are `fix(roster): publish <EIDOLON> vX.Y.Z`. Follow the branch convention `fix/roster-<eidolon>-<version>` (e.g. `fix/roster-ramza-1-1-0`) and land it through a PR; direct pushes to `main` are not the pattern here. CHANGELOG.md gets a matching entry.
 
 ## Cortex
 
@@ -101,7 +101,7 @@ Entry:     `https://github.com/Rynaro/eidolons-esl`
 Spec:      `spec/esl-1.0.md` in that repo
 Schema:    `schema/change.v1.json` (vendorable change manifest)
 
-ESL is the **spec-lifecycle coordination grammar** for Eidolons changes — a right-sizable state machine (`proposed → [deliberated] → in_progress → verified → archived`), a mandatory mechanical **right-sizing gate** (trivial→Kupo/no-spec, lite→one-page, full→full), and a **living-spec/drift contract**. It is a thin grammar over the *existing* Eidolons: it **OWNS** the lifecycle and **DEFERS** artifact schema→SPECTRA, transport→ECL, persistence→CRYSTALIUM, bus→Junction. Sibling spec to ECL/EIIS — ESL governs the spec lifecycle, ECL governs the wire format.
+ESL is the **spec-lifecycle coordination grammar** for Eidolons changes — a right-sizable state machine (`proposed → [deliberated] → in_progress → verified → archived`), a mandatory mechanical **right-sizing gate** (trivial→Kupo/no-spec, lite→one-page, full→full), and a **living-spec/drift contract**. It is a thin grammar over the *existing* Eidolons: it **OWNS** the lifecycle and **DEFERS** artifact schema→RAMZA, transport→ECL, persistence→CRYSTALIUM, bus→Junction. Sibling spec to ECL/EIIS — ESL governs the spec lifecycle, ECL governs the wire format.
 
 **P0 (non-negotiable):** anti-scope — ESL *names* fields and *references* schemas by version, but **NEVER re-declares** a deferred schema/performative/memory-layer; opt-in for v1.0; **maker≠checker** is mechanically enforced on the verify envelope; the right-sizing gate is mechanical (observable signals only), never LLM-discretionary; conformance checker is bash 3.2 compatible (warn/block).
 

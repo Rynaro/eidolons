@@ -379,7 +379,8 @@ yaml_to_json_local() {
 # ─── AC-12: C-4 UserPromptSubmit injected artifact <= 200 tokens ────────────
 
 @test "ups_inject_within_200_tokens" {
-  seed_manifest_ecm_on
+  seed_routing_members claude-code vivi
+  printf 'context: {enabled: true}\n' >> eidolons.yaml
   setup_fake_eidolons_bin
   # A readable transcript gives the meter a real (non-unknown) zone.
   dd if=/dev/zero of=transcript.jsonl bs=1 count=400000 2>/dev/null
@@ -538,7 +539,8 @@ EOF
 # ─── AC-CDX-4: codex UserPromptSubmit meter/policy line parity ──────────────
 
 @test "AC-CDX-4: codex UserPromptSubmit carries the Context: zone= meter/policy line" {
-  seed_manifest_ecm_on
+  seed_routing_members codex vivi
+  printf 'context: {enabled: true}\n' >> eidolons.yaml
   setup_fake_eidolons_bin
   dd if=/dev/zero of=transcript.jsonl bs=1 count=400000 2>/dev/null
   stdin_json="$(jq -n --arg p "implement the authentication flow" --arg tp "$PWD/transcript.jsonl" '{prompt:$p, transcript_path:$tp}')"
@@ -731,7 +733,7 @@ SHIM
 }
 
 @test "ECM project: false disables all runtime hooks even when a shim is still installed" {
-  seed_manifest
+  seed_routing_members codex vivi
   printf 'context:\n  enabled: false\n' >> eidolons.yaml
   setup_fake_eidolons_bin
   seed_cortex_min

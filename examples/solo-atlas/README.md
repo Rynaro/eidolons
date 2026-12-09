@@ -69,13 +69,13 @@ ATLAS runs its 5-phase cycle (`A→T→L→A→S`) and produces a `scout-report.
 When you're ready to plan changes:
 
 ```bash
-eidolons add spectra
+eidolons add ramza
 ```
 
-The new member installs alongside ATLAS. The scout report you already have becomes a valid upstream for SPECTRA — the handoff works immediately.
+The new member installs alongside ATLAS. The scout report you already have becomes a valid upstream for RAMZA — the handoff works immediately.
 
 ## Why solo
 
-Partial-team deployment is a first-class configuration, not a degraded mode. ATLAS was designed to be useful on its own. The handoff contracts to SPECTRA and APIVR-Δ are optional outputs — ATLAS doesn't need them to work.
+Partial-team deployment is a first-class configuration, not a degraded mode. ATLAS was designed to be useful on its own. The handoff contracts to RAMZA and Vivi are optional outputs — ATLAS doesn't need them to work.
 
 See [`../../methodology/composition.md`](../../methodology/composition.md) §3 for the full partial-deployment guide.

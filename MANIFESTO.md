@@ -64,9 +64,7 @@ The Eidolons are opinionated. They are also humble about where the evidence is t
 |---------|------|--------|
 | **ATLAS** | Scout — read-only codebase intelligence | shipped |
 | **RAMZA** | Planner (default) — mechanized, gate-enforced specifications | shipped |
-| **SPECTRA** | Planner (opt-in fallback) — prose-methodology specifications | shipped |
 | **Vivi** | Coder (default) — loop-native brownfield implementation | shipped |
-| **APIVR-Δ** | Coder (opt-in fallback) — conservative non-loop implementation | shipped |
 | **IDG** | Scriber — documentation synthesis | shipped |
 | **FORGE** | Reasoner — deep reasoning, trade-offs, counterfactuals | shipped |
 | **VIGIL** | Debugger — forensic root-cause attribution | shipped |

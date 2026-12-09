@@ -49,8 +49,8 @@ For each member, the install:
    ```markdown
    ## Eidolons
    - @.eidolons/atlas/agent.md
-   - @.eidolons/spectra/agent.md
-   - @.eidolons/apivr/agent.md
+   - @.eidolons/ramza/agent.md
+   - @.eidolons/vivi/agent.md
    - @.eidolons/idg/agent.md
    ```
 
@@ -69,18 +69,18 @@ members:
   - name: atlas
     version: "^1.0.0"
     source: github:Rynaro/ATLAS
-  - name: spectra
-    version: "^4.2.0"
-    source: github:Rynaro/SPECTRA
-  - name: apivr
-    version: "^3.0.0"
-    source: github:Rynaro/APIVR-Delta
+  - name: ramza
+    version: "^1.1.0"
+    source: github:Rynaro/Ramza
+  - name: vivi
+    version: "^1.4.0"
+    source: github:Rynaro/Vivi
   - name: idg
     version: "^1.1.0"
     source: github:Rynaro/IDG
 
 composition:
-  pipeline: [atlas, spectra, apivr, idg]
+  pipeline: [atlas, ramza, vivi, idg]
 ```
 
 ## Verify
@@ -100,8 +100,8 @@ Manifest + lock
 
 Installed members
   ✓ atlas installed with valid manifest
-  ✓ spectra installed with valid manifest
-  ✓ apivr installed with valid manifest
+  ✓ ramza installed with valid manifest
+  ✓ vivi installed with valid manifest
   ✓ idg installed with valid manifest
 
 Host wiring
@@ -117,10 +117,10 @@ Host wiring
 @atlas — map the current password-reset flow. Decision target: module list + the
 OTP/token handling surface + test coverage map.
 
-@spectra — given ATLAS's report, plan "add TOTP 2FA with backup codes" with
+@ramza — given ATLAS's report, plan "add TOTP 2FA with backup codes" with
 validation gates for PCI compliance.
 
-@apivr — implement SPECTRA's spec.
+@vivi — implement RAMZA's spec.
 
 @idg — chronicle the session and write the ADR for the 2FA decision.
 ```

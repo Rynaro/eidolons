@@ -29,25 +29,22 @@ EOF
   run eidolons init --preset pipeline --hosts claude-code --non-interactive
   # sync will fail due to fake git — that is expected. Manifest must be written.
   [ -f eidolons.yaml ]
+  [ "$(yq -o=json -I=0 '[.members[].name]' eidolons.yaml)" = '["atlas","ramza","vivi","idg"]' ]
   run cat eidolons.yaml
-  [[ "$output" =~ atlas ]]
-  [[ "$output" =~ spectra ]]
-  [[ "$output" =~ apivr ]]
-  [[ "$output" =~ idg ]]
   [[ "$output" =~ version:\ 1 ]]
   [[ "$output" =~ hosts: ]]
   [[ "$output" =~ shared_dispatch:\ false ]]
 }
 
-@test "init: --members atlas,spectra writes explicit members" {
+@test "init: --members atlas,ramza writes explicit members" {
   setup_fake_git
-  run eidolons init --members atlas,spectra --hosts claude-code --non-interactive
+  run eidolons init --members atlas,ramza --hosts claude-code --non-interactive
   [ -f eidolons.yaml ]
   grep -q '^  - name: atlas' eidolons.yaml
-  grep -q '^  - name: spectra' eidolons.yaml
+  grep -q '^  - name: ramza' eidolons.yaml
   # Members not listed must not appear as entries (comment hint can still mention them).
   ! grep -q '^  - name: idg' eidolons.yaml
-  ! grep -q '^  - name: apivr' eidolons.yaml
+  ! grep -q '^  - name: vivi' eidolons.yaml
 }
 
 @test "init: --non-interactive without --hosts fails when no hosts are auto-detected" {
@@ -352,15 +349,15 @@ members:
     resolved: "github:Rynaro/ATLAS@test"
     target: "./.eidolons/atlas"
     hosts_wired: ["claude-code"]
-  - name: spectra
+  - name: ramza
     version: "4.3.3"
-    resolved: "github:Rynaro/SPECTRA@test"
-    target: "./.eidolons/spectra"
+    resolved: "github:Rynaro/Ramza@test"
+    target: "./.eidolons/ramza"
     hosts_wired: ["claude-code"]
-  - name: apivr
+  - name: vivi
     version: "2.1.0"
-    resolved: "github:Rynaro/APIVR-Delta@test"
-    target: "./.eidolons/apivr"
+    resolved: "github:Rynaro/Vivi@test"
+    target: "./.eidolons/vivi"
     hosts_wired: ["claude-code"]
   - name: idg
     version: "1.4.0"
@@ -445,7 +442,7 @@ EOF
   "
   [ "$status" -eq 0 ]
   [[ "$output" =~ atlas ]]
-  [[ "$output" =~ spectra ]]
+  [[ "$output" =~ ramza ]]
   [[ "$output" =~ "PARTY ROSTER" ]]
   [[ "$output" =~ "6" ]]
 }

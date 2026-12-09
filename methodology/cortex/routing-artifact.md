@@ -7,7 +7,9 @@ pipeline.
 ## Schema
 
 ```yaml
-selected: [<eidolon>, ...]           # Eidolon(s) to dispatch
+routing_mode: project | preview      # Project dispatch or full-catalogue simulation
+routing_hosts: [<host>, ...]           # Hosts that can discover the entire route
+selected: [<eidolon>, ...]            # Ordered dispatch or simulated selection
 tier: standard | trance              # Execution tier
 chain:                               # For multi-step chains
   - eidolon: <name>
@@ -25,7 +27,9 @@ refusal_rerouting: <bool>            # True if rerouted due to refusal
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `selected` | Yes | Array of Eidolon names selected for dispatch |
+| `routing_mode` | CLI | `project` for installed-agent routing, `preview` for simulation |
+| `routing_hosts` | CLI | Hosts with every selected agent available. Empty for preview or clarification |
+| `selected` | Yes | Ordered Eidolon names for the route |
 | `tier` | Yes | `standard` (default) or `trance` (gated escalation) |
 | `chain` | When multi-step | Ordered steps for chain execution |
 | `model_tier_per_step` | When chain | Model capability tier per step |
@@ -33,14 +37,24 @@ refusal_rerouting: <bool>            # True if rerouted due to refusal
 | `assumptions` | No | List of assumptions the routing relied on |
 | `clarification_request` | When underspecified | 1–3 clarifying questions |
 | `refusal_rerouting` | No | True if top Eidolon refused and rerouted |
-| `route_contract` | CLI | Requested, forbidden and authorized operations, enforcement mode and capability receipt reference |
+| `route_contract` | CLI | Requested, forbidden and authorized operations, scoped write constraints, enforcement mode and capability receipt reference |
+| `unavailable_eidolons` | When required agents are unavailable | Members whose absence prevents dispatch on the requested host or in the project |
 
 The host must enforce the contract. A selected member, receipt or model tier
 cannot authorize a write. A read-only audit can request a suggested patch in
-the response without allowing file edits. For a local edit with “do not
-commit”, the hook preserves the commit restriction separately. The kernel
-uses English phrases and clause boundaries, so ambiguous prompts still need
-host judgment. `--json` retains decision details that the compact hook omits.
+the response while keeping file edits forbidden. The hook carries `write_constraints`
+such as “only edit src/Retry.py” and “keep the public API unchanged” into the
+delegation. `operation_preconditions` records explicit approval conditions with
+the withheld operation and the original condition. The kernel uses English
+phrases and clause boundaries, so ambiguous
+prompts still need host judgment. `--json` retains the full decision.
+
+Project routes require agreement between the project's manifest, lock, installed
+package and host discovery adapter. Every step in a chain must be available on
+the same host. A known host is supplied by `--host` or by the prompt hook.
+`eidolons run --preview` ranks the full catalogue for inspection and evaluation.
+Preview artifacts have an empty `routing_hosts` array and are ineligible for
+delegation or execution telemetry.
 
 ## Examples
 

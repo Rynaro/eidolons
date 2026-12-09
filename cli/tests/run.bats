@@ -29,7 +29,7 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── V1 — pure-discovery prompt → ATLAS standard, confidence ≥ 0.8 ──────────────
 @test "V1: 'map the auth flow' → ATLAS standard (conf ≥ 0.8)" {
-  run eidolons run "map the auth flow" --json
+  run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "dispatch" ]
   [ "$(_field '.selected[0]')" = "atlas" ]
@@ -39,7 +39,7 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── V2 — large surface + TRANCE token → trance tier ───────────────────────────
 @test "V2: large surface + --trance → trance tier" {
-  run eidolons run "map the entire monorepo data layer" --surface-modules 9 --trance --json
+  run eidolons run --preview "map the entire monorepo data layer" --surface-modules 9 --trance --json
   [ "$status" -eq 0 ]
   [ "$(_field '.selected[0]')" = "atlas" ]
   [ "$(_field '.tier')" = "trance" ]
@@ -47,7 +47,7 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── V3 — discovery + spec verbs co-occur → ATLAS → RAMZA chain ────────────────
 @test "V3: spec + unknown call graph → ATLAS→RAMZA chain" {
-  run eidolons run "I need a spec for refactoring the dispatcher; I don't know the call graph yet" --json
+  run eidolons run --preview "I need a spec for refactoring the dispatcher; I don't know the call graph yet" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "chain" ]
   [ "$(_field '.selected[0]')" = "atlas" ]
@@ -56,7 +56,7 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── V4 — brownfield bug fix → Vivi (default coder); "flowmap" must NOT hit ATLAS ──
 @test "V4: fix off-by-one in flowmap_resolve routes to Vivi (no false ATLAS match)" {
-  run eidolons run "Fix the off-by-one in flowmap_resolve" --json
+  run eidolons run --preview "Fix the off-by-one in flowmap_resolve" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "dispatch" ]
   [ "$(_field '.selected[0]')" = "vivi" ]
@@ -66,7 +66,7 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── V6 — hard decision, no code → FORGE ───────────────────────────────────────
 @test "V6: 'should we use X or Y' → FORGE single dispatch" {
-  run eidolons run "Should we route via the hierarchical supervisor or a single-router?" --json
+  run eidolons run --preview "Should we route via the hierarchical supervisor or a single-router?" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "dispatch" ]
   [ "$(_field '.selected[0]')" = "forge" ]
@@ -74,7 +74,7 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── V8 — design + implement → RAMZA → Vivi chain ──────────────────────────────
 @test "V8: design and implement the --json flag routes to RAMZA then Vivi chain" {
-  run eidolons run "design and implement the --json flag for doctor" --json
+  run eidolons run --preview "design and implement the --json flag for doctor" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "chain" ]
   [ "$(_field '.selected[0]')" = "ramza" ]
@@ -83,14 +83,14 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── V9 — stack trace → VIGIL fast-path ────────────────────────────────────────
 @test "V9: stack trace / repeat failure → VIGIL" {
-  run eidolons run "got a stack trace, still failing after retry in the worker" --json
+  run eidolons run --preview "got a stack trace, still failing after retry in the worker" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.selected[0]')" = "vigil" ]
 }
 
 # ── V11 — named Eidolon would refuse → reroute (refusal immutability) ──────────
 @test "V11: ATLAS please patch this file triggers refusal reroute to Vivi (default coder)" {
-  run eidolons run "ATLAS, please patch this file" --json
+  run eidolons run --preview "ATLAS, please patch this file" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "refusal_reroute" ]
   [ "$(_field '.refusal_rerouting')" = "true" ]
@@ -101,7 +101,7 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── V12 — abstain / clarify rather than guess ─────────────────────────────────
 @test "V12: 'do the thing' → clarification_request, no dispatch" {
-  run eidolons run "do the thing" --json
+  run eidolons run --preview "do the thing" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "clarify" ]
   [ "$(echo "$output" | jq -r '.selected | length')" = "0" ]
@@ -110,27 +110,27 @@ _field() { echo "$output" | jq -r "$1"; }
 
 # ── TRANCE-never-default invariant (Step 4 / Cost ceiling) ────────────────────
 @test "tier: TRANCE never default — large surface WITHOUT a stakes flag stays standard" {
-  run eidolons run "map the auth flow" --surface-modules 9 --json
+  run eidolons run --preview "map the auth flow" --surface-modules 9 --json
   [ "$status" -eq 0 ]
   [ "$(_field '.tier')" = "standard" ]
 }
 
 @test "tier: a plain dispatch is always standard tier" {
-  run eidolons run "map the auth flow" --json
+  run eidolons run --preview "map the auth flow" --json
   [ "$(_field '.tier')" = "standard" ]
 }
 
 # ── Determinism (I-C6): same prompt + same data ⇒ same routing ────────────────
 @test "I-C6: routing is deterministic (byte-identical on repeat)" {
-  run eidolons run "design and implement the --json flag for doctor" --json
+  run eidolons run --preview "design and implement the --json flag for doctor" --json
   first="$output"
-  run eidolons run "design and implement the --json flag for doctor" --json
+  run eidolons run --preview "design and implement the --json flag for doctor" --json
   [ "$first" = "$output" ]
 }
 
 # ── prior-failure context → VIGIL (V5 failed-attempt-recovery) ────────────────
 @test "V5: --prior-failure re-routes a re-prompted fix toward VIGIL" {
-  run eidolons run "fix it again" --prior-failure --json
+  run eidolons run --preview "fix it again" --prior-failure --json
   [ "$status" -eq 0 ]
   [ "$(_field '.selected[0]')" = "vigil" ]
 }
@@ -140,7 +140,7 @@ _field() { echo "$output" | jq -r "$1"; }
 # .model_tier). model_tier_per_step in the artifact carries tier ladder values.
 
 @test "run: model_tier_per_step is present in --json artifact" {
-  run eidolons run "map the auth flow" --json
+  run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
   local mtp
   mtp="$(_field '.model_tier_per_step')"
@@ -148,7 +148,7 @@ _field() { echo "$output" | jq -r "$1"; }
 }
 
 @test "run: model_tier_per_step values are ladder words (not binary speed/reasoning)" {
-  run eidolons run "map the auth flow" --json
+  run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
   local mtp
   mtp="$(_field '.model_tier_per_step | join(",")')"
@@ -158,7 +158,7 @@ _field() { echo "$output" | jq -r "$1"; }
 }
 
 @test "run: atlas dispatch produces standard tier in model_tier_per_step" {
-  run eidolons run "map the auth flow" --json
+  run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
   # atlas has suggested_tier: standard
   local tier
@@ -167,7 +167,7 @@ _field() { echo "$output" | jq -r "$1"; }
 }
 
 @test "run: ramza dispatch produces deep tier in model_tier_per_step" {
-  run eidolons run "spec out the requirements" --json
+  run eidolons run --preview "spec out the requirements" --json
   [ "$status" -eq 0 ]
   # ramza (default planner) has suggested_tier: deep; selected may be ramza
   local sel
@@ -184,7 +184,7 @@ _field() { echo "$output" | jq -r "$1"; }
   # $R.eidolons[$st].model_tier directly off the RAW routing-YAML entry (which
   # only ever has .suggested_tier), yielding [null, null, ...] for every chain.
   # 'atlas, ramza, vivi, idg' co-triggers the plan-before-build chain.
-  run eidolons run "map the codebase, spec the change, then implement it" --json
+  run eidolons run --preview "map the codebase, spec the change, then implement it" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "chain" ]
   [ "$(_field '.selected | join(",")')" = "atlas,ramza,vivi,idg" ]
@@ -220,7 +220,7 @@ YAML
 @test "V15: two coders → a bare coder verb routes to the default_for_class member (Vivi)" {
   local custom="$BATS_TEST_TMPDIR/two-coder-default"
   _two_coder_routing_fixture "$custom"
-  EIDOLONS_NEXUS="$custom" run eidolons run "implement the widget" --json
+  EIDOLONS_NEXUS="$custom" run eidolons run --preview "implement the widget" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.decision')" = "dispatch" ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "vivi" ]
@@ -229,7 +229,7 @@ YAML
 @test "V15: naming the apivr fallback overrides the default → routes to apivr (opt-in)" {
   local custom="$BATS_TEST_TMPDIR/two-coder-named"
   _two_coder_routing_fixture "$custom"
-  EIDOLONS_NEXUS="$custom" run eidolons run "apivr implement the widget" --json
+  EIDOLONS_NEXUS="$custom" run eidolons run --preview "apivr implement the widget" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "apivr" ]
 }
@@ -265,7 +265,7 @@ members:
   - name: apivr
     version: "^1.0.0"
 EOF
-  EIDOLONS_NEXUS="$custom" run eidolons run "implement the widget" --json
+  EIDOLONS_NEXUS="$custom" run eidolons run --preview "implement the widget" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.decision')" = "dispatch" ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "apivr" ]
@@ -282,7 +282,7 @@ members:
   - name: apivr
     version: "^1.0.0"
 EOF
-  EIDOLONS_NEXUS="$custom" run eidolons run "implement the widget" --json
+  EIDOLONS_NEXUS="$custom" run eidolons run --preview "implement the widget" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.decision')" = "dispatch" ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "apivr" ]
@@ -299,7 +299,7 @@ members:
   - name: vivi
     version: "^1.0.0"
 EOF
-  EIDOLONS_NEXUS="$custom" run eidolons run "implement the widget" --json
+  EIDOLONS_NEXUS="$custom" run eidolons run --preview "implement the widget" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.decision')" = "dispatch" ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "vivi" ]
@@ -316,7 +316,7 @@ members:
   - name: vivi
     version: "^1.0.0"
 EOF
-  EIDOLONS_NEXUS="$custom" run eidolons run "vivi implement the widget" --json
+  EIDOLONS_NEXUS="$custom" run eidolons run --preview "vivi implement the widget" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "vivi" ]
 }
@@ -328,14 +328,14 @@ EOF
 # artifact JSON — no existing field is removed or renamed.
 
 @test "W2-1: vivi dispatch artifact carries degraded_mode=fanout" {
-  run eidolons run "implement the widget" --json
+  run eidolons run --preview "implement the widget" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.selected[0]')" = "vivi" ]
   [ "$(_field '.degraded_mode')" = "fanout" ]
 }
 
 @test "W2-2: chain artifact carries degraded_mode_per_step aligned with .chain (nulls where unset)" {
-  run eidolons run "map the codebase, spec the change, then implement it" --json
+  run eidolons run --preview "map the codebase, spec the change, then implement it" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "chain" ]
   [ "$(_field '.selected | join(",")')" = "atlas,ramza,vivi,idg" ]
@@ -349,7 +349,7 @@ EOF
 }
 
 @test "W2-3: kupo dispatch surfaces the escalation object verbatim" {
-  run eidolons run "fix the import in auth.py" --json
+  run eidolons run --preview "fix the import in auth.py" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.selected[0]')" = "kupo" ]
   [ "$(_field '.escalation.on_fail')" = "reroute" ]
@@ -358,7 +358,7 @@ EOF
 }
 
 @test "W2-4: TRANCE-tier route carries model_tier_lead=deep + model_tier_workers=light" {
-  run eidolons run "map the entire monorepo data layer" --surface-modules 9 --trance --json
+  run eidolons run --preview "map the entire monorepo data layer" --surface-modules 9 --trance --json
   [ "$status" -eq 0 ]
   [ "$(_field '.tier')" = "trance" ]
   [ "$(_field '.model_tier_lead')" = "deep" ]
@@ -386,7 +386,7 @@ members:
   - name: apivr
     version: "^1.0.0"
 EOF
-  EIDOLONS_NEXUS="$custom" run eidolons run "implement the widget" --json
+  EIDOLONS_NEXUS="$custom" run eidolons run --preview "implement the widget" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.decision')" = "dispatch" ]
   [ "$(echo "$output" | jq -r '.selected[0]')" = "apivr" ]
@@ -394,9 +394,131 @@ EOF
 }
 
 @test "W2-6: regression — an eidolon without the new keys emits degraded_mode=null and no escalation" {
-  run eidolons run "map the auth flow" --json
+  run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.selected[0]')" = "atlas" ]
   [ "$(_field '.degraded_mode')" = "null" ]
   [ "$(_field '.escalation')" = "null" ]
+}
+
+@test "run: standalone preview has no executable hosts, hook instructions, or execution records" {
+  run eidolons run "fix the retry bug" --json
+  [ "$status" -eq 0 ]
+  jq -e '.routing_mode == "project" and .decision == "clarify" and
+    .selected == [] and .unavailable_eidolons == ["vivi"] and .routing_hosts == []' <<< "$output"
+
+  export EIDOLONS_TELEMETRY=1 EIDOLONS_LEDGER=1
+  run eidolons run --preview "fix the retry bug" --json
+  [ "$status" -eq 0 ]
+  jq -e '.routing_mode == "preview" and .decision == "dispatch" and
+    .selected == ["vivi"] and .routing_hosts == []' <<< "$output"
+  [ ! -d "$EIDOLONS_HOME/telemetry/.dispatch" ]
+  [ ! -d ".eidolons/.ledger/routes" ]
+
+  run eidolons run --hook codex --preview "fix the retry bug"
+  [ "$status" -ne 0 ]
+  [[ "$output" != *'hookSpecificOutput'* ]]
+}
+
+@test "run: manifest, lock, canonical persona and actual host discovery are all required" {
+  seed_routing_members claude-code,codex vivi
+  run eidolons run --host codex "fix the retry bug" --json
+  [ "$status" -eq 0 ]
+  jq -e '.decision == "dispatch" and .selected == ["vivi"] and .routing_hosts == ["codex"]' <<< "$output"
+
+  mv .codex/agents/vivi.toml .codex/agents/vivi.md
+  run eidolons run --host codex "fix the retry bug" --json
+  jq -e '.decision == "clarify" and .unavailable_eidolons == ["vivi"]' <<< "$output"
+  run eidolons run "fix the retry bug" --json
+  jq -e '.decision == "dispatch" and .routing_hosts == ["claude-code"]' <<< "$output"
+
+  mv .eidolons/vivi/PERSONA.md .eidolons/vivi/persona.disabled
+  run eidolons run --host claude-code "fix the retry bug" --json
+  jq -e '.decision == "clarify" and .unavailable_eidolons == ["vivi"]' <<< "$output"
+  mv .eidolons/vivi/persona.disabled .eidolons/vivi/PERSONA.md
+
+  mv eidolons.lock lock.disabled
+  run eidolons run --host claude-code "fix the retry bug" --json
+  jq -e '.decision == "clarify" and .unavailable_eidolons == ["vivi"]' <<< "$output"
+  mv lock.disabled eidolons.lock
+  mv eidolons.yaml manifest.disabled
+  run eidolons run --host claude-code "fix the retry bug" --json
+  jq -e '.decision == "clarify" and .unavailable_eidolons == ["vivi"]' <<< "$output"
+}
+
+@test "run: all generated discovery formats qualify, including Copilot and OpenCode" {
+  local host
+  seed_routing_members claude-code,codex,copilot,cursor,opencode atlas
+  jq -n '{name:"atlas",methodology:"ATLAS",skills:{},entrypoints:{persona:"PERSONA.md",spec:"SPEC.md"}}' > .eidolons/atlas/manifest.json
+  run bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code,codex,copilot,cursor,opencode' _ "$EIDOLONS_ROOT"
+  [ "$status" -eq 0 ]
+  for host in claude-code codex copilot cursor opencode; do
+    run eidolons run --host "$host" "map the auth flow" --json
+    [ "$status" -eq 0 ]
+    jq -e --arg host "$host" '.selected == ["atlas"] and .routing_hosts == [$host]' <<< "$output"
+  done
+  rm .cursor/agents/atlas.md
+  [ -f .cursor/rules/atlas.mdc ]
+  run eidolons run --host cursor "map the auth flow" --json
+  jq -e '.decision == "clarify" and .selected == []' <<< "$output"
+}
+
+@test "run: an explicit missing or retired agent cannot be replaced silently" {
+  seed_routing_members codex vivi kupo spectra apivr
+  run eidolons run "Use RAMZA to plan the migration" --json
+  jq -e '.decision == "clarify" and .selected == [] and .unavailable_eidolons == ["ramza"]' <<< "$output"
+  run eidolons run "SPECTRA, plan the migration" --json
+  jq -e '.decision == "clarify" and .selected == [] and .unavailable_eidolons == ["spectra"]' <<< "$output"
+  run eidolons run "Have APIVR-Δ implement the worker" --json
+  jq -e '.decision == "clarify" and .selected == [] and .unavailable_eidolons == ["apivr"]' <<< "$output"
+  run eidolons run "APIVR-Delta, implement the worker" --json
+  jq -e '.decision == "clarify" and .selected == [] and .unavailable_eidolons == ["apivr"]' <<< "$output"
+  run eidolons run "Fix the spectra adapter in cli/src/lib.sh" --json
+  jq -e '.selected == ["vivi"]' <<< "$output"
+  run eidolons run "Migrate SPECTRA and APIVR references in the docs" --json
+  jq -e '.selected == ["vivi"]' <<< "$output"
+}
+
+@test "run: a full chain requires every adapter on one host" {
+  seed_routing_members claude-code,codex atlas ramza vivi idg
+  mkdir -p src/auth
+  cd src/auth
+  local prompt="map the auth flow, plan the patch, and implement it"
+  run eidolons run "$prompt" --json
+  jq -e '.selected == ["atlas","ramza","vivi","idg"] and
+    .routing_hosts == ["claude-code","codex"]' <<< "$output"
+
+  rm ../../.codex/agents/idg.toml
+  run eidolons run "$prompt" --json
+  jq -e '.decision == "chain" and .routing_hosts == ["claude-code"]' <<< "$output"
+  run eidolons run --host codex "$prompt" --json
+  jq -e '.decision == "clarify" and .selected == [] and .chain == [] and
+    .unavailable_eidolons == ["idg"]' <<< "$output"
+
+  rm ../../.claude/agents/atlas.md
+  run eidolons run "$prompt" --json
+  jq -e '.decision == "clarify" and .selected == [] and .chain == [] and
+    .fallthrough_reason == "no-common-host"' <<< "$output"
+}
+
+@test "run: installed Vivi can handle a localized edit, while a missing escalation is withheld" {
+  seed_routing_members codex vivi
+  run eidolons run "fix the import in auth.py" --json
+  jq -e '.selected == ["vivi"]' <<< "$output"
+
+  seed_routing_members codex kupo
+  run eidolons run "fix the import in auth.py" --json
+  jq -e '.selected == ["kupo"] and .escalation == null' <<< "$output"
+}
+
+@test "run: an actionable fallback requires an installed Gilgamesh" {
+  local prompt="Configure the timeout to 30s in src/server.yaml until the healthcheck returns healthy."
+  seed_routing_members codex atlas
+  run eidolons run "$prompt" --json
+  jq -e '.decision == "clarify" and .selected == [] and .unavailable_eidolons == ["gilgamesh"]' <<< "$output"
+
+  seed_routing_members codex atlas gilgamesh
+  run eidolons run "$prompt" --json
+  jq -e '.selected == ["gilgamesh"] and .routing_hosts == ["codex"] and
+    .fallthrough_reason == "actionable-fallthrough"' <<< "$output"
 }
