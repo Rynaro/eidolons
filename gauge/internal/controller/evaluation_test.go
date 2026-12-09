@@ -1,10 +1,14 @@
 package controller
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Rynaro/eidolons/gauge/internal/contract"
+	"github.com/Rynaro/eidolons/gauge/internal/store"
+	bolt "go.etcd.io/bbolt"
 )
 
 func evalService(t *testing.T) *Service {
@@ -221,6 +225,140 @@ func TestV421T02(t *testing.T) {
 	}
 }
 
+func TestAttemptReportsWithholdUnsupportedAcceptance(t *testing.T) {
+	s := evalService(t)
+	proto := freezeEvalProtocol(t, s, "proto-acceptance", matchedArm("native", contract.ArmNative, contract.NativeControlIdentity))
+	trial, err := s.StartEvaluationTrial(contract.EvaluationTrial{
+		ID: "trial-1", ProtocolID: proto.ID, ProtocolDigest: proto.CanonicalDigest, ArmIDs: []string{"native"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnsureAcceptanceNamespaces(); err != nil {
+		t.Fatal(err)
+	}
+	accRoot(t, s, "task-partial-evidence")
+	pkg := samplePkg("acceptance-suite")
+	if err := s.RegisterAcceptancePackage(pkg); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := s.FreezeCandidate("task-partial-evidence", freezeReq("partial-candidate", "task-partial-evidence", pkg.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(s.storePath(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, failErr := db.PersistCheckReceipt(contract.CheckReceipt{
+		SchemaVersion: contract.AcceptanceSchemaVersion, ID: "failed-check", CheckID: "behavior",
+		Outcome: contract.OutcomeFail, IntegrityGrade: contract.GradeTrustedIntegrity,
+	})
+	_, passErr := db.PersistCheckReceipt(contract.CheckReceipt{
+		SchemaVersion: contract.AcceptanceSchemaVersion, ID: "passing-unit-check", CheckID: "unit",
+		Outcome: contract.OutcomePass, IntegrityGrade: contract.GradeTrustedIntegrity,
+		Provenance: contract.CheckInvocationProvenance{CandidateID: candidate.ID, AcceptanceID: pkg.ID, EnvironmentID: pkg.EnvironmentID},
+	})
+	if closeErr := db.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if failErr != nil || passErr != nil {
+		t.Fatalf("storing check receipts: failure receipt %v, passing receipt %v", failErr, passErr)
+	}
+
+	invalid := []struct{ id, terminal, evidence string }{
+		{"failed", contract.TerminalFailed, ""},
+		{"cancelled", contract.TerminalCancelled, "oracle-pass"},
+		{"abandoned", contract.TerminalAbandoned, "oracle-pass"},
+		{"blank-evidence", contract.TerminalCompleted, " \t"},
+		{"failed-evidence", contract.TerminalCompleted, " failed-check "},
+		{"partial-evidence", contract.TerminalCompleted, "passing-unit-check"},
+	}
+	var historical []contract.EvalAttempt
+	for _, tc := range invalid {
+		a := evalAttempt(proto, "native", contract.ArmNative, "task-"+tc.id, tc.id, tc.terminal, contract.AcceptanceAccepted, 2, nil)
+		a.AcceptanceEvidence = tc.evidence
+		if tc.id == "partial-evidence" {
+			a.EnvironmentRef = pkg.EnvironmentID
+		}
+		if _, err := s.RecordAttempt(a.AttemptRecord); err == nil {
+			t.Fatalf("instrument credited %s", tc.id)
+		}
+		if _, err := s.RecordEvalAttempt(a, false); err == nil {
+			t.Fatalf("evaluation credited %s", tc.id)
+		}
+		historical = append(historical, a)
+	}
+	contradictory := evalAttempt(proto, "native", contract.ArmNative, "task-contradictory", "contradictory", contract.TerminalCompleted, contract.AcceptanceAccepted, 2, nil)
+	contradictory.Cancelled = true
+	if _, err := s.RecordEvalAttempt(contradictory, false); err == nil {
+		t.Fatal("evaluation credited acceptance despite the cancellation flag")
+	}
+	historical = append(historical, contradictory)
+	writeHistoricalAttempts(t, s, historical)
+
+	// A failed attempt retains its cost even after a successful retry of its root.
+	for _, id := range []string{"retry", "repeat"} {
+		a := evalAttempt(proto, "native", contract.ArmNative, "task-failed", id, contract.TerminalCompleted, contract.AcceptanceAccepted, 3, nil)
+		a.CheckingCostKind, a.CheckingCostAmount = contract.CostKnown, knownAmt(1)
+		if _, err := s.RecordEvalAttempt(a, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	instrument, err := s.InstrumentReport(proto.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := instrument.Summary; sum.AttemptCount != 9 || sum.AcceptedDistinctRoots != 1 || sum.CostPerAccepted == nil || *sum.CostPerAccepted != 20 || sum.AcceptanceEvidenceBasis != "recorder_reported_unverified" {
+		t.Fatalf("unexpected instrument summary: %+v", sum)
+	}
+	for _, a := range instrument.Attempts {
+		if a.ID == "retry" || a.ID == "repeat" {
+			continue
+		}
+		if a.Acceptance != contract.AcceptanceNone {
+			t.Errorf("instrument still reports unsupported acceptance for %s", a.ID)
+		}
+		if a.ID == "cancelled" && (a.TerminalState != contract.TerminalCancelled || a.AcceptanceEvidence != "oracle-pass") {
+			t.Errorf("cancelled candidate evidence lost: %+v", a)
+		}
+	}
+	evaluation, err := s.EvaluationReport(trial.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := evaluation.Cost; sum.AttemptCount != 9 || sum.AcceptedDistinctRoots != 1 || sum.CostPerAccepted == nil || *sum.CostPerAccepted != 22 || sum.ZeroAcceptanceCount != 7 || sum.AcceptanceEvidenceBasis != "recorder_reported_unverified" {
+		t.Fatalf("unexpected evaluation summary: %+v", sum)
+	}
+}
+
+// Write records accepted by the historical recorder without using new validation.
+func writeHistoricalAttempts(t *testing.T, s *Service, attempts []contract.EvalAttempt) {
+	t.Helper()
+	db, err := bolt.Open(s.storePath(), 0o600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Update(func(tx *bolt.Tx) error {
+		for _, a := range attempts {
+			key := []byte(a.ProtocolID + "/" + a.ArmID + "/" + a.ID)
+			for bucket, record := range map[string]any{"attempt_records": a.AttemptRecord, "evaluation_attempts": a} {
+				raw, err := json.Marshal(record)
+				if err != nil {
+					return err
+				}
+				if err := tx.Bucket([]byte(bucket)).Put(key, raw); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestV421T03 — holdout isolation; leakage canaries; tuning failures = development.
 func TestV421T03(t *testing.T) {
 	s := evalService(t)
@@ -315,7 +453,7 @@ func TestV421T04(t *testing.T) {
 	}
 }
 
-// TestV421T05 — completion/latency/interventions/quality with uncertainty; recomputation; censored/small; delayed-rework.
+// TestV421T05 — submitted metrics retain uncertainty, digest integrity, and delayed-rework metadata.
 func TestV421T05(t *testing.T) {
 	s := evalService(t)
 	comp := 0.5
@@ -324,26 +462,134 @@ func TestV421T05(t *testing.T) {
 	qual := 0.8
 	m := contract.EvalReportMetrics{
 		SchemaVersion: contract.EvaluationSchemaVersion,
-		ID: "rep-1", TrialID: "trial-r", ProtocolID: "proto-r",
+		ID:            "rep-1", TrialID: "trial-r", ProtocolID: "proto-r",
 		CompletionRate: &comp, RunnableLatencyMS: &runLat, TotalLatencyMS: &totLat,
 		Interventions: 2, InvalidAcceptance: 1, QualityReviewPass: &qual,
 		SampleSize: 4, CensoredCount: 1,
-		DelayedReworkWindow: "7d",
-		RecordedAt: "2026-09-22T18:00:00Z",
+		DelayedReworkWindow:     "7d",
+		RecordedAt:              "2026-09-22T18:00:00Z",
+		IndependentRecomputable: true,
 	}
 	out, e := s.PublishEvalReport(m)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if !out.SmallSample || !out.IndependentRecomputable || out.RecomputationDigest == "" {
+	if !out.SmallSample || out.IndependentRecomputable || out.RecomputationDigest == "" {
 		t.Fatalf("report flags: %+v", out)
 	}
 	again, e := contract.RecomputeReportMetricsDigest(out)
 	if e != nil || again != out.RecomputationDigest {
-		t.Fatalf("independent recomputation mismatch: %s vs %s", again, out.RecomputationDigest)
+		t.Fatalf("metrics digest mismatch: %s vs %s", again, out.RecomputationDigest)
 	}
 	if out.Uncertainty == "" || out.DelayedReworkWindow != "7d" {
 		t.Fatalf("uncertainty/window: %+v", out)
+	}
+}
+
+func TestEvalReportHistoricalDigestAndProvenance(t *testing.T) {
+	s := evalService(t)
+	input := contract.EvalReportMetrics{
+		ID: "historical-report", TrialID: "trial-r", ProtocolID: "proto-r",
+		CompletionRate: knownAmt(0.5), QualityReviewPass: knownAmt(0.8),
+		SampleSize: 4, DelayedReworkWindow: "7d",
+	}
+	report, err := s.PublishEvalReport(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := report
+	legacy.IndependentRecomputable = true
+	updateStoredEvalReport(t, s, legacy, false)
+
+	db, err := s.ensureEvaluationStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, readErr := db.GetEvalReportMetrics(report.ID)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if readErr != nil || read.IndependentRecomputable || read.RecomputationDigest != legacy.RecomputationDigest {
+		t.Fatalf("reading an intact historical report: %+v, %v", read, readErr)
+	}
+	if _, err := s.PublishEvalReport(input); err != nil {
+		t.Fatalf("replaying historical report: %v", err)
+	}
+	updateStoredEvalReport(t, s, legacy, true)
+
+	corrupt := legacy
+	corrupt.CompletionRate = knownAmt(0.7)
+	updateStoredEvalReport(t, s, corrupt, false)
+	db, err = s.ensureEvaluationStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, readErr = db.GetEvalReportMetrics(report.ID)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if readErr == nil || !strings.Contains(readErr.Error(), "metrics digest mismatch") || read.IndependentRecomputable {
+		t.Fatalf("reading a corrupt historical report: %+v, %v", read, readErr)
+	}
+	if _, err := s.PublishEvalReport(input); err == nil || !strings.Contains(err.Error(), "metrics digest mismatch") {
+		t.Fatalf("replaying corrupt historical report: %v", err)
+	}
+	input.ID = "mismatched-digest"
+	input.RecomputationDigest = "incorrect"
+	if _, err := s.PublishEvalReport(input); err == nil || !strings.Contains(err.Error(), "metrics digest mismatch") {
+		t.Fatalf("publishing a report with a bad supplied digest: %v", err)
+	}
+}
+
+func updateStoredEvalReport(t *testing.T, s *Service, report contract.EvalReportMetrics, checkOnly bool) {
+	t.Helper()
+	db, err := bolt.Open(s.storePath(), 0o600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkOnly {
+		if err := db.View(func(tx *bolt.Tx) error {
+			if got := tx.Bucket([]byte("evaluation_reports")).Get([]byte(report.ID)); string(got) != string(raw) {
+				t.Error("reading and replaying changed the stored historical bytes")
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if err := db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket([]byte("evaluation_reports")).Put([]byte(report.ID), raw)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEvalReportBoundsForRates(t *testing.T) {
+	s := evalService(t)
+	for _, tc := range []struct {
+		name                string
+		completion, quality float64
+		valid               bool
+	}{
+		{"endpoints", 0, 1, true},
+		{"negative-completion", -0.01, 0.5, false},
+		{"excess-quality", 0.5, 1.01, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := s.PublishEvalReport(contract.EvalReportMetrics{
+				ID: tc.name, TrialID: "trial-r", ProtocolID: "proto-r", DelayedReworkWindow: "7d",
+				CompletionRate: &tc.completion, QualityReviewPass: &tc.quality,
+			})
+			if (err == nil) != tc.valid {
+				t.Fatalf("publishing completion=%v quality=%v: %v", tc.completion, tc.quality, err)
+			}
+		})
 	}
 }
 

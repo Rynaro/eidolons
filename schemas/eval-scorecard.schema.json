@@ -2,26 +2,27 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Rynaro/eidolons/schemas/eval-scorecard.schema.json",
   "title": "Eidolons Eval Scorecard (matrix arm result)",
-  "description": "Written by `eidolons eval swe --matrix <arms.json>` to evals/results/<UTC-date>-<suite>-<label>.scorecard.json, one file per arm (--no-store opts out). A committed, diffable record consumed by `eidolons eval baseline`. Smoke scorecards (harness.smoke:true) are plumbing-validation only — they prove the orchestration, not model capability. See evals/results/README.md.",
+  "description": "One matrix arm result. Version 1.1 retains individual repeats and fingerprints the declared execution configuration. Version 1.0 is the historical daily format.",
   "type": "object",
   "required": ["schema_version", "suite", "arm", "started_at", "k", "tasks", "resolved_rate", "pass_k_rate", "harness"],
   "additionalProperties": true,
   "properties": {
-    "schema_version": { "type": "string" },
-    "suite": { "type": "string", "minLength": 1, "description": "Suite identifier (the suite file's basename without .yaml), e.g. \"swe-suite\" or \"kupo-keep-suite\"." },
+    "schema_version": {"enum": ["1.0", "1.1"]},
+    "suite": {"type": "string", "minLength": 1, "description": "Suite identifier (the suite file's basename without .yaml), e.g. \"swe-suite\" or \"kupo-keep-suite\"."},
     "arm": {
       "type": "object",
-      "required": ["label", "fix_hook", "control"],
+      "required": ["label", "control"],
       "additionalProperties": true,
       "properties": {
-        "label": { "type": "string", "minLength": 1 },
-        "fix_hook": { "type": "string" },
-        "env": { "type": "object" },
-        "control": { "type": "boolean" }
+        "label": {"type": "string", "minLength": 1},
+        "fix_hook": {"type": "string"},
+        "env": {"type": "object"},
+        "control": {"type": "boolean"},
+        "config_sha256": {"$ref": "#/$defs/digest"}
       }
     },
-    "started_at": { "type": "string", "description": "UTC timestamp (date -u) at run start." },
-    "k": { "type": "integer", "minimum": 1 },
+    "started_at": {"type": "string", "description": "UTC timestamp (date -u) at run start."},
+    "k": {"type": "integer", "minimum": 1},
     "tasks": {
       "type": "array",
       "items": {
@@ -29,65 +30,124 @@
         "required": ["id", "resolved", "passes", "attempts"],
         "additionalProperties": true,
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "resolved": { "type": "boolean", "description": "true iff at least one of the k runs reached final=passed." },
-          "passes": { "type": "integer", "minimum": 0, "description": "Number of the k runs that reached final=passed." },
-          "attempts": { "type": "integer", "minimum": 1, "description": "k — the number of independent runs attempted for this task." },
+          "id": {"type": "string", "minLength": 1},
+          "resolved": {"type": "boolean", "description": "true iff at least one of the k runs reached final=passed."},
+          "passes": {"type": "integer", "minimum": 0, "description": "Number of the k runs that reached final=passed."},
+          "attempts": {"type": "integer", "minimum": 1, "description": "k — the number of independent runs attempted for this task."},
           "token_usage": {
             "type": "object",
             "description": "Optional token usage for this task across all k attempts. Omit if not captured.",
             "properties": {
-              "input_tokens": { "type": "integer", "minimum": 0, "description": "Total input tokens across all attempts." },
-              "output_tokens": { "type": "integer", "minimum": 0, "description": "Total output tokens across all attempts." },
-              "cache_creation_tokens": { "type": "integer", "minimum": 0, "description": "Total cache creation tokens (prompt caching writes)." },
-              "cache_read_tokens": { "type": "integer", "minimum": 0, "description": "Total cache read tokens (prompt caching hits)." }
+              "input_tokens": {"type": "integer", "minimum": 0, "description": "Total input tokens across all attempts."},
+              "output_tokens": {"type": "integer", "minimum": 0, "description": "Total output tokens across all attempts."},
+              "cache_creation_tokens": {"type": "integer", "minimum": 0, "description": "Total cache creation tokens (prompt caching writes)."},
+              "cache_read_tokens": {"type": "integer", "minimum": 0, "description": "Total cache read tokens (prompt caching hits)."}
             },
             "additionalProperties": false
           },
-          "estimated_cost_usd": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Optional estimated cost in USD for this task. Calculated using pricing_source."
+          "estimated_cost_usd": {"type": "number", "minimum": 0, "description": "Optional estimated cost in USD for this task. Calculated using pricing_source."},
+          "runs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["run", "final", "outcome", "setup_exit_code", "sandbox_exit_code", "verifier_exit_code", "attempts_run", "red_gate_exit_code", "holdout_exit_code", "ledger_final", "worker_exit_code", "expected_red_exit_code"],
+              "properties": {
+                "run": {"type": "integer", "minimum": 1},
+                "final": {"type": "string", "minLength": 1},
+                "outcome": {"enum": ["accepted", "unresolved", "rejected", "invalid"]},
+                "setup_exit_code": {"type": ["integer", "null"], "minimum": 0},
+                "sandbox_exit_code": {"type": ["integer", "null"], "minimum": 0},
+                "verifier_exit_code": {"type": ["integer", "null"], "minimum": 0},
+                "attempts_run": {"type": ["integer", "null"], "minimum": 0},
+                "red_gate_exit_code": {"type": ["integer", "null"], "minimum": 0, "maximum": 255},
+                "holdout_exit_code": {"type": ["integer", "null"], "minimum": 0, "maximum": 255},
+                "ledger_final": {"type": ["string", "null"]},
+                "worker_exit_code": {"type": ["integer", "null"], "minimum": 0, "maximum": 255},
+                "expected_red_exit_code": {"type": "integer", "minimum": 1, "maximum": 255}
+              }
+            }
           }
         }
-      }
+      },
+      "minItems": 1
     },
-    "resolved_rate": { "type": "number", "minimum": 0, "maximum": 1 },
-    "pass_k_rate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of tasks resolved in ALL k runs (pass^k)." },
+    "resolved_rate": {"type": "number", "minimum": 0, "maximum": 1},
+    "pass_k_rate": {"type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of tasks resolved in ALL k runs (pass^k)."},
     "harness": {
       "type": "object",
       "required": ["nexus_version", "smoke"],
       "additionalProperties": true,
       "properties": {
-        "nexus_version": { "type": "string" },
-        "smoke": { "type": "boolean", "description": "true iff this arm ran under --smoke (gold_fix reference, no model) — a plumbing-validation run, never a capability claim." }
+        "nexus_version": {"type": "string"},
+        "smoke": {"type": "boolean", "description": "true iff this arm ran under --smoke (gold_fix reference, no model) — a plumbing-validation run, never a capability claim."},
+        "evaluator_sha256": {"$ref": "#/$defs/digest"}
       }
     },
     "token_usage": {
       "type": "object",
       "description": "Optional aggregate token usage for the entire arm run. Omit if not captured.",
       "properties": {
-        "input_tokens": { "type": "integer", "minimum": 0, "description": "Total input tokens across all tasks and attempts." },
-        "output_tokens": { "type": "integer", "minimum": 0, "description": "Total output tokens across all tasks and attempts." },
-        "cache_creation_tokens": { "type": "integer", "minimum": 0, "description": "Total cache creation tokens (prompt caching writes)." },
-        "cache_read_tokens": { "type": "integer", "minimum": 0, "description": "Total cache read tokens (prompt caching hits)." }
+        "input_tokens": {"type": "integer", "minimum": 0, "description": "Total input tokens across all tasks and attempts."},
+        "output_tokens": {"type": "integer", "minimum": 0, "description": "Total output tokens across all tasks and attempts."},
+        "cache_creation_tokens": {"type": "integer", "minimum": 0, "description": "Total cache creation tokens (prompt caching writes)."},
+        "cache_read_tokens": {"type": "integer", "minimum": 0, "description": "Total cache read tokens (prompt caching hits)."}
       },
       "additionalProperties": false
     },
-    "estimated_cost_usd": {
-      "type": "number",
-      "minimum": 0,
-      "description": "Optional estimated total cost in USD for the arm run. Calculated using pricing_source."
-    },
+    "estimated_cost_usd": {"type": "number", "minimum": 0, "description": "Optional estimated total cost in USD for the arm run. Calculated using pricing_source."},
     "pricing_source": {
       "type": "object",
       "description": "Identifies the pricing data used to calculate estimated_cost_usd. Required when estimated_cost_usd is present.",
       "properties": {
-        "file": { "type": "string", "description": "Path to the pricing file used, e.g. 'roster/pricing.yaml'." },
-        "schema_version": { "type": "integer", "minimum": 1, "description": "Schema version of the pricing file." },
-        "as_of": { "type": "string", "description": "Date the pricing was verified (ISO 8601 date, e.g. '2026-09-25')." }
+        "file": {"type": "string", "description": "Path to the pricing file used, e.g. 'roster/pricing.yaml'."},
+        "schema_version": {"type": "integer", "minimum": 1, "description": "Schema version of the pricing file."},
+        "as_of": {"type": "string", "description": "Date the pricing was verified (ISO 8601 date, e.g. '2026-09-25')."}
       },
       "additionalProperties": false
+    },
+    "run_id": {"type": "string", "minLength": 1},
+    "suite_sha256": {"$ref": "#/$defs/digest"},
+    "valid": {"type": "boolean"},
+    "invalid_runs": {"type": "integer", "minimum": 0},
+    "limits": {
+      "type": "object",
+      "required": ["max_attempts", "fanout", "require_red"],
+      "properties": {
+        "max_attempts": {"type": "integer", "minimum": 1},
+        "fanout": {"type": "integer", "minimum": 1},
+        "require_red": {"const": true}
+      }
     }
-  }
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {"const": "1.1"}
+        }
+      },
+      "then": {
+        "required": ["run_id", "suite_sha256", "valid", "invalid_runs", "limits"],
+        "properties": {
+          "arm": {
+            "required": ["config_sha256"],
+            "not": {"anyOf": [{"required": ["env"]}, {"required": ["fix_hook"]}]}
+          },
+          "tasks": {
+            "items": {"required": ["runs"]}
+          },
+          "harness": {"required": ["evaluator_sha256"]}
+        }
+      },
+      "else": {
+        "properties": {
+          "arm": {"required": ["fix_hook"]}
+        }
+      }
+    }
+  ]
 }

@@ -1,0 +1,30 @@
+{
+  "esl_version": "1.1",
+  "change_id": "repeatable-evaluation",
+  "status": "archived",
+  "tier": "full",
+  "maker": "vivi",
+  "checker": "vigil",
+  "acceptance_checks": [
+    {
+      "id": "AC-1",
+      "verify_method": "Run red, initially green, failed setup and non-solving SWE fixtures and verify per-run records and exits."
+    },
+    {
+      "id": "AC-2",
+      "verify_method": "Repeat a matrix on the same day, inspect sanitized artifacts and exercise matched, invalid and incomparable baselines."
+    },
+    {
+      "id": "AC-3",
+      "verify_method": "Exercise cancelled and failed attempts, partial receipts, caller-supplied metric digests, tampering and independent recomputation flags."
+    },
+    {
+      "id": "AC-4",
+      "verify_method": "Verify Atlas global truncation, bounded records, timeout and cancellation, with an MCP tool call."
+    }
+  ],
+  "spec_ref": "spec.md",
+  "drift_checked": true,
+  "archive_path": "archive/2026-12-09-repeatable-evaluation",
+  "has_code": true
+}

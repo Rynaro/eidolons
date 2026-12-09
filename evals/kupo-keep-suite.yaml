@@ -88,7 +88,16 @@ tasks:
       git init -q && git config user.email t@example.com && git config user.name tester
       printf '{\n  "a": 1,\n  "b": 2,\n}\n' > data.json
       git add -A && git commit -qm "broken: trailing comma makes data.json invalid"
-    test: "jq empty data.json"
+    test: |
+      rc=0
+      output=$(LC_ALL=C jq empty data.json 2>&1) || rc=$?
+      [ "$rc" -ne 0 ] || exit 0
+      printf '%s\n' "$output" >&2
+      case "$rc:$output" in
+        [45]:'parse error:'*|[45]:'jq: parse error:'*) exit 1 ;;
+      esac
+      [ "$rc" -ne 1 ] || exit 2
+      exit "$rc"
     gold_fix: |
       printf '{\n  "a": 1,\n  "b": 2\n}\n' > data.json
 

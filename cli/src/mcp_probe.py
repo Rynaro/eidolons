@@ -179,19 +179,21 @@ def discover(client):
 def close_process(process):
     # Close stdin to allow an orderly stdio shutdown. Signal the entire group
     # even if its leader has exited because descendants can inherit stdout.
-    with suppress(OSError):
-        process.stdin.close()
-    with suppress(subprocess.TimeoutExpired):
-        process.wait(timeout=0.5)
-    with suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGTERM)
-    with suppress(subprocess.TimeoutExpired):
-        process.wait(timeout=0.5)
-    with suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGKILL)
-    with suppress(subprocess.TimeoutExpired):
-        process.wait(timeout=0.5)
-    process.stdout.close()
+    try:
+        with suppress(OSError):
+            process.stdin.close()
+        with suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=0.5)
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGTERM)
+        with suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=0.5)
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        with suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=0.5)
+    finally:
+        process.stdout.close()
 
 
 def server_definition():
@@ -232,9 +234,14 @@ def probe():
         raise ProbeError("could not start generated server command") from None
     try:
         try:
-            return discover(StdioClient(process, deadline))
-        finally:
-            close_process(process)
+            names = discover(StdioClient(process, deadline))
+        except BaseException:
+            # Keep the protocol failure or interruption if cleanup also fails.
+            with suppress(OSError, ValueError):
+                close_process(process)
+            raise
+        close_process(process)
+        return names
     except (OSError, ValueError):
         raise ProbeError("server stdio transport failed") from None
 

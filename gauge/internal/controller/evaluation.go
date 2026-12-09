@@ -306,9 +306,10 @@ func (s *Service) ClassifyPlumbingEvidence(p contract.PlumbingEvidence) (contrac
 	return db.GetPlumbingEvidence(p.ID)
 }
 
-// PublishEvalReport records metrics with uncertainty and independent recomputation (R05).
+// PublishEvalReport records submitted metrics with uncertainty and a digest (R05).
 func (s *Service) PublishEvalReport(m contract.EvalReportMetrics) (contract.EvalReportMetrics, error) {
 	m.SchemaVersion = contract.EvaluationSchemaVersion
+	m.IndependentRecomputable = false
 	if m.RecordedAt == "" {
 		m.RecordedAt = s.nowRFC3339()
 	}
@@ -322,12 +323,6 @@ func (s *Service) PublishEvalReport(m contract.EvalReportMetrics) (contract.Eval
 			m.Uncertainty = "none_declared"
 		}
 	}
-	digest, e := contract.RecomputeReportMetricsDigest(m)
-	if e != nil {
-		return m, e
-	}
-	m.RecomputationDigest = digest
-	m.IndependentRecomputable = true
 	if e := m.Validate(); e != nil {
 		return m, e
 	}
@@ -339,16 +334,7 @@ func (s *Service) PublishEvalReport(m contract.EvalReportMetrics) (contract.Eval
 	if e = db.PutEvalReportMetrics(m); e != nil {
 		return m, e
 	}
-	out, e := db.GetEvalReportMetrics(m.ID)
-	if e != nil {
-		return m, e
-	}
-	// Independent recomputation must match stored digest.
-	again, e := contract.RecomputeReportMetricsDigest(out)
-	if e != nil || again != out.RecomputationDigest {
-		return out, errors.New("independent recomputation digest mismatch")
-	}
-	return out, nil
+	return db.GetEvalReportMetrics(m.ID)
 }
 
 // AdmitEvaluationTask records requirement/oracle/exclusion status (R06).

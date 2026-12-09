@@ -439,17 +439,26 @@ func (s *Store) GetOutcomeDistinction(id string) (contract.OutcomeDistinction, e
 }
 
 func (s *Store) PutEvalReportMetrics(m contract.EvalReportMetrics) error {
+	m.IndependentRecomputable = false
 	if e := m.Validate(); e != nil {
 		return e
 	}
+	digest, e := contract.RecomputeReportMetricsDigest(m)
+	if e != nil {
+		return e
+	}
+	if m.RecomputationDigest != "" && m.RecomputationDigest != digest {
+		return errors.New("evaluation report metrics digest mismatch")
+	}
+	m.RecomputationDigest = digest
 	return s.db.Update(func(tx *bolt.Tx) error {
 		if e := s.evaluationReady(tx); e != nil {
 			return e
 		}
 		b := tx.Bucket([]byte("evaluation_reports"))
 		if prev := b.Get([]byte(m.ID)); prev != nil {
-			var existing contract.EvalReportMetrics
-			if e := contract.StrictJSON(prev, &existing); e != nil {
+			existing, e := decodeStoredEvalReportMetrics(prev)
+			if e != nil {
 				return e
 			}
 			if !reflect.DeepEqual(existing, m) {
@@ -476,9 +485,30 @@ func (s *Store) GetEvalReportMetrics(id string) (contract.EvalReportMetrics, err
 		if raw == nil {
 			return errors.New("unknown evaluation report")
 		}
-		return contract.StrictJSON(raw, &m)
+		var e error
+		m, e = decodeStoredEvalReportMetrics(raw)
+		return e
 	})
 	return m, e
+}
+
+func decodeStoredEvalReportMetrics(raw []byte) (contract.EvalReportMetrics, error) {
+	var m contract.EvalReportMetrics
+	err := contract.StrictJSON(raw, &m)
+	// Historical rows used this flag for a digest round-trip. Keep their bytes
+	// and digest intact while withholding the unsupported provenance claim.
+	m.IndependentRecomputable = false
+	if err != nil {
+		return m, err
+	}
+	digest, err := contract.RecomputeReportMetricsDigest(m)
+	if err != nil {
+		return m, err
+	}
+	if digest != m.RecomputationDigest {
+		return m, errors.New("evaluation report metrics digest mismatch")
+	}
+	return m, nil
 }
 
 func (s *Store) PutPromotionSet(p contract.PromotionSet) error {
@@ -532,6 +562,9 @@ func (s *Store) PutEvalAttempt(a contract.EvalAttempt) error {
 		if e := s.evaluationReady(tx); e != nil {
 			return e
 		}
+		if e := validateAttemptAcceptanceEvidence(tx, a.AttemptRecord); e != nil {
+			return e
+		}
 		key := a.ProtocolID + "/" + a.ArmID + "/" + a.ID
 		b := tx.Bucket([]byte("evaluation_attempts"))
 		if prev := b.Get([]byte(key)); prev != nil {
@@ -568,6 +601,7 @@ func (s *Store) ListEvalAttempts(protocolID string) ([]contract.EvalAttempt, err
 			if e := contract.StrictJSON(v, &a); e != nil {
 				return e
 			}
+			projectAttemptAcceptance(tx, &a.AttemptRecord)
 			out = append(out, a)
 			return nil
 		})

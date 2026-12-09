@@ -20,7 +20,7 @@
             "type": "string",
             "minLength": 1,
             "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "Unique arm identifier. Used verbatim in the stored scorecard filename (evals/results/<date>-<suite>-<label>.scorecard.json) — keep it filename-safe."
+            "description": "Unique arm identifier. Used verbatim in the stored scorecard filename (evals/results/runs/<run-id>/<label>.scorecard.json) — keep it filename-safe."
           },
           "fix_hook": {
             "type": "string",
@@ -30,12 +30,12 @@
           "env": {
             "type": "object",
             "additionalProperties": { "type": "string" },
-            "description": "Environment variables exported for this arm's run (and inherited by fix_hook/judge_hook subprocesses), e.g. {\"EIDOLONS_SANDBOX_MODEL_TIER\": \"light\", \"EIDOLONS_EVAL_MODEL\": \"haiku\"}."
+            "description": "Environment variables applied only to this arm's fix_hook, e.g. {\"EIDOLONS_SANDBOX_MODEL_TIER\": \"light\", \"EIDOLONS_EVAL_MODEL\": \"haiku\"}."
           },
           "control": {
             "type": "boolean",
             "default": false,
-            "description": "Marks this arm as the baseline the matrix summary's pairwise comparisons are computed against. At most one arm should set this true; the first control:true arm wins if more than one is marked."
+            "description": "Marks this arm as the baseline the matrix summary's pairwise comparisons are computed against. Multiple control arms are rejected."
           }
         }
       }

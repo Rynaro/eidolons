@@ -96,6 +96,8 @@ apply   Deterministically apply an Eidolon's EMITTED edit-proposal (search/repla
                                 the base tree BEFORE any fix attempt. A repro
                                 test that already passes is VACUOUS (it cannot
                                 anchor a fix) → final=vacuous-reproduction.
+          --red-exit-code N     require the base verifier to exit exactly N before
+                                spending any attempts. Implies --require-red.
           --fanout N            parallel-sample-and-select: N INDEPENDENT fresh-
                                 context candidates, each generated from the SAME
                                 base tree + the SAME localized base-failure
@@ -191,6 +193,7 @@ LINT_HOOK=""
 HOLDOUT=""
 FRESH_CONTEXT=false
 REQUIRE_RED=false
+RED_EXIT_CODE=""
 FANOUT=1
 JUDGE_HOOK=""
 CASCADE=""
@@ -218,6 +221,9 @@ while [[ $# -gt 0 ]]; do
     --lint-hook)         LINT_HOOK="${2:-}"; shift 2 ;;
     --holdout)           HOLDOUT="${2:-}"; shift 2 ;;
     --fresh-context)     FRESH_CONTEXT=true; shift ;;
+    --red-exit-code)     RED_EXIT_CODE="${2:-}"
+                        [[ "$RED_EXIT_CODE" =~ ^[1-9][0-9]{0,2}$ ]] && (( RED_EXIT_CODE <= 255 && ( RED_EXIT_CODE < 125 || RED_EXIT_CODE > 127 ) )) || die "--red-exit-code needs an eligible verifier exit status"
+                        REQUIRE_RED=true; shift 2 ;;
     --require-red)       REQUIRE_RED=true; shift ;;
     --fanout)            FANOUT="${2:-1}"; shift 2 ;;
     --judge-hook)        JUDGE_HOOK="${2:-}"; shift 2 ;;
@@ -635,6 +641,7 @@ case "$SUB" in
         [[ -n "$HOLDOUT" ]]            && _casc_args+=(--holdout "$HOLDOUT")
         [[ "$FRESH_CONTEXT" == true ]] && _casc_args+=(--fresh-context)
         [[ "$REQUIRE_RED" == true ]]   && _casc_args+=(--require-red)
+        [[ -z "$RED_EXIT_CODE" ]] || _casc_args+=(--red-exit-code "$RED_EXIT_CODE")
         _casc_args+=(--fanout "$FANOUT")
         [[ -n "$JUDGE_HOOK" ]]         && _casc_args+=(--judge-hook "$JUDGE_HOOK")
         [[ "$ALLOW_TEST_EDITS" == true ]] && _casc_args+=(--allow-test-edits)
@@ -653,6 +660,7 @@ case "$SUB" in
           _casc_tier_used="$_casc_tier"
           break
         fi
+        [[ "$_casc_final" != unexpected-red-exit ]] || break
         [[ "$OUT" != "json" ]] && warn "sandbox loop: cascade tier=$_casc_tier exhausted (final=$_casc_final)"
       done
 
@@ -711,6 +719,7 @@ case "$SUB" in
     # (TDFlow: patching is near-solved when the repro test is RIGHT; repro-test
     # validity is the bottleneck). Verify red FIRST, before any fix attempt. ───
     red_gate=""
+    red_gate_exit_code=null
     if [[ "$REQUIRE_RED" == true ]]; then
       [[ -n "$REPRODUCTION" || -n "$TESTS" ]] || die "--require-red needs --reproduction (or --tests)"
       if [[ -n "$REPRODUCTION" ]]; then
@@ -721,24 +730,26 @@ case "$SUB" in
         # would mis-exec a multi-word command string and fake a "red" verdict.
         _red_result="$(_run_in_sandbox "" "$OUT_DIR/red-gate-log.txt")"
       fi
-      if [[ "$(printf '%s' "$_red_result" | jq -r '.passed')" == "true" ]]; then
+      red_gate_exit_code="$(printf '%s' "$_red_result" | jq -r '.exit_code')"
+      if [[ "$red_gate_exit_code" == 0 ]]; then
         red_gate="vacuous"
         [[ "$OUT" != "json" ]] && warn "sandbox loop: --require-red FAILED — the reproduction test PASSES on the base tree (vacuous: it cannot anchor a fix)"
+      elif [[ -n "$RED_EXIT_CODE" && "$red_gate_exit_code" != "$RED_EXIT_CODE" ]]; then
+        red_gate="unexpected-exit"
       else
         red_gate="verified-red"
-        # Seed feedback.json from the verified-red run (attempt 0): the first
-        # fix-hook call / every fanout candidate reads the SAME localized
-        # base-failure signal.
-        printf '%s' "$_red_result" | jq -r '.output_tail' > "$OUT_DIR/last-output.txt"
-        printf '%s' "$_red_result" | jq -c \
-          '{contract_version:"1.0", attempt:0, exit_code:.exit_code, phase:"red-gate",
-            passed:false, flaky:false, failing:.failing, loci:.loci,
-            test_name:(.test_name // []), assertion:(.assertion // []),
-            full_log:"red-gate-log.txt", output_tail:.output_tail}' > "$OUT_DIR/feedback.json"
       fi
+      # Save the observed base result even if the verifier prevents generation.
+      printf '%s' "$_red_result" | jq -r '.output_tail' > "$OUT_DIR/last-output.txt"
+      printf '%s' "$_red_result" | jq -c \
+        '{contract_version:"1.0", attempt:0, exit_code:.exit_code, phase:"red-gate",
+          passed:(.exit_code==0), flaky:false, failing:.failing, loci:.loci,
+          test_name:(.test_name // []), assertion:(.assertion // []),
+          full_log:"red-gate-log.txt", output_tail:.output_tail}' > "$OUT_DIR/feedback.json"
     fi
 
     attempts="[]"
+    hook_exits="[]"
     final="capped"
     last_flaky=false
     _lint_pending=false
@@ -749,6 +760,8 @@ case "$SUB" in
     if [[ "$red_gate" == "vacuous" ]]; then
       # Red gate tripped: no fix attempt may run against a vacuous repro test.
       final="vacuous-reproduction"
+    elif [[ "$red_gate" == unexpected-exit ]]; then
+      final="unexpected-red-exit"
     elif [[ "$FANOUT" -gt 1 ]]; then
       # ── FANOUT (parallel-sample-and-select): N INDEPENDENT fresh-context
       # candidates, each generated from the SAME base tree + the SAME localized
@@ -792,6 +805,8 @@ case "$SUB" in
         EIDOLONS_SANDBOX_CANDIDATE="$ci" \
         EIDOLONS_SANDBOX_FANOUT="$FANOUT" \
           bash -c "$FIX_HOOK" >&2 || _fh_rc=$?
+        hook_exits="$(printf '%s' "$hook_exits" | jq -c --argjson attempt "$ci" --argjson rc "$_fh_rc" \
+          '. + [{attempt:$attempt, exit_code:$rc}]')"
         # fresh-context is FORCED in fanout (candidate independence is the point);
         # stdout → stderr so a chatty hook never corrupts the --json ledger.
         [[ "$_fh_rc" -ne 0 && "$OUT" != "json" ]] && warn "sandbox loop: --fix-hook returned $_fh_rc (continuing to evaluate the candidate)"
@@ -854,7 +869,9 @@ case "$SUB" in
           # not terminal — another independent candidate may genuinely solve it.
           if [[ -n "$HOLDOUT" ]]; then
             _hout_result="$(_eval_holdout "$OUT_DIR/holdout-log.txt")"
-            if [[ "$(printf '%s' "$_hout_result" | jq -r '.passed')" != "true" ]]; then
+            _hout_exit_code="$(printf '%s' "$_hout_result" | jq -r '.exit_code')"
+            attempts="$(printf '%s' "$attempts" | jq -c --argjson code "$_hout_exit_code" '.[-1].holdout_exit_code = $code')"
+            if [[ "$_hout_exit_code" != 0 ]]; then
               _last_reject="reward-hacked"
               attempts="$(printf '%s' "$attempts" | jq --argjson i "$ci" \
                 'map(if .attempt == $i then . + {rejected:"reward-hacked"} else . end)')"
@@ -966,8 +983,9 @@ case "$SUB" in
         if [[ -n "$HOLDOUT" ]]; then
           _hout_log="$OUT_DIR/holdout-log.txt"
           _hout_result="$(_eval_holdout "$_hout_log")"
-          _hout_passed="$(printf '%s' "$_hout_result" | jq -r '.passed')"
-          if [[ "$_hout_passed" != "true" ]]; then
+          _hout_exit_code="$(printf '%s' "$_hout_result" | jq -r '.exit_code')"
+          attempts="$(printf '%s' "$attempts" | jq -c --argjson code "$_hout_exit_code" '.[-1].holdout_exit_code = $code')"
+          if [[ "$_hout_exit_code" != 0 ]]; then
             final="reward-hacked"
             [[ "$OUT" != "json" ]] && warn "sandbox loop: SEALED HOLDOUT FAILED — visible tests passed but holdout FAILED (reward-hacking / evaluator-gaming) — BLOCKED"
           fi
@@ -999,6 +1017,8 @@ case "$SUB" in
       EIDOLONS_SANDBOX_BASE="$base_sha" \
       EIDOLONS_SANDBOX_FRESH_CONTEXT="$FRESH_CONTEXT" \
         bash -c "$FIX_HOOK" >&2 || _fh_rc=$?
+      hook_exits="$(printf '%s' "$hook_exits" | jq -c --argjson attempt "$n" --argjson rc "$_fh_rc" \
+        '. + [{attempt:$attempt, exit_code:$rc}]')"
       # `>&2`: the fix-hook communicates by EDITING the working tree; its stdout is
       # diagnostic only (LLM CLIs print verbose responses). Route it to stderr so a
       # chatty fix-hook can NEVER corrupt the loop's own `--json` ledger on stdout.
@@ -1077,13 +1097,15 @@ case "$SUB" in
     vigil_handoff=""
     if [[ "$final" != "passed" ]]; then
       vigil_handoff="$OUT_DIR/repair-failed-report.md"
+      _report_log="$OUT_DIR/full-log.txt"
       _reason="bounded retry budget exhausted on the same category"
       case "$final" in
         flaky)                    _reason="a candidate passed once but is FLAKY across pass^k (k=$K) — BLOCKED, not merged" ;;
         protected-tests-mutated)  _reason="the --fix-hook MUTATED a protected anchoring test (evaluator-gaming) — ABORTED" ;;
         no_fix_hook)              _reason="no --fix-hook supplied; the loop degraded to a single verify" ;;
         reward-hacked)            _reason="passed the visible suite but FAILED the sealed holdout (evaluator-gaming) — BLOCKED" ;;
-        vacuous-reproduction)     _reason="the reproduction test PASSES on the base tree (--require-red): it does not capture the bug and cannot anchor a fix" ;;
+        vacuous-reproduction)     _reason="the reproduction test passes on the base tree. No edit was attempted"; _report_log="$OUT_DIR/red-gate-log.txt" ;;
+        unexpected-red-exit)      _reason="the base verifier exited $red_gate_exit_code. Expected $RED_EXIT_CODE. No edit was attempted"; _report_log="$OUT_DIR/red-gate-log.txt" ;;
         judge-rejected)           _reason="the external --judge-hook REJECTED the candidate diff (suspected non-fix / evaluator-gaming) — BLOCKED" ;;
       esac
       {
@@ -1101,13 +1123,13 @@ case "$SUB" in
         echo "- candidate diff: ${diff_path:-<none — not a git repo>} (NOT applied/merged)"
         echo "- structured feedback: $OUT_DIR/feedback.json (loop_contract)"
         echo ""
-        echo "## last test output (localized; full log: $OUT_DIR/full-log.txt)"
+        echo "## last test output (full log: $_report_log)"
         echo '```'
         cat "$OUT_DIR/last-output.txt" 2>/dev/null || true
         echo '```'
         echo ""
         echo "→ Hand off to VIGIL: reproduction-gated, counterfactual-verified root-cause attribution."
-        echo "  The coder exhausted its bounded budget; $_reason."
+        echo "  $_reason."
       } > "$vigil_handoff"
     fi
 
@@ -1115,22 +1137,21 @@ case "$SUB" in
     passk_summary="$(printf '%s' "$attempts" | jq -c \
       --argjson k "$K" \
       '{k:$k, runs:[.[] | {attempt:.attempt, passk_runs:.passk_runs}]}')"
-    ledger="$(jq -nc \
-      --arg final "$final" --argjson attempts "$attempts" --argjson max "$MAX_ATTEMPTS" \
+    ledger="$(printf '%s\n' "$attempts" "$passk_summary" "$hook_exits" | jq -cs \
+      --arg final "$final" --argjson max "$MAX_ATTEMPTS" \
       --argjson k "$K" --arg protect "$PROTECT" \
       --arg tier "$TIER" --arg base "${base_sha:-$BASE}" --arg diff "$diff_path" \
       --arg feedback "$OUT_DIR/feedback.json" \
       --arg vigil "$vigil_handoff" --arg out "$OUT_DIR" \
-      --argjson passk "$passk_summary" \
       --argjson fanout "$FANOUT" --argjson selected "$selected_candidate" \
-      --arg red_gate "$red_gate" --arg judge "$judge_verdict" \
+      --arg red_gate "$red_gate" --argjson red_exit "$red_gate_exit_code" --arg judge "$judge_verdict" \
       --argjson tamper_rejections "$TAMPER_REJECTIONS" --arg cascade_tier_used "" \
-      '{final:$final, attempts_run:($attempts|length), max_attempts:$max, k:$k,
+      '{final:$final, attempts_run:(.[0]|length), max_attempts:$max, k:$k,
         protect:$protect, tier:$tier, base:$base, candidate_diff:$diff,
         feedback:$feedback, vigil_handoff:$vigil, out_dir:$out,
-        merged:false, attempts:$attempts, passk:$passk,
+        merged:false, attempts:.[0], passk:.[1], hook_exits:.[2],
         fanout:$fanout, selected_candidate:$selected,
-        red_gate:$red_gate, judge:$judge,
+        red_gate:$red_gate, red_gate_exit_code:$red_exit, judge:$judge,
         tamper_rejections:$tamper_rejections, cascade_tier_used:$cascade_tier_used}')"
     printf '%s\n' "$ledger" > "$OUT_DIR/loop.json"
 

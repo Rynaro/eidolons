@@ -1,0 +1,35 @@
+{
+  "esl_version": "1.1",
+  "change_id": "mcp-atlas-aci-3-1-1",
+  "status": "archived",
+  "tier": "lite",
+  "maker": "vivi",
+  "checker": "kupo",
+  "acceptance_checks": [
+    {
+      "id": "AC-1",
+      "given": "a tagged Atlas release",
+      "when": "the release workflow publishes its image",
+      "then": "Compare the published release tag, signing workflow and Linux image index.",
+      "verify_method": "Read the GitHub release, attestations and registry digest for Atlas-ACI 3.1.1."
+    },
+    {
+      "id": "AC-2",
+      "given": "an installed Atlas 3.1.0 lock",
+      "when": "the checkout upgrades to the published pin",
+      "then": "Align the stable catalogue pin, checkout lock and both local launchers.",
+      "verify_method": "Run the CLI upgrade and strict discovery, and compare rendered digests with GHCR."
+    },
+    {
+      "id": "AC-3",
+      "given": "a candidate catalogue and test fixture",
+      "when": "the drift checks run with the stale and current pin",
+      "then": "Exercise the stable image drift guard and the release registries.",
+      "verify_method": "Run the MCP images Bats file and make schema."
+    }
+  ],
+  "spec_ref": "spec.md",
+  "drift_checked": true,
+  "archive_path": "archive/2026-12-09-mcp-atlas-aci-3-1-1",
+  "has_code": true
+}

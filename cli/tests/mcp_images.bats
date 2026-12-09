@@ -110,20 +110,16 @@ teardown() {
   cd "$EIDOLONS_ROOT"
 }
 
-# Pinned digest for atlas-aci stable (3.1.0). Must track roster/mcps.yaml's
-# versions.pins.stable digest — S8 asserts "present at the stable digest ⇒ no drift",
-# so a stale value here makes the drift check pass vacuously.
-ATLAS_ACI_PINNED="sha256:736153cd026370a322e47a56e07059c1010760bba2ea98e85b366cf9b6faa34a"
+# Pinned digest for atlas-aci stable (3.1.1). Must track roster/mcps.yaml's
+# versions.pins.stable digest. S8 checks it against the lock and launcher.
+ATLAS_ACI_PINNED="sha256:23eb2c4b4d59d409179766f86ed0e814c459711e3565f65ac50e2c8913fb72a8"
 # Pinned digest for crystalium stable.
 CRYSTALIUM_PINNED="sha256:84d450ed7488ad79ed8f1b56e6a47d92e95d92e4c6de34cc79cc876630cdb3e5"
 
 # ─── Guard: the fixture pin must track the catalogue ──────────────────────
 
 @test "S8-guard: ATLAS_ACI_PINNED tracks roster/mcps.yaml versions.pins.stable" {
-  # A hardcoded digest is a proxy for "the catalogue's stable digest". If a version
-  # bump edits roster/mcps.yaml but forgets this file, S8 keeps passing — it would be
-  # asserting "present at the stable digest ⇒ no drift" against a digest nothing pins
-  # any more. Derive it instead of trusting the constant. Pure awk: bash 3.2 safe.
+  # Read the stable version and its digest independently of the fixture.
   local blk stable digest
   blk="$(awk '/^  - name: atlas-aci$/,/^  - name: junction$/' "$EIDOLONS_ROOT/roster/mcps.yaml")"
   stable="$(printf '%s\n' "$blk" | awk '/^      pins:/{f=1;next} f&&/stable:/{gsub(/"/,"");print $2;exit}')"
@@ -179,27 +175,20 @@ CRYSTALIUM_PINNED="sha256:84d450ed7488ad79ed8f1b56e6a47d92e95d92e4c6de34cc79cc87
 # ─── S8: present + no drift ───────────────────────────────────────────────
 
 @test "S8 mcp images: atlas-aci present at pinned digest → PRESENT=yes, DRIFT=no" {
-  # Simulate: inspect succeeds, RepoDigest == pinned digest.
   export FAKE_DOCKER_INSPECT_RESULT=ok
   export FAKE_DOCKER_REPODIGEST="ghcr.io/rynaro/atlas-aci@${ATLAS_ACI_PINNED}"
   export FAKE_DOCKER_SIZE="431000000"
-
-  run bash "$EIDOLONS_ROOT/cli/src/mcp_images.sh"
+  cp "$EIDOLONS_ROOT/eidolons.mcp.lock" .
+  jq -n --arg img "$FAKE_DOCKER_REPODIGEST" \
+    '{mcpServers:{"atlas-aci":{command:"docker",args:["run",$img]}}}' > .mcp.json
+  run bash "$EIDOLONS_ROOT/cli/src/mcp_images.sh" --json
   [ "$status" -eq 0 ]
-
-  local img_output="$output"
-  run grep "atlas-aci" <<< "$img_output"
-  [ "$status" -eq 0 ]
-
-  # PRESENT=yes and DRIFT=no in the atlas-aci row.
-  run grep -E "atlas-aci.*yes" <<< "$img_output"
-  [ "$status" -eq 0 ]
-
-  run grep -E "atlas-aci.*no" <<< "$img_output"
-  [ "$status" -eq 0 ]
+  jq -e --arg pin "$ATLAS_ACI_PINNED" '.[] | select(.name=="atlas-aci") |
+    .present and .local_digest==$pin and .pinned_digest==$pin and
+    .locked_digest==$pin and .wired_digest==$pin and .drift=="no"' <<< "$output"
 }
 
-# ─── S9: drift (local != pinned) ──────────────────────────────────────────
+# ─── S9: wired digest differs from the lock ────────────────────────────────
 
 @test "S9 mcp images: crystalium present at different digest → DRIFT=yes" {
   # Simulate: inspect succeeds, but RepoDigest is a different (stale) digest.
@@ -207,13 +196,14 @@ CRYSTALIUM_PINNED="sha256:84d450ed7488ad79ed8f1b56e6a47d92e95d92e4c6de34cc79cc87
   export FAKE_DOCKER_INSPECT_RESULT=ok
   export FAKE_DOCKER_REPODIGEST="ghcr.io/rynaro/crystalium@${stale_digest}"
   export FAKE_DOCKER_SIZE="100000000"
-
-  run bash "$EIDOLONS_ROOT/cli/src/mcp_images.sh"
+  cp "$EIDOLONS_ROOT/eidolons.mcp.lock" .
+  jq -n --arg img "$FAKE_DOCKER_REPODIGEST" \
+    '{mcpServers:{crystalium:{command:"docker",args:["run",$img]}}}' > .mcp.json
+  run bash "$EIDOLONS_ROOT/cli/src/mcp_images.sh" --json
   [ "$status" -eq 0 ]
-
-  local img_output="$output"
-  run grep -E "crystalium.*yes" <<< "$img_output"
-  [ "$status" -eq 0 ]
+  jq -e --arg stale "$stale_digest" '.[] | select(.name=="crystalium") |
+    .present and .wired_digest==$stale and .locked_digest!=null and
+    .locked_digest!=$stale and .drift=="yes"' <<< "$output"
 }
 
 # ─── S10: missing image ───────────────────────────────────────────────────

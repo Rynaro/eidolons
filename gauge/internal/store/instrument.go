@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 
 	"github.com/Rynaro/eidolons/gauge/internal/contract"
 	bolt "go.etcd.io/bbolt"
@@ -255,6 +256,9 @@ func (s *Store) PutAttempt(r contract.AttemptRecord, recordedAt string) (contrac
 		if e := s.instrumentReady(tx); e != nil {
 			return e
 		}
+		if e := validateAttemptAcceptanceEvidence(tx, r); e != nil {
+			return e
+		}
 		protoRaw := tx.Bucket([]byte("protocol_freezes")).Get([]byte(r.ProtocolID))
 		if protoRaw == nil {
 			return errors.New("attempt requires previously frozen protocol")
@@ -329,12 +333,47 @@ func (s *Store) ListAttempts(protocolID, armID string) ([]contract.AttemptRecord
 			if e := contract.StrictJSON(v, &r); e != nil {
 				return e
 			}
+			projectAttemptAcceptance(tx, &r)
+			// Historical evaluation attempts may carry flags that contradict the
+			// terminal state in the shared recorder row.
+			if eval := tx.Bucket([]byte("evaluation_attempts")); r.Acceptance == contract.AcceptanceAccepted && eval != nil {
+				if raw := eval.Get(k); raw != nil {
+					var extended contract.EvalAttempt
+					if e := contract.StrictJSON(raw, &extended); e != nil {
+						return e
+					}
+					if !extended.CountsAsAccepted() {
+						r.Acceptance = contract.AcceptanceNone
+					}
+				}
+			}
 			out = append(out, r)
 			return nil
 		})
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, e
+}
+
+// A local per-check receipt cannot prove that every requirement in the
+// freeze-time acceptance contract passed. External fixture references remain
+// recorder-reported evidence and are labeled as such in the summary.
+func isLocalCheckReceipt(tx *bolt.Tx, ref string) bool {
+	receipts := tx.Bucket([]byte("check_receipts"))
+	return receipts != nil && receipts.Get([]byte(strings.TrimSpace(ref))) != nil
+}
+
+func validateAttemptAcceptanceEvidence(tx *bolt.Tx, r contract.AttemptRecord) error {
+	if r.Acceptance == contract.AcceptanceAccepted && isLocalCheckReceipt(tx, r.AcceptanceEvidence) {
+		return errors.New("a local per-check receipt cannot establish task acceptance")
+	}
+	return nil
+}
+
+func projectAttemptAcceptance(tx *bolt.Tx, r *contract.AttemptRecord) {
+	if r.Acceptance == contract.AcceptanceAccepted && (!r.CountsAsAccepted() || isLocalCheckReceipt(tx, r.AcceptanceEvidence)) {
+		r.Acceptance = contract.AcceptanceNone
+	}
 }
 
 func (s *Store) PutEligibility(e contract.ArmEligibility) error {
