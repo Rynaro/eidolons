@@ -96,7 +96,8 @@ else
   # Validate each requested name against lock.
   while IFS= read -r _req; do
     [[ -z "$_req" ]] && continue
-    if ! printf '%s\n' "$ALL_LOCK_NAMES" | grep -Fxq "$_req"; then
+    # Feed grep directly so an early match cannot SIGPIPE a pipeline writer.
+    if ! grep -Fxq -- "$_req" <<< "$ALL_LOCK_NAMES"; then
       _avail="$(printf '%s\n' "$ALL_LOCK_NAMES" | tr '\n' ' ' | sed 's/ $//')"
       die "$_req is not in eidolons.lock. Available: $_avail"
     fi
