@@ -244,7 +244,8 @@ eidolons harness install [--hosts HOST,...] [--strict] [--force]
 eidolons harness remove
 eidolons harness status
 eidolons harness check [--smoke --host codex]
-eidolons harness run --hook <host> [--session-start] [--stdin] [--verify] [--verify-block]
+eidolons run "<prompt>" [--json] [--verify <envelope> [--verify-block]]
+eidolons run --hook <host> [--session-start | --post-tool-use | --stdin]
 ```
 
 ### `eidolons harness install`
@@ -307,19 +308,27 @@ Read-only report of the current harness state. Reads `eidolons.lock` and perform
 - Reports cursor static surfaces (`.mdc` + AGENTS.md dispatch-pointer) when cursor is in `hosts.wire`.
 - Warns about `.codex/agents/<name>.md` files (Codex only reads `.toml` — G10).
 
-### `eidolons harness run`
+### `eidolons run`
 
-Vendor-neutral routing kernel. Reads a prompt and emits a host-dialect hook artifact.
+The routing kernel matches a prompt against `roster/routing.yaml`. Use
+`--json` for the complete decision, including `route_contract`. The hook
+sends a compact instruction with the route, model tiers and restrictions.
+A read-only route skips the ESL request to open a change. The host remains
+responsible for enforcing each restriction.
 
 | Flag | Purpose |
 |------|---------|
-| `--hook HOST` | Output mode: wrap routing artifact in HOST-dialect `hookSpecificOutput` JSON. The injected context includes the route, tier, chain, and the per-step model tiers (`model tier: <t>` / `model tiers: atlas=standard → spectra=deep → …`) with an instruction to honor them via the host's model selection mechanism. |
+| `--hook HOST` | Emit the host’s hook JSON. Only Claude Code receives Task tool instructions. |
+| `--session-start` | Share 4,000 characters across the routing digest, lifecycle instructions, context pins and memory. Recall uses the remaining space. |
+| `--post-tool-use` | Read a tool event on stdin. The adapter receives only session and window telemetry and a transcript path. It emits context on a zone change. |
+| `--stdin` | Read a prompt from the event JSON’s `.prompt` field on stdin. |
+| `--verify PATH` | Check an incoming ECL envelope before routing and record the verdict. The default mode is warn. |
+| `--verify-block` | Require `--verify PATH` and a passing verdict. Exit 3 on an integrity rejection or 2 on a missing argument or verifier error. Session and tool events reject verification options. |
+| `--trance` | Supply the stakes signal. Escalation also requires sufficient confidence and complexity, currently over 25 files or over 5 modules. |
 
-Routing-1.1 artifact fields (additive, from `roster/routing.yaml`): `degraded_mode` / `degraded_mode_per_step` (weak-host loop shape per Eidolon), `escalation` (surfaced verbatim from the selected Eidolon — execution belongs to the orchestrator/sandbox), `fallthrough_reason` (`declared-fallback` when the host-tier gate routed to a declared `fallback:` peer), and — at trance tier only — `model_tier_lead` / `model_tier_workers`.
-| `--session-start` | Emit cortex digest (used by `SessionStart` shims). |
-| `--stdin` | Read prompt from event JSON `.prompt` field on stdin instead of positional arg. |
-| `--verify` | Verify the ECL envelope on an incoming hand-off before routing (warn mode). |
-| `--verify-block` | Same as `--verify` but exit 3 on tampered payload. |
+Routing 1.1 also reports `degraded_mode` or `degraded_mode_per_step`, the
+member’s `escalation` policy and `fallthrough_reason` for a host-tier fallback.
+Only TRANCE routes include `model_tier_lead` and `model_tier_workers`.
 
 ### `doctor --deep` D12 gate
 
@@ -955,7 +964,7 @@ eidolons mcp upgrade [<name>|--all]  # upgrade to catalogue stable
 eidolons mcp sync                    # reconcile eidolons.yaml mcps: block
 eidolons mcp sync --dry-run          # read-only installed wiring drift preview
 eidolons mcp sync --repair-wiring    # explicitly repair installed managed wiring
-eidolons mcp verify [<name>] [--json] # diagnose installed MCP wiring drift
+eidolons mcp verify [<name>] [--json] [--strict] [--probe] # check MCP wiring and optional live discovery
 eidolons mcp health [<name>|--all]   # run health probes; exit code always 0
 eidolons mcp run <name> [<args>]     # pass-through to binary MCP (junction only in v1.3)
 eidolons mcp ps [--all] [--json]     # MCP containers grouped by owning host session
@@ -973,12 +982,17 @@ sub-agents through the session launcher (`cli/src/mcp_launch.sh`);
 connection. See [session containers](mcp.md#oci-session-containers). After a
 profile or scope change, preview with `eidolons mcp sync --dry-run`
 and apply with `eidolons mcp sync --repair-wiring`. Ordinary sync reports drift.
-The two flags are mutually exclusive, require the project manifest, and operate
-on installed, locked MCPs without installing artifacts. Repair preserves
-user-owned settings and the locked OCI digest (including local unpublished
-images), and updates the runtime receipt. `mcp verify` diagnoses drift without
-repairing it. Codex drift comparison in verify/sync and repair require Python
-3.11+ (`tomllib`). See [`docs/mcp.md`](mcp.md#sync-opt-in-reconciler) for ownership
+The flags are mutually exclusive and operate offline on locked MCPs. Without
+`eidolons.yaml`, repair requires published catalogue pins, matching OCI
+digests and any locked Junction binary in the local cache. Ordinary sync
+still requires the manifest. Repair preserves user settings and updates the
+runtime receipt. `mcp verify` diagnoses drift without repairing it. In a
+trusted project, add `--probe` to launch matching published servers and
+compare the live tool names with the catalogue. This requires Python 3.
+The default probe deadline is 45 seconds per server. See the
+[live checks](mcp.md#sync-opt-in-reconciler) for launch restrictions. Managed
+Codex TOML updates and comparisons require Python 3.11+ (`tomllib`).
+See [`docs/mcp.md`](mcp.md#sync-opt-in-reconciler) for ownership
 boundaries and [resource profiles](mcp.md#oci-resource-profiles) for limits.
 
 <!-- IDG provenance: V4-03 maker/reviewer handoffs; campaigns/gauge/receipts/V4-03.md. -->

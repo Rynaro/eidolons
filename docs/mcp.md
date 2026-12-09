@@ -57,9 +57,10 @@ All writes are idempotent: jq-merge for JSON targets, marker-bounded
 managed-section rewrite for TOML. Sibling entries in `.cursor/mcp.json`
 are preserved. User content outside the `# eidolon:mcp start/end` markers
 in `.codex/config.toml` is preserved. The lockfile `hosts_wired` array
-reflects the actual files written (no aspirational entries). [ASSUMPTION A3]:
-codex project-scope `mcp_servers` is assumed allowed; verify with
-`eidolons doctor` once confirmed.
+records the generated files. In a trusted project, check the Codex host
+with `codex mcp list` from the project root. A new session can pick up
+updated servers. Claude Code may ask you to approve project servers.
+Host approval and agent tool grants are separate checks.
 
 ### Refresh
 
@@ -83,9 +84,9 @@ For `oci-image` MCPs: host wiring (`.mcp.json`, `.cursor/mcp.json`,
 itself is **not** removed (may be shared with other projects);
 `.atlas/memex/codegraph.db` is **never** deleted.
 
-For `binary` MCPs: the binary cache (`~/.eidolons/cache/junction@*/`),
-the marker dir (`.eidolons/harness/`), and any `.cursor/mcp.json` /
-`.codex/config.toml` entries are removed.
+Uninstalling Junction removes the project marker and managed server
+registrations. It preserves harness hooks and the shared binary cache
+(`~/.eidolons/cache/junction@*/`) so other projects can keep using it.
 
 ### Upgrade
 
@@ -115,16 +116,53 @@ mcps:
 ```bash
 eidolons mcp sync                  # install missing declared MCPs
 eidolons mcp verify                # diagnose installed wiring drift
+eidolons mcp verify --strict --probe --json  # start servers and check discovery
 eidolons mcp sync --dry-run        # preview drift without writing
 eidolons mcp sync --repair-wiring  # explicitly repair managed wiring
 ```
 
-`--dry-run` and `--repair-wiring` require `eidolons.yaml`, operate on installed,
-locked MCPs, and do not install artifacts. The flags are mutually exclusive.
-Ordinary sync reports wiring drift; use the explicit repair after reviewing
-its preview. `eidolons mcp verify [name] [--json]` diagnoses generated runtime
-arguments, managed tool grants, and configured host projections without
-repairing them.
+`--dry-run` and `--repair-wiring` operate offline on locked MCPs. Choose one
+per invocation. Ordinary sync uses `eidolons.yaml` for installation and
+reports drift. `eidolons mcp verify [name] [--json]` checks generated
+arguments, managed grants and host settings without running a server.
+
+The nexus checkout tracks a portable Junction target under
+`$EIDOLONS_HOME/cache`. The generated `.mcp.json` and `.codex/config.toml`
+contain local paths and stay out of Git. After cloning, install the locked
+runtimes if needed, then run
+`EIDOLONS_NEXUS="$PWD" ./cli/eidolons mcp sync --repair-wiring` at the
+repository root to generate the launchers for this machine.
+
+Use `--probe` in a trusted project with Python 3 and the required runtimes.
+This starts the selected MCPs, including any normal server startup work.
+It sends `initialize`, `notifications/initialized` and a paginated
+`tools/list`. It never invokes a tool. Inspect `probes[].tools` for the wire
+names and `probes[].missing` for missing catalogue operations. Junction
+advertises a permanent planning stub that is excluded from required tools.
+A missing operation, startup failure, invalid reply or empty selection
+fails the check. Set `EIDOLONS_MCP_PROBE_TIMEOUT_S` to a positive number
+up to 300 to change the 45-second deadline per server.
+
+The probe requires a published pin and the generated command, arguments and
+environment. It refuses custom executables, project environment overrides and
+unpublished builds. The default offline check remains available for those
+configurations. If verification flags missing Junction arguments, preview
+the repair and restore the managed `mcp serve` arguments using the commands
+above. To test functionality after discovery, query a known symbol or verify
+an envelope whose expected digest you know.
+
+For a checkout that carries only `eidolons.mcp.lock`, run the preview from
+the new project root. Every entry must match a published catalogue release
+and OCI pins must match the published digests. A missing Junction binary
+produces a warning during preview and stops repair before any edits. Make
+the exact version available in the local cache first. Repair updates local
+paths and runtime receipts without upgrading servers or changing ESL mode.
+A version switch retains the host files already recorded for that server
+when there is no manifest. Review machine-specific paths before committing
+generated files.
+
+For `install`, `use`, `uninstall`, `verify` and `assess`, `--project-root PATH`
+selects the project for both configuration and lock operations.
 
 Repair preserves user-owned fields (including environment settings and
 per-server timeouts), other servers, and content outside managed sections.
@@ -134,8 +172,10 @@ grant remains user-owned. Generated Atlas-ACI tool identifiers stay hyphenated;
 Docker arguments use the invoking UID:GID and preserve spaced paths and
 identity mounts.
 
-When Codex is active, drift comparison (`mcp verify` and `mcp sync`) and repair
-require Python 3.11+ with the standard-library `tomllib` parser.
+Managed Codex TOML installation, comparison, repair and removal use Python
+3.11+ with the standard-library `tomllib` parser. If a same-name server
+already exists outside the managed block, installation stops so the user’s
+table stays intact.
 
 <!-- IDG provenance: V4-03 maker/reviewer handoffs and campaigns/gauge/receipts/V4-03.md. -->
 
@@ -210,7 +250,12 @@ in the host's environment does the same at runtime without re-rendering.
 
 The `atlas-aci` reindex hook (`harness.atlas_sync`) runs its one-per-project
 indexer as `eidolons-<project>-atlas-aci-sync`, under the same resource flags as
-the `atlas-aci` server.
+the `atlas-aci` server. The indexer has no network, reads the repository
+through a read-only mount and writes only to a real `.atlas/` directory.
+Use an image with bundled parsers such as the published 3.1.0 pin. Older
+images may attempt to download parsers and produce an empty index. If
+coverage is partial, use `search_text` or `view_file` for files that the
+structural index skipped.
 
 ### OCI resource profiles
 
@@ -240,6 +285,25 @@ MCPs.
 | `crystalium` | 0.50 CPU / 1 GiB / 128 PIDs | 1.00 CPU / 2 GiB / 256 PIDs | 2.00 CPU / 4 GiB / 512 PIDs |
 | `tonberry` | 0.25 CPU / 128 MiB / 64 PIDs | 0.50 CPU / 256 MiB / 96 PIDs | 1.00 CPU / 512 MiB / 128 PIDs |
 | `atomos` | 0.25 CPU / 128 MiB / 64 PIDs | 0.50 CPU / 256 MiB / 96 PIDs | 1.00 CPU / 512 MiB / 128 PIDs |
+
+Crystalium uses `HF_HUB_OFFLINE=1` on `minimal` and `standard`. This avoids
+a cold embedding download that can exhaust the container memory. Without
+locally available weights, recall uses its lexical fallback. Select `full`
+or `unlimited` to allow model downloads for dense retrieval. The generated
+launcher directs startup logs to stderr so stdout carries only MCP frames.
+
+The published Crystalium 2.5.0 image omits active execution plans with a
+future expiry from recall and graph export. For that digest only, the CLI
+mounts a read-only [compatibility adapter](../cli/templates/mcp/crystalium-2.5.0/serve.py).
+It applies the source fix to a private copy, checking each file's Git blob
+ID before and after the patch. The image and stored records stay intact.
+New pins bypass this adapter. Before retiring it, test checkpoint, replan,
+recall and graph export against the replacement release. The current
+regression fixture runs offline with a cached image and disposable memory.
+
+```sh
+EIDOLONS_TEST_LIVE_MCP=1 bats --filter 'live round trip' cli/tests/mcp_resources.bats
+```
 
 These are per-*session* ceilings: the main session and all of its sub-agents
 share them. Measured idle footprint per attached server process is about

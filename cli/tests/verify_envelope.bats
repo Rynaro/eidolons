@@ -6,6 +6,23 @@
 
 load helpers
 
+@test "run: explicit ECL gate also precedes hook input and notification filters" {
+  local event
+  for event in 'invalid' '{}' '{"prompt":"Agent a completed"}'; do
+    run eidolons run --hook codex --stdin --verify missing.json --verify-block <<< "$event"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"refusing to route"* ]]
+  done
+}
+
+@test "run: non-routing hooks cannot silently consume a verification request" {
+  for event in --session-start --post-tool-use; do
+    run eidolons run --hook codex "$event" --verify missing.json --verify-block
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"requires a routing request"* ]]
+  done
+}
+
 _field() { echo "$output" | jq -r "$1"; }
 
 # Build a valid payload + envelope in $1 with a correct SHA-256.
@@ -120,6 +137,18 @@ EOF
 }
 
 # ── eidolons run --verify pre-step (the kernel integration) ───────────────────
+
+@test "run: explicit verification never skips a missing envelope argument" {
+  run eidolons run "map the auth flow" --verify-block --json
+  [ "$status" -eq 2 ]
+  run eidolons run "map the auth flow" --verify '' --verify-block --json
+  [ "$status" -eq 2 ]
+  run eidolons run "map the auth flow" --verify --verify-block --json
+  [ "$status" -eq 2 ]
+  # The environment sets the mode only when an envelope is supplied.
+  EIDOLONS_ECL_VERIFY_MODE=block run eidolons run "map the auth flow" --json
+  [ "$status" -eq 0 ]
+}
 
 @test "run --verify pass: routes and records incoming_verify pass" {
   env="$(_mkenv "$BATS_TEST_TMPDIR/rv")"

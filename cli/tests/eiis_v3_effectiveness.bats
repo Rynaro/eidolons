@@ -76,6 +76,29 @@ JSON
   ! grep -q 'Bash\|Edit\|Write' .claude/agents/atlas.md
 }
 
+@test "v3 effectiveness: empty Claude allowlists survive a managed grant and revoke" {
+  setup_effective_package
+  for name in forge idg unregistered; do
+    cp -R .eidolons/atlas ".eidolons/$name"
+    run env EIDOLONS_NO_SYMLINKS=1 bash -c '
+      . "$1/cli/src/lib.sh"
+      . "$1/cli/src/lib_eiis_v3.sh"
+      . "$1/cli/src/lib_mcp_wiring.sh"
+      eiis_v3_render_adapters "$2" claude-code,copilot
+      file=".claude/agents/$2.md"
+      grep -Fxq "tools: []" "$file"
+      cp "$file" before.md
+      mcp_wiring_patch_agent_file claude-code "$file" crystalium "mcp__crystalium__*"
+      grep -Fxq "tools: [mcp__crystalium__*]" "$file"
+      mcp_wiring_unpatch_agent_file claude-code "$file" crystalium "mcp__crystalium__*"
+      cmp before.md "$file"
+    ' _ "$EIDOLONS_ROOT" "$name"
+    [ "$status" -eq 0 ]
+    ! grep -q '^tools:' ".claude/skills/$name-locate/SKILL.md"
+    ! grep -q '^tools:' ".github/agents/$name.agent.md"
+  done
+}
+
 @test "v3 effectiveness: skill content loads identically through symlink and pointer fallback" {
   setup_effective_package
   bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code' _ "$EIDOLONS_ROOT"

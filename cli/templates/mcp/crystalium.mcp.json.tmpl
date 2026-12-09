@@ -20,8 +20,8 @@
         "no-new-privileges",
         "ghcr.io/rynaro/crystalium@__IMAGE_DIGEST__",
         "python",
-        "-m",
-        "crystalium",
+        "-c",
+        "import structlog, sys; structlog.configure(logger_factory=structlog.PrintLoggerFactory(file=sys.stderr)); from crystalium.__main__ import cli; cli()",
         "serve"
       ]
     }

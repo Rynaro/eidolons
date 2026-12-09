@@ -729,3 +729,160 @@ SHIM
   [ "$n_mktemp" -eq 0 ]
   [ "$n_dirname" -le 4 ]
 }
+
+@test "ECM project: false disables all runtime hooks even when a shim is still installed" {
+  seed_manifest
+  printf 'context:\n  enabled: false\n' >> eidolons.yaml
+  setup_fake_eidolons_bin
+  seed_cortex_min
+
+  run eidolons run --hook codex --session-start
+  [ "$status" -eq 0 ]
+  jq -e '.hookSpecificOutput.additionalContext | contains("Context policy") | not' <<< "$output"
+
+  run eidolons run --hook codex --stdin <<< '{"prompt":"implement the authentication flow","context_window":{"used_percentage":81}}'
+  [ "$status" -eq 0 ]
+  jq -e '.hookSpecificOutput.additionalContext | contains("Context: zone=") | not' <<< "$output"
+
+  run eidolons run --hook codex --post-tool-use <<< '{"context_window":{"used_percentage":81}}'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e .eidolons/.context/meter.json ]
+  [ ! -e .eidolons/.context/policy-log.jsonl ]
+}
+
+@test "ECM project: hooks and static pins append valid extras once without dropping defaults" {
+  seed_manifest
+  seed_lock
+  seed_cortex_min
+  cat >> eidolons.yaml <<'YAML'
+context:
+  pins_extra: [release_tag, cortex_routing_digest, release_tag, 42, "bad\nline"]
+YAML
+  run eidolons run --hook codex --session-start
+  [ "$status" -eq 0 ]
+  ctx="$(jq -r .hookSpecificOutput.additionalContext <<< "$output")"
+  [[ "$ctx" == *"cortex_routing_digest, active_eidolon_refusal_table"* ]]
+  [[ "$ctx" == *"session_budget_and_compaction_count, release_tag."* ]]
+  [[ "$ctx" != *"bad"* ]]
+
+  run eidolons harness install --hosts cursor,copilot
+  [ "$status" -eq 0 ]
+  for f in .cursor/rules/eidolons-context.mdc .github/copilot-instructions.md; do
+    grep -q 'session_budget_and_compaction_count, release_tag$' "$f"
+  done
+}
+
+@test "ECM project: a smaller red threshold agrees across the lock, hosts, meter and policy" {
+  seed_manifest
+  seed_lock
+  cat >> eidolons.yaml <<'YAML'
+context:
+  thresholds: {amber: 0.30, red: 0.65, critical: 0.80}
+  compaction_depth_cap: 1
+YAML
+  run eidolons harness install --hosts claude-code,codex
+  [ "$status" -eq 0 ]
+  yaml_to_json_local eidolons.lock | jq -e '.context.thresholds == {amber:0.3, red:0.65, critical:0.8}'
+  jq -e '.compactThreshold == 65' .claude/settings.json
+  grep -q '^model_auto_compact_token_limit = 130000$' .codex/config.toml
+  run eidolons context status --used-percentage 65 --compaction-count 1 --json
+  jq -e '.zone == "red"' <<< "$output"
+  run eidolons context policy --json
+  jq -e '.rule == "P4"' <<< "$output"
+  run eidolons context policy --policy "$EIDOLONS_ROOT/roster/context-policy.yaml" --json
+  jq -e '.rule == "P3"' <<< "$output"
+}
+
+@test "ECM project: manifest budget, CLI override, explicit null, and unknown telemetry" {
+  seed_manifest
+  printf 'context: {thresholds: {amber: 0.30}, budget_tokens: 1500}\n' >> eidolons.yaml
+  run eidolons context status --used-percentage 40 --json
+  jq -e '.zone == "amber" and .budget.ceiling_tokens == 1500' <<< "$output"
+  run eidolons context policy --json
+  jq -e '.rule == "P1"' <<< "$output"
+  run eidolons context status --used-percentage 40 --budget-ceiling 160000 --json
+  jq -e '.budget.ceiling_tokens == 160000' <<< "$output"
+  printf 'context: {budget_tokens: null}\n' > eidolons.yaml
+  run eidolons context status --used-percentage 40 --json
+  jq -e '.budget.ceiling_tokens == null' <<< "$output"
+  printf 'context: {budget_tokens: 0}\n' > eidolons.yaml
+  run eidolons context status --json
+  jq -e '.zone == "unknown" and .budget.ceiling_tokens == 0' <<< "$output"
+  run eidolons context policy --json
+  jq -e '.rule == "P7"' <<< "$output"
+}
+
+@test "ECM project: invalid limits fall back to defaults and cannot raise the depth cap" {
+  cat > eidolons.yaml <<'YAML'
+context:
+  thresholds: {amber: 0.40, red: 0.20, critical: 0.80}
+  compaction_depth_cap: 4
+  budget_tokens: -1
+YAML
+  run eidolons context status --used-percentage 45 --json
+  jq -e '.zone == "green" and .budget.ceiling_tokens == null' <<< "$output"
+  run eidolons context status --used-percentage 83 --compaction-count 2 --json
+  jq -e '.zone == "red"' <<< "$output"
+  run eidolons context policy --json
+  jq -e '.rule == "P4"' <<< "$output"
+}
+
+@test "ECM sessions: preserve window and policy state only within the same session" {
+  run eidolons context status --stdin --compaction-count 2 --tool-result-share 0.5 --budget-ceiling 1 --json <<< '{"session_id":"a\"b","context_window":{"context_window_size":1000000,"used_percentage":38}}'
+  jq -e '.session_id == "a\"b" and .window_tokens == 1000000' <<< "$output"
+  dd if=/dev/zero of=transcript bs=75000 count=10 2>/dev/null
+  run eidolons context status --stdin --json <<< '{"session_id":"a\"b","transcript_path":"transcript"}'
+  jq -e '.window_tokens == 1000000 and .zone == "green" and .compaction_count == 2 and .budget.ceiling_tokens == 1 and .tool_result_share_est == 0.5' <<< "$output"
+  run eidolons context status --session-id other --used-percentage 10 --json
+  jq -e '.window_tokens == 200000 and .compaction_count == 0 and .budget.ceiling_tokens == null and .tool_result_share_est == 0' <<< "$output"
+  run eidolons context policy --json
+  jq -e '.rule == "P7"' <<< "$output"
+  run eidolons context status --session-id other --used-percentage 50 --compaction-count 1
+  run eidolons context status --used-percentage 50 --json
+  jq -e '.session_id == null and .compaction_count == 0' <<< "$output"
+  run eidolons context status --used-percentage 50 --compaction-count 1
+  run eidolons context status --session-id named --used-percentage 50 --json
+  jq -e '.session_id == "named" and .compaction_count == 0' <<< "$output"
+}
+
+@test "ECM statusline: an explicit project opt-out keeps the HUD and skips meter writes" {
+  seed_manifest
+  printf 'context: {enabled: false}\n' >> eidolons.yaml
+  local payload='{"session_id":"render","context_window":{"used_percentage":70}}'
+  run eidolons statusline render <<< "$payload"
+  [ "$status" -eq 0 ]
+  [ -n "$output" ]
+  [ ! -e .eidolons/.context/meter.json ]
+  mkdir unconfigured
+  cd unconfigured
+  run eidolons statusline render <<< "$payload"
+  [ "$status" -eq 0 ]
+  jq -e '.session_id == "render" and .zone == "amber"' .eidolons/.context/meter.json
+}
+
+@test "ECM PostToolUse: each named session starts from unknown even at the same utilization" {
+  seed_manifest_ecm_on
+  setup_fake_eidolons_bin
+  eidolons context status --session-id old --used-percentage 80
+  local event='{"session_id":"new","context_window":{"used_percentage":80}}'
+  run eidolons run --hook codex --post-tool-use <<< "$event"
+  [ "$status" -eq 0 ]
+  jq -e '.hookSpecificOutput.additionalContext == "Context zone changed: unknown -> red."' <<< "$output"
+  run eidolons run --hook codex --post-tool-use <<< "$event"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  run eidolons run --hook codex --post-tool-use <<< '{"session_id":"new","context_window":{"used_percentage":60}}'
+  jq -e '.hookSpecificOutput.additionalContext == "Context zone changed: red -> amber."' <<< "$output"
+}
+
+@test "ECM policy: a requested session never inherits another session's verdict" {
+  eidolons context status --session-id old --used-percentage 97 --budget-ceiling 1
+  run eidolons context policy --session-id new --json
+  jq -e '.zone == "unknown" and .rule == "P7" and (.budget_ceiling_set | not)' <<< "$output"
+  run eidolons context policy --session-id old --json
+  jq -e '.rule == "P1"' <<< "$output"
+  eidolons context status --used-percentage 95
+  run eidolons context policy --session-id new --json
+  jq -e '.zone == "unknown" and .rule == "P7"' <<< "$output"
+}

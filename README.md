@@ -185,10 +185,11 @@ Gauge owns typed local state: preferences and ceilings, root lineage and observa
 ```bash
 eidolons readiness --json
 eidolons run "audit the loader; do not implement changes" --json
+eidolons run "scan, reason, plan and implement" --json
 eidolons context checkpoint create --payload task-state.json --run-id queue-repair --json
 ```
 
-Readiness and checkpoints remain the lightweight continuity path for host sessions. Treat routing contracts as metadata: the host must apply actual task permissions. Payload and receipt files live under `.eidolons/`; local atomic renames are not remote backup.
+The audit routes to ATLAS with read access. The second prompt selects ATLAS → FORGE → RAMZA → Vivi → IDG, keeping the requested reasoning phase and the template’s documentation step. Inspect `route_contract.authorized_operations` before delegating. The host must enforce permissions. Payloads and receipts live under `.eidolons/`.
 
 <details>
 <summary><strong>Experimental interfaces: ledger, capsules, recall, policy, and ACP</strong></summary>
@@ -245,6 +246,8 @@ eidolons memory preflight --explain
 ```
 
 MCP servers are optional tools with their own runtime requirements. CRYSTALIUM provides shared memory; Tonberry supports the specification lifecycle; Atomos provides context operations. Inspect a server with `eidolons mcp show <name>` before installing it.
+
+After moving a project, run `eidolons mcp sync --dry-run` from its root to check paths and mounts. Review the preview, apply `eidolons mcp sync --repair-wiring` and confirm with `eidolons mcp verify --json`. [Offline repair](docs/mcp.md#sync-opt-in-reconciler) can use published pins in `eidolons.mcp.lock` even when the project has no manifest.
 
 Four contracts organize the system:
 

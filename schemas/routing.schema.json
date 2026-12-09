@@ -88,6 +88,18 @@
         "workers_tier": { "type": "string", "enum": ["light", "standard", "deep"] }
       }
     },
+    "phases": {
+      "type": "array",
+      "description": "Ordered default members and explicit clause-leading verbs for composing missing phases.",
+      "items": {
+        "type": "object",
+        "required": ["eidolon", "verbs"],
+        "properties": {
+          "eidolon": { "type": "string", "minLength": 1 },
+          "verbs": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z]+$" } }
+        }
+      }
+    },
     "chains": {
       "type": "array",
       "items": {

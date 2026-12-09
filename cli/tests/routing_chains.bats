@@ -204,10 +204,9 @@ _actual_ambiguous_pairs() {
 # triggered classes, the selected chain should contain at least one member of
 # EVERY triggered class. Anything else is a silent step-drop.
 #
-# It is NOT satisfiable today — chain selection matches a template per class
-# combination, and there are 57 subsets against 11 templates, so most subsets
-# fall back to a lower-specificity entry that omits a class. Measured: 30
-# violations at v2.19.1 (db82fb2), 24 here.
+# This pin measures templates alone. The separate CLI matrix below also
+# exercises the explicit-phase completion step for all 57 subsets. Implicit
+# keyword matches still use the original templates and their 24 known gaps.
 #
 # It pins the SET, not a count. The first version was a count with a ceiling,
 # and a checker PAID IT OFF: adding a plausible gap-fill template (−1) while
@@ -223,6 +222,28 @@ _actual_ambiguous_pairs() {
 # Stating this as "no step-drops" would be the absolute-invariant-over-a-
 # partial-mechanism mistake that got three earlier records rejected. It is a
 # known, enumerated, bounded defect surface — 30 subsets at v2.19.1, 24 here.
+@test "chains: each of the 57 explicit multi-phase requests retains every requested class" {
+  local mask i prompt wanted
+  local roles=(scout debugger reasoner planner coder scriber)
+  local phrases=("inspect the module" "diagnose the outage" "compare options"
+                 "plan the work" "implement it" "document it")
+  for ((mask=1; mask<64; mask++)); do
+    (( (mask & (mask-1)) != 0 )) || continue
+    prompt="" wanted=""
+    for ((i=0; i<6; i++)); do
+      (( (mask & (1 << i)) != 0 )) || continue
+      prompt="${prompt}${prompt:+, then }${phrases[i]}"
+      wanted="${wanted}${wanted:+,}${roles[i]}"
+    done
+    run eidolons run "$prompt" --json
+    [ "$status" -eq 0 ] || { echo "Router exited $status for $prompt: $output"; return 1; }
+    jq -e --arg wanted "$wanted" '
+      [.chain[].role] as $roles | (($wanted | split(",")) - $roles == [])
+      and ($roles | length == (unique | length))
+    ' <<< "$output" || { echo "Missing or duplicated phase for $prompt"; return 1; }
+  done
+}
+
 _class_coverage_violations() {
   yq -o=json '.' "$EIDOLONS_ROOT/roster/routing.yaml" | jq -r '
     .chains as $chains

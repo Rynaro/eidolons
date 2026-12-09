@@ -1000,6 +1000,20 @@ deep_check_routing_shape() {
     | ($r.eidolons // {}) as $E
     | ($E | keys) as $names
     | (if (($r.routing_version // "") == "") then "routing_version missing" else empty end),
+      ( ($r.phases // []) as $phases
+        | if ($phases | type) != "array" then "phases must be an array"
+          elif ($phases | any(type != "object" or (.eidolon | type) != "string" or
+                 (.verbs | type != "array" or length == 0 or any(type != "string" or (test("^[a-z]+$") | not)))))
+          then "each phase requires an eidolon and lowercase verbs"
+          else
+            ($phases[].eidolon as $name | select($names | index($name) == null)
+              | "phase references unknown eidolon: \($name)"),
+            ($phases | group_by($E[.eidolon].capability_class)[] | select(length > 1)
+              | "duplicate phase class: \($E[.[0].eidolon].capability_class)"),
+            ([$phases[].verbs[]] | group_by(.)[] | select(length > 1)
+              | "duplicate phase verb: \(.[0])")
+          end
+      ),
       ( $E | to_entries[] as $e |
         ( ($e.value.degraded_mode // null) as $dm
           | if $dm != null and ($dm != "fanout" and $dm != "sample-select")

@@ -1,0 +1,34 @@
+plan:
+  change_id: portable-dispatch
+  baseline: 36a809bb7fe1ff805409bfb5f521245df92fde08
+  maker: vivi
+  checker: vigil
+  steps:
+    - id: AC-1
+      deliverable: Resolve explicit phases and permissions together, gate TRANCE, and verify ECL before routing.
+      files: [roster/routing.yaml, schemas/routing.schema.json, cli/src/run.sh, cli/src/doctor.sh]
+      tests: [routing_chains, routing_authorization, dispatch_predicate, portable_dispatch, verify_envelope, doctor_deep]
+    - id: AC-2
+      depends_on: [AC-1]
+      deliverable: Bound injected context and retain only host telemetry from tool events.
+      files: [cli/src/harness_hook.sh, cli/src/harness_install.sh]
+      tests: [portable_dispatch, harness, cortex_digest]
+    - id: AC-3
+      deliverable: Apply ECM limits and reconcile only host settings still owned by the project.
+      files: [cli/src/lib_context.sh, cli/src/context_status.sh, cli/src/context_policy.sh, cli/src/statusline.sh, cli/src/lib_harness_ecm.sh, cli/src/harness_remove.sh]
+      tests: [context, statusline, harness_ecm_refresh]
+    - id: AC-4
+      deliverable: Scope MCP operations to one project and relocate locked installations without installing artifacts.
+      files: [cli/src/lib_mcp.sh, cli/src/lib_mcp_wiring.sh, cli/src/mcp_codex_wiring.py]
+      tests: [mcp_install, mcp_sync, mcp_uninstall, mcp_verify, mcp_assess]
+    - id: AC-5
+      deliverable: Make empty built-in permissions explicit in EIIS Claude agent adapters.
+      files: [cli/src/lib_eiis_v3.sh]
+      tests: [eiis_v3_effectiveness]
+  validation:
+    commands:
+      - make lint schema token-budget
+      - make test
+      - eidolons eval routing --suite all --json
+      - tonberry verify .spectra/changes/portable-dispatch --mode block --json
+    evidence: verification.md

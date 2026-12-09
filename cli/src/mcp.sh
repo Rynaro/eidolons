@@ -33,7 +33,7 @@ Subcommands:
   run <name> [<args>...]  Pass-through to a runnable MCP (binary kind only in v1.3)
   pull <name>             Pull an oci-image MCP image onto this host (catalogue-pin driven)
   images                  Show image inventory for oci-image MCPs (present/digest/drift)
-  verify [<name>]         Verify wired reality (.mcp.json) against locked intent (never repairs)
+  verify [<name>] [--probe] Check locked wiring and optionally discover live tools
   reap                    Stop stale MCP containers (never the current session; preview by default)
   ps                      List MCP containers grouped by owning host session
 

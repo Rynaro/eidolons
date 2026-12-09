@@ -22,6 +22,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib.sh"
 # shellcheck disable=SC1091
 . "$SELF_DIR/lib_context.sh"
+. "$SELF_DIR/lib_harness_ecm.sh"
 
 HARNESS_SHIM_DIR=".eidolons/harness/hooks"
 
@@ -114,11 +115,9 @@ case "$_hook_failure_policy" in
   fail-open|warn|fail-closed) ;;
   *) die "Invalid harness.hook_failure_policy; choose fail-open, warn, or fail-closed" ;;
 esac
-_ecm_block="$(printf '%s' "$MANIFEST_JSON_FOR_ECM" | jq -c '.context // empty' 2>/dev/null || echo "")"
 _ecm_enabled=false
-if [[ -n "$_ecm_block" && "$_ecm_block" != "null" ]]; then
-  _ecm_enabled_raw="$(printf '%s' "$_ecm_block" | jq -r 'if has("enabled") then (.enabled | tostring) else "true" end' 2>/dev/null || echo true)"
-  [[ "$_ecm_enabled_raw" == "true" ]] && _ecm_enabled=true
+if context_load_project "$MANIFEST_JSON_FOR_ECM"; then
+  _ecm_enabled=true
 fi
 
 # ── Resolve hosts to wire ──────────────────────────────────────────────────
@@ -560,9 +559,7 @@ _eidolons_bin() {
 }
 
 _bin="$(_eidolons_bin 2>/dev/null)" || exit 0
-_input="$(cat 2>/dev/null)" || exit 0
-[[ -n "$_input" ]] || exit 0
-"$_bin" run --hook POSTTOOLUSE_HOST --post-tool-use <<< "$_input" 2>/dev/null || exit 0
+"$_bin" run --hook POSTTOOLUSE_HOST --post-tool-use 2>/dev/null || exit 0
 SHIM
   sed -i '' "s/POSTTOOLUSE_HOST/${host}/g" "$shim_path" 2>/dev/null \
     || sed -i "s/POSTTOOLUSE_HOST/${host}/g" "$shim_path"
@@ -617,7 +614,7 @@ _register_posttooluse_in_settings() {
   fi
 }
 
-# _write_compact_threshold SETTINGS_JSON — D6: write compactThreshold: 75 (the
+# _write_compact_threshold SETTINGS_JSON — D6: write compactThreshold (the
 # RED boundary) with don't-clobber semantics (AC-10/AC-11). [GAP-D6-key]: the
 # exact settings.json key spelling/location is evidence C5 PARTIAL (env var
 # CLAUDE_AUTOCOMPACT_PCT_OVERRIDE confirmed; the settings-key form is inferred
@@ -626,7 +623,8 @@ _register_posttooluse_in_settings() {
 # Echoes "true" (managed) or "false" (left untouched, foreign value) on stdout.
 _write_compact_threshold() {
   local settings_file="$1"
-  local target=75
+  local target
+  target="$(awk -v red="$ECM_ZONE_RED" 'BEGIN { print int(red * 100 + 0.000001) }')"
 
   if [[ ! -f "$settings_file" ]]; then
     jq -n --argjson v "$target" '{compactThreshold: $v}' > "$settings_file"
@@ -640,87 +638,40 @@ _write_compact_threshold() {
     return
   fi
   local _existing
-  _existing="$(jq -r 'if has("compactThreshold") then (.compactThreshold | tostring) else "absent" end' "$settings_file" 2>/dev/null || echo absent)"
-  if [[ "$_existing" == "absent" ]]; then
-    local _merged
-    _merged="$(jq --argjson v "$target" '. + {compactThreshold: $v}' "$settings_file")"
-    printf '%s\n' "$_merged" > "$settings_file"
-    ok "Wrote compactThreshold: $target into $settings_file (managed=true, AC-11)"
-    echo "true"
-  elif [[ "$_existing" == "$target" ]]; then
-    info "$settings_file already has compactThreshold: $target (no-op, managed=true)"
-    echo "true"
+  _existing="$(jq -r 'if has("compactThreshold") then (.compactThreshold | tojson) else "absent" end' "$settings_file")"
+  if [[ "$_existing" == "absent" || "$_existing" == "$ECM_PREV_CLAUDE" ]]; then
+    if [[ "$_existing" != "$target" ]]; then
+      local _merged
+      _merged="$(jq --argjson v "$target" '.compactThreshold = $v' "$settings_file")"
+      printf '%s\n' "$_merged" > "$settings_file"
+    fi
+    echo true
   else
-    warn "$settings_file already sets compactThreshold=$_existing (!= $target) — leaving untouched (don't-clobber, D6/AC-10); recording managed=false"
-    echo "false"
+    warn "Preserving user compactThreshold in $settings_file"
+    echo false
   fi
 }
 
-# _write_status_line SETTINGS_JSON — ecm-statusline-rollout: write the
-# 'statusLine' key so Claude Code feeds ECM's rung-1 telemetry (exact
-# context_window.used_percentage, no estimation) into 'context status --stdin'
-# via 'eidolons statusline render' (cli/src/statusline.sh). Mirrors
-# _write_compact_threshold's don't-clobber design one function up: the
-# comparison key is .statusLine.command (an object, not a scalar, so we
-# compare the command identity — "is this entry ours?" — not the whole
-# object). command is ALWAYS the installed CLI on PATH, never an absolute
-# path (a machine-local hardcoded path is not the shipped shape).
-# Echoes "true" (managed) or "false" (left untouched, foreign value) on stdout.
+# The entire HUD object must still match the previous installation.
 _write_status_line() {
-  local settings_file="$1"
-  local target_cmd="eidolons statusline render"
-
-  if [[ ! -f "$settings_file" ]]; then
-    jq -n --arg cmd "$target_cmd" \
-      '{statusLine: {type: "command", command: $cmd, padding: 0, refreshInterval: 2}}' \
-      > "$settings_file"
-    ok "Wrote $settings_file with statusLine ($target_cmd)"
-    echo "true"
-    return
-  fi
-  if ! jq empty "$settings_file" 2>/dev/null; then
-    warn "$settings_file is not valid JSON — skipping statusLine write"
-    echo "false"
-    return
-  fi
-  local _existing_cmd
-  _existing_cmd="$(jq -r 'if has("statusLine") then (.statusLine.command // "") else "absent" end' "$settings_file" 2>/dev/null || echo absent)"
-  if [[ "$_existing_cmd" == "absent" ]]; then
-    local _merged
-    _merged="$(jq --arg cmd "$target_cmd" \
-      '. + {statusLine: {type: "command", command: $cmd, padding: 0, refreshInterval: 2}}' \
-      "$settings_file")"
-    printf '%s\n' "$_merged" > "$settings_file"
-    ok "Wrote statusLine ($target_cmd) into $settings_file (managed=true)"
-    echo "true"
-  elif [[ "$_existing_cmd" == "$target_cmd" ]]; then
-    # Already ours — heal any drifted padding/refreshInterval fields in place
-    # (mirrors _heal_session_start_matcher's upsert-in-place discipline).
-    # Idempotent: jq -cS canonical compare before writing; write ONLY on change.
-    local _existing_canonical _merged _merged_canonical
-    _existing_canonical="$(jq -cS . "$settings_file" 2>/dev/null || echo "")"
-    _merged="$(jq --arg cmd "$target_cmd" \
-      '.statusLine = {type: "command", command: $cmd, padding: 0, refreshInterval: 2}' \
-      "$settings_file")"
-    _merged_canonical="$(printf '%s' "$_merged" | jq -cS . 2>/dev/null || echo "")"
-    if [[ "$_existing_canonical" != "$_merged_canonical" ]]; then
-      printf '%s\n' "$_merged" > "$settings_file"
-      ok "Healed statusLine fields in $settings_file (managed=true)"
-    else
-      info "$settings_file already has statusLine: $target_cmd (no-op, managed=true)"
-    fi
-    echo "true"
+  local file="$1" merged
+  if jq -e 'type == "object" and (has("statusLine") | not)' "$file" >/dev/null 2>&1; then
+    merged="$(jq --argjson hud "$ECM_STATUSLINE" '.statusLine = $hud' "$file")"
+    printf '%s\n' "$merged" > "$file"
+    echo true
+  elif [[ "$ECM_PREV_HUD" == true ]] && jq -e --argjson hud "$ECM_STATUSLINE" '.statusLine == $hud' "$file" >/dev/null 2>&1; then
+    echo true
   else
-    warn "$settings_file already sets statusLine.command=$_existing_cmd (!= $target_cmd) — leaving untouched (don't-clobber); recording managed=false"
-    echo "false"
+    warn "Preserving existing statusLine in $file"
+    echo false
   fi
 }
 
 # _write_codex_autocompact_config CONFIG_TOML — [A-CODEX-CFG] ECM P2 Track A
-# piece 4: append 'model_auto_compact_token_limit' to .codex/config.toml with
+# piece 4: prepend 'model_auto_compact_token_limit' to .codex/config.toml with
 # don't-clobber semantics (AC-CDX-6/AC-CDX-7), mirroring _write_compact_threshold's
-# design one function up. TOML has no jq-equivalent tooling in this repo, so this
-# is a grep-guarded line append, not a structured merge — bash 3.2 safe.
+# design one function up. A key appended after an MCP table belongs to
+# that server. Insert at the top level and preserve the existing file.
 # [A-CODEX-CFG]: the codex config file path / key spelling / units are UNVERIFIED
 # (mirrors [ASSUMPTION A1] at :908) — flagged loudly so a live-verify pass can
 # correct the key without hunting for it. Fail-open (AC-FO-3): an unwritable or
@@ -729,7 +680,7 @@ _write_status_line() {
 # or the write itself could not be performed) on stdout.
 _write_codex_autocompact_config() {
   local config_file="$1"
-  local target_value=150000  # tokens; UNVERIFIED units/default — [A-CODEX-CFG]
+  local target_value="$_ecm_codex_target"
 
   warn "[A-CODEX-CFG] .codex/config.toml 'model_auto_compact_token_limit' key spelling/units are unverified — treat as advisory until confirmed (see 'eidolons doctor')."
 
@@ -750,33 +701,31 @@ _write_codex_autocompact_config() {
     return 0
   fi
 
-  if grep -q '^model_auto_compact_token_limit' "$config_file" 2>/dev/null; then
-    # Distinguish "already exactly our value" (idempotent no-op, still
-    # managed=true) from "some OTHER value" (foreign, don't-clobber,
-    # managed=false) — mirrors _write_compact_threshold's existing/target
-    # comparison one function up. Without this split, a second install run
-    # would wrongly flip managed:true -> managed:false on its OWN prior write.
-    local _existing_value
-    _existing_value="$(grep '^model_auto_compact_token_limit' "$config_file" 2>/dev/null \
-      | head -1 \
-      | sed -E 's/^model_auto_compact_token_limit[[:space:]]*=[[:space:]]*//' \
-      | sed -E 's/[[:space:]]+$//')"
-    if [[ "$_existing_value" == "$target_value" ]]; then
-      info "$config_file already has model_auto_compact_token_limit = $target_value (no-op, managed=true)"
-      echo "true"
+  # Stop at the first table. A scoped key neither owns nor shadows the root.
+  local existing
+  existing="$(awk '/^[[:space:]]*\[/ {exit}
+    /^[[:space:]]*["\047]?model_auto_compact_token_limit["\047]?[[:space:]]*=/ {print; exit}' "$config_file")"
+  if [[ -n "$existing" ]]; then
+    if [[ "$existing" == "model_auto_compact_token_limit = $ECM_PREV_CODEX" && "$ECM_PREV_CODEX" != none ]] &&
+       { [[ "$ECM_PREV_CODEX" == "$target_value" ]] || ecm_rewrite_codex_limit "$config_file" "$target_value"; }; then
+      echo true
     else
-      warn "$config_file already sets model_auto_compact_token_limit=$_existing_value (!= $target_value) — leaving untouched (don't-clobber, AC-CDX-7); recording managed=false"
-      echo "false"
+      warn "Preserving existing root auto-compact setting in $config_file"
+      echo false
     fi
     return 0
   fi
 
-  if ! { printf 'model_auto_compact_token_limit = %s\n' "$target_value" >> "$config_file"; } 2>/dev/null; then
-    warn "could not append to $config_file — skipping codex auto-compact config (fail-open, AC-FO-3)"
+  local tmp
+  tmp="$(mktemp "$config_file.XXXXXX")" || { echo false; return 0; }
+  if ! { printf 'model_auto_compact_token_limit = %s\n' "$target_value" && cat "$config_file"; } > "$tmp" ||
+     ! mv "$tmp" "$config_file"; then
+    rm -f "$tmp"
+    warn "could not update $config_file — skipping codex auto-compact config (fail-open, AC-FO-3)"
     echo "false"
     return 0
   fi
-  ok "Appended model_auto_compact_token_limit = $target_value to $config_file (managed=true, AC-CDX-6)"
+  ok "Wrote model_auto_compact_token_limit = $target_value to $config_file (managed=true, AC-CDX-6)"
   echo "true"
 }
 
@@ -860,9 +809,9 @@ if [[ "$REFRESH_SHIMS_ONLY" == "true" ]]; then
     fi
     # ECM P1: re-render the meter-refresh shim only when the lock already
     # claims 'context:' — no lock/settings changes here (content-only refresh).
-    if [[ "$_host" == "claude-code" ]] && [[ "$_lock_has_context" == "true" ]]; then
-      _write_posttooluse_meter_shim "claude-code"
-      info "  refreshed PostToolUse shim for claude-code (ECM)"
+    if [[ "$_lock_has_context" == "true" && ( "$_host" == "claude-code" || "$_host" == "codex" ) ]]; then
+      _write_posttooluse_meter_shim "$_host"
+      info "  refreshed PostToolUse shim for $_host (ECM)"
     fi
   done
   ok "Harness shims refreshed"
@@ -877,6 +826,22 @@ if [[ -f "$PROJECT_LOCK" ]] && [[ "$FORCE" == "false" ]]; then
   if [[ "$_lock_schema" != "absent" ]]; then
     _already_installed=true
   fi
+fi
+
+ecm_read_install
+_ecm_codex_target="$(awk -v red="$ECM_ZONE_RED" -v w="$ECM_DEFAULT_WINDOW_TOKENS" 'BEGIN { print int(red * w + 0.000001) }')"
+if [[ "$_ecm_enabled" == false && "$ECM_PREVIOUS" != '{}' ]]; then
+  ecm_remove_managed
+  awk '/^context:/ { skip=1; next } /^[^[:space:]]/ { skip=0 } !skip' "$PROJECT_LOCK" > "$PROJECT_LOCK.context.tmp"
+  mv "$PROJECT_LOCK.context.tmp" "$PROJECT_LOCK"
+elif [[ "$_ecm_enabled" == true && "$ECM_PREVIOUS" != '{}' ]]; then
+  # Remove resources for hosts omitted from this installation while the old
+  # receipt still describes their values and generated blocks.
+  for _old_host in claude-code codex copilot cursor; do
+    if ! printf '%s' ",${WIRE_HOSTS}," | grep -q ",${_old_host},"; then
+      ecm_remove_managed "$_old_host"
+    fi
+  done
 fi
 
 # ── Install shims ──────────────────────────────────────────────────────────
@@ -1262,11 +1227,7 @@ fi
 # digest degrades to an honest "none recorded" line — never a false promise
 # that a broken command can refresh it.
 if [[ "$_ecm_enabled" == "true" ]] && printf '%s' ",$_hosts_wired_sorted," | grep -q ",copilot,"; then
-  _cp_pins_file="$(context_pins_file 2>/dev/null || true)"
-  _cp_pins_csv=""
-  if [[ -n "$_cp_pins_file" && -f "$_cp_pins_file" ]]; then
-    _cp_pins_csv="$(yaml_to_json "$_cp_pins_file" 2>/dev/null | jq -r '(.pins // []) | map(.id) | join(", ")' 2>/dev/null || echo "")"
-  fi
+  _cp_pins_csv="$(context_pins_reminder)"
   [[ -z "$_cp_pins_csv" ]] && _cp_pins_csv="(pin set unavailable)"
   _cp_handoff_digest="$(_ecm_handoff_digest 2>/dev/null || true)"
   if [[ -n "$_cp_handoff_digest" ]]; then
@@ -1283,7 +1244,7 @@ channel). Treat the values below as an install-time snapshot.
 
 Pins: ${_cp_pins_csv}
 ${_cp_handoff_line}"
-  upsert_marker_block ".github/copilot-instructions.md" "ecm-context" "$_cp_body"
+  _cp_hash="$(ecm_write_block copilot ".github/copilot-instructions.md" "$_cp_body")"
   ok "Wrote ECM static floor into .github/copilot-instructions.md (copilot: start-only, no live refresh)"
 fi
 
@@ -1293,22 +1254,12 @@ fi
 # sync-owned .cursor/rules/eidolons-cortex.mdc) keeps removal a clean rm -f
 # and states the static-only limitation EXPLICITLY (AC-CR-2/AC-CR-3).
 if [[ "$_ecm_enabled" == "true" ]] && printf '%s' ",$_hosts_wired_sorted," | grep -q ",cursor,"; then
-  _cr_pins_file="$(context_pins_file 2>/dev/null || true)"
-  _cr_pins_csv=""
-  if [[ -n "$_cr_pins_file" && -f "$_cr_pins_file" ]]; then
-    _cr_pins_csv="$(yaml_to_json "$_cr_pins_file" 2>/dev/null | jq -r '(.pins // []) | map(.id) | join(", ")' 2>/dev/null || echo "")"
-  fi
+  _cr_pins_csv="$(context_pins_reminder)"
   [[ -z "$_cr_pins_csv" ]] && _cr_pins_csv="(pin set unavailable)"
   _cr_mdc_file=".cursor/rules/eidolons-context.mdc"
   mkdir -p ".cursor/rules"
   if [[ ! -f "$_cr_mdc_file" ]]; then
-    {
-      printf -- '---\n'
-      printf 'description: Eidolons context policy — static floor, refreshed at install time only.\n'
-      printf 'alwaysApply: true\n'
-      printf -- '---\n'
-      printf '\n'
-    } > "$_cr_mdc_file"
+    ecm_cursor_header > "$_cr_mdc_file"
   fi
   _cr_body="## Context policy (ECM — static documentary floor)
 
@@ -1319,7 +1270,7 @@ meter here, no turn-by-turn update, and no tool-triggered update for
 Cursor.
 
 Pins: ${_cr_pins_csv}"
-  upsert_marker_block "$_cr_mdc_file" "ecm-context" "$_cr_body"
+  _cr_hash="$(ecm_write_block cursor "$_cr_mdc_file" "$_cr_body")"
   ok "Wrote ECM static floor into .cursor/rules/eidolons-context.mdc (cursor: documentary floor; sessionStart inject is separate via hooks.json)"
 fi
 
@@ -1530,23 +1481,20 @@ if [[ "$_ecm_enabled" == "true" ]] && [[ -f "$PROJECT_LOCK" ]]; then
       channel: \"${_ech}\"
       ecm_features: ${_efeat}
 "
+    case "$_eh" in
+      codex) if [[ "$_ecm_codex_autocompact_managed" == true ]]; then
+        _per_host_yaml="${_per_host_yaml}      auto_compact_tokens: $_ecm_codex_target
+"
+      fi ;;
+      copilot|cursor)
+        if [[ "$_eh" == copilot ]]; then _hash="$_cp_hash"; else _hash="$_cr_hash"; fi
+        _per_host_yaml="${_per_host_yaml}      context_block_sha256: \"${_hash:-unmanaged}\"
+" ;;
+    esac
   done
 
-  # Resolved thresholds: eidolons.yaml context.thresholds overrides the
-  # nexus-shipped roster/context-policy.yaml zones defaults (spec §7:
-  # "override down, not up past host limits" — down-only is advisory here,
-  # not mechanically enforced at P1).
-  _zones_default_json="$(yaml_to_json "$(context_policy_file)" 2>/dev/null \
-    | jq -c '.zones // {amber:0.50,red:0.75,critical:0.90}' 2>/dev/null \
-    || echo '{"amber":0.50,"red":0.75,"critical":0.90}')"
-  _zones_override_json="$(printf '%s' "$MANIFEST_JSON_FOR_ECM" | jq -c '.context.thresholds // {}' 2>/dev/null || echo '{}')"
-  _zones_effective_json="$(jq -n --argjson d "$_zones_default_json" --argjson o "$_zones_override_json" '$d * $o' 2>/dev/null || echo "$_zones_default_json")"
-  _amber="$(printf '%s' "$_zones_effective_json" | jq -r '.amber // 0.50')"
-  _red="$(printf '%s' "$_zones_effective_json" | jq -r '.red // 0.75')"
-  _critical="$(printf '%s' "$_zones_effective_json" | jq -r '.critical // 0.90')"
-
   _new_context_block="$(printf 'context:\n  schema_version: 1\n  ecm_version: "%s"\n  host_tier: "%s"\n  thresholds:\n    amber: %s\n    red: %s\n    critical: %s\n  compactthreshold_managed: %s\n  statusline_managed: %s\n  codex_autocompact_managed: %s\n  per_host:\n%s' \
-    "$_ecm_version" "$_effective_ecm_tier" "$_amber" "$_red" "$_critical" "$_ecm_compactthreshold_managed" "$_ecm_statusline_managed" "$_ecm_codex_autocompact_managed" "$_per_host_yaml")"
+    "$_ecm_version" "$_effective_ecm_tier" "$ECM_ZONE_AMBER" "$ECM_ZONE_RED" "$ECM_ZONE_CRITICAL" "$_ecm_compactthreshold_managed" "$_ecm_statusline_managed" "$_ecm_codex_autocompact_managed" "$_per_host_yaml")"
 
   _lock_no_context="$(awk '
     /^context:/ { skip=1; next }

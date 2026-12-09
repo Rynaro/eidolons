@@ -88,9 +88,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-project_root="${project_root:-$(pwd)}"
-project_root="$(cd "$project_root" 2>/dev/null && pwd)" \
-  || die "project root does not exist: ${project_root}"
+mcp_enter_project "$project_root"
+project_root="$PWD"
 
 # Validate the MCP exists in the catalogue (usage error if not).
 kind="$(mcp_resolve_kind "$name")"
