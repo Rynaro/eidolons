@@ -1204,6 +1204,75 @@ EOF
   [ "$status" -eq 0 ]
 }
 
+@test "issue 667: cursor SessionStart shim prints additional_context and records no failure" {
+  seed_cursor_manifest
+  seed_lock
+  seed_cortex
+  run eidolons harness install --hosts cursor --non-interactive --force
+  [ "$status" -eq 0 ]
+  grep -qF '.additional_context' .eidolons/harness/hooks/cursor-SessionStart.sh
+  ! grep -qF '_eidolons_hook_valid SessionStart' .eidolons/harness/hooks/cursor-SessionStart.sh
+
+  mkdir -p "$BATS_TEST_TMPDIR/fake-bin"
+  cat > "$BATS_TEST_TMPDIR/fake-bin/eidolons" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '{"additional_context":"Roster Index for Cursor"}'
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/fake-bin/eidolons"
+  run env PATH="$BATS_TEST_TMPDIR/fake-bin:$PATH" bash .eidolons/harness/hooks/cursor-SessionStart.sh
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.additional_context == "Roster Index for Cursor"' >/dev/null
+  [ ! -f .eidolons/harness/hook-failures.jsonl ]
+}
+
+@test "issue 667: cursor SessionStart shim rejects Claude hookSpecificOutput" {
+  seed_cursor_manifest
+  seed_lock
+  seed_cortex
+  run eidolons harness install --hosts cursor --non-interactive --force
+  [ "$status" -eq 0 ]
+
+  mkdir -p "$BATS_TEST_TMPDIR/fake-bin"
+  cat > "$BATS_TEST_TMPDIR/fake-bin/eidolons" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"claude wire"}}'
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/fake-bin/eidolons"
+  run env PATH="$BATS_TEST_TMPDIR/fake-bin:$PATH" bash .eidolons/harness/hooks/cursor-SessionStart.sh
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  jq -e '.event == "SessionStart" and .reason == "empty-or-invalid-output" and .policy == "fail-open"' \
+    .eidolons/harness/hook-failures.jsonl >/dev/null
+}
+
+@test "issue 667: claude-code and copilot SessionStart shims still require hookSpecificOutput" {
+  seed_manifest
+  seed_lock
+  run eidolons harness install --hosts claude-code --non-interactive --force
+  [ "$status" -eq 0 ]
+  grep -qF '_eidolons_hook_valid SessionStart' .eidolons/harness/hooks/claude-code-SessionStart.sh
+  ! grep -qF '.additional_context | type' .eidolons/harness/hooks/claude-code-SessionStart.sh
+
+  seed_copilot_manifest
+  seed_lock
+  run eidolons harness install --hosts copilot --non-interactive --force
+  [ "$status" -eq 0 ]
+  grep -qF '_eidolons_hook_valid SessionStart' .eidolons/harness/hooks/copilot-SessionStart.sh
+  ! grep -qF '.additional_context | type' .eidolons/harness/hooks/copilot-SessionStart.sh
+
+  mkdir -p "$BATS_TEST_TMPDIR/fake-bin"
+  cat > "$BATS_TEST_TMPDIR/fake-bin/eidolons" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '{"additional_context":"cursor wire"}'
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/fake-bin/eidolons"
+  run env PATH="$BATS_TEST_TMPDIR/fake-bin:$PATH" bash .eidolons/harness/hooks/claude-code-SessionStart.sh
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  jq -e '.event == "SessionStart" and .reason == "empty-or-invalid-output"' \
+    .eidolons/harness/hook-failures.jsonl >/dev/null
+}
+
 @test "harness: status reports cursor hooks.json patched after install" {
   seed_cursor_manifest
   seed_lock

@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.1.1] — 2026-12-10 — Cursor sessionStart routing context
+
+### Fixed
+
+- Cursor and Grok Build `sessionStart` hooks accept `{additional_context}` and pass the routing digest through. Claude Code, Codex, and Copilot still require `hookSpecificOutput`. ([#667](https://github.com/Rynaro/eidolons/issues/667))
+
 ## [5.1.0] — 2026-12-09 — Reproducible RAMZA → Vivi qualification
 
 ### Added
