@@ -268,6 +268,24 @@ SHIM
     # Substitute SESSION_HOST with the actual host value (bash 3.2 safe: sed)
     sed -i '' "s/SESSION_HOST/${host}/g" "$shim_path" 2>/dev/null \
       || sed -i "s/SESSION_HOST/${host}/g" "$shim_path"
+    # Cursor/Grok Build sessionStart wire is {additional_context}. The shared
+    # _eidolons_hook_valid check stays Claude-shaped (hookSpecificOutput) so
+    # claude-code, codex, and copilot shims are unchanged.
+    if [[ "$host" == "cursor" ]]; then
+      local _cursor_ss_tmp _ss_line
+      _cursor_ss_tmp="$(mktemp)"
+      while IFS= read -r _ss_line || [[ -n "$_ss_line" ]]; do
+        if [[ "$_ss_line" == '_eidolons_hook_valid SessionStart "$_out" || { _eidolons_hook_fail SessionStart empty-or-invalid-output; exit 0; }' ]]; then
+          cat >> "$_cursor_ss_tmp" <<'CURSOR_VALID'
+# Cursor/Grok Build sessionStart: {additional_context}. Other hosts keep hookSpecificOutput.
+printf '%s' "$_out" | jq -e '(.additional_context | type == "string" and length > 0)' >/dev/null 2>&1 || { _eidolons_hook_fail SessionStart empty-or-invalid-output; exit 0; }
+CURSOR_VALID
+        else
+          printf '%s\n' "$_ss_line" >> "$_cursor_ss_tmp"
+        fi
+      done < "$shim_path"
+      mv "$_cursor_ss_tmp" "$shim_path"
+    fi
   else
     # UserPromptSubmit shim (includes R21 #16952 guard)
     cat > "$shim_path" <<'SHIM'
