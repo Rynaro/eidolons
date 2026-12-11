@@ -841,7 +841,13 @@ if [[ "$REFRESH_SHIMS_ONLY" == "true" ]]; then
   exit 0
 fi
 
-# ── Check if already installed (no-op gate) ───────────────────────────────
+# ── Already-installed receipt ──────────────────────────────────────────────
+# schema_version in the lock is a receipt for status/doctor. It must not
+# skip shim regeneration. A project installed on 5.1.0 keeps a Claude-shaped
+# cursor-SessionStart.sh (hookSpecificOutput) until the next
+# `eidolons harness install` — --force is not required — rewrites that shim
+# to accept {additional_context}. Claude Code, Codex, and Copilot stay on
+# _eidolons_hook_valid.
 _already_installed=false
 if [[ -f "$PROJECT_LOCK" ]] && [[ "$FORCE" == "false" ]]; then
   _lock_schema="$(yaml_to_json "$PROJECT_LOCK" 2>/dev/null \
