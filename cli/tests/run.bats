@@ -463,6 +463,23 @@ EOF
   jq -e '.decision == "clarify" and .selected == []' <<< "$output"
 }
 
+@test "run: grok and grok-build route as cursor" {
+  seed_routing_members claude-code,codex,copilot,cursor,opencode atlas
+  jq -n '{name:"atlas",methodology:"ATLAS",skills:{},entrypoints:{persona:"PERSONA.md",spec:"SPEC.md"}}' > .eidolons/atlas/manifest.json
+  run bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code,codex,copilot,cursor,opencode' _ "$EIDOLONS_ROOT"
+  [ "$status" -eq 0 ]
+  run eidolons run --host grok "map the auth flow" --json
+  [ "$status" -eq 0 ]
+  jq -e '.selected == ["atlas"] and .routing_hosts == ["cursor"]' <<< "$output"
+  run eidolons run --host grok-build "map the auth flow" --json
+  [ "$status" -eq 0 ]
+  jq -e '.selected == ["atlas"] and .routing_hosts == ["cursor"]' <<< "$output"
+  # Aliases of the same host satisfy --host / --hook equality.
+  run eidolons run --host grok --hook grok-build "map the auth flow" --json
+  [ "$status" -eq 0 ]
+  ! [[ "$output" =~ "must match" ]]
+}
+
 @test "run: an explicit missing or retired agent cannot be replaced silently" {
   seed_routing_members codex vivi kupo spectra apivr
   run eidolons run "Use RAMZA to plan the migration" --json

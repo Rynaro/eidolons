@@ -1106,6 +1106,15 @@ alwaysApply: true
 
 # ─── Cursor harness sessionStart (hooks.json) ────────────────────────────────
 
+@test "harness: grok-build alias installs cursor sessionStart hooks" {
+  seed_cursor_manifest
+  run eidolons harness install --hosts grok-build --non-interactive --force
+  [ "$status" -eq 0 ]
+  [ -f ".cursor/hooks.json" ]
+  [ -f ".eidolons/harness/hooks/cursor-SessionStart.sh" ]
+  ! [[ "$output" =~ "Skipping unsupported harness host" ]]
+}
+
 @test "harness: cursor install writes SessionStart shim only (no UserPromptSubmit)" {
   seed_cursor_manifest
   seed_lock

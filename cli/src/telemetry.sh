@@ -1382,6 +1382,7 @@ eidolons telemetry capture --hook STOP_<HOST> --stdin
 
 Reads a Stop/SessionEnd hook event JSON from stdin.  --hook names the host
 adapter (STOP_claude-code, STOP_codex, STOP_copilot, STOP_cursor, STOP_opencode).
+STOP_grok and STOP_grok-build are aliases for STOP_cursor (Grok Build).
 Always exits 0 — a hook path must never propagate errors.
 CHELP
       exit 0
@@ -1411,6 +1412,7 @@ case "$HOOK_NAME" in
   STOP_*)  _hook_host="${HOOK_NAME#STOP_}" ;;
   *)       _hook_host="$HOOK_NAME" ;;
 esac
+_hook_host="$(canonical_host "$_hook_host")"
 
 # ══════════════════════════════════════════════════════════════════════════
 # Helper: sha256 of a string (bash 3.2; shasum/sha256sum fallback)

@@ -491,9 +491,52 @@ lock_manifest_sha256() {
   sha256_file "$manifest"
 }
 
+# ─── Host aliases ─────────────────────────────────────────────────────────
+# Cursor rebranded to Grok Build. The persisted host id and on-disk layout
+# stay `cursor` / `.cursor/`. CLI flags, prompts, and hosts.wire accept the
+# new names and fold them onto that id before any matching or install.
+#
+# canonical_host TOKEN → canonical id (stdout). Unknown tokens pass through
+# trimmed, so callers keep their existing "unknown host" errors.
+canonical_host() {
+  local raw="$1" key
+  raw="$(printf '%s' "$raw" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  key="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')"
+  case "$key" in
+    grok|grok-build|grok_build|grokbuild) printf '%s\n' "cursor" ;;
+    *) printf '%s\n' "$raw" ;;
+  esac
+}
+
+# canonical_hosts_csv CSV → comma-separated canonical ids, order preserved,
+# empties dropped, duplicates removed after alias folding (cursor,grok → cursor).
+# The token `all` is left intact for the caller's expansion.
+canonical_hosts_csv() {
+  local csv="$1"
+  (
+    local out="" token canon
+    IFS=','
+    # shellcheck disable=SC2086
+    for token in $csv; do
+      token="$(printf '%s' "$token" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+      [ -z "$token" ] && continue
+      canon="$(canonical_host "$token")"
+      case ",$out," in
+        *",$canon,"*) ;;
+        *)
+          if [ -z "$out" ]; then out="$canon"; else out="$out,$canon"; fi
+          ;;
+      esac
+    done
+    printf '%s' "$out"
+  )
+}
+
 # ─── Host detection ───────────────────────────────────────────────────────
 # Detect which hosts are in use in the current project (cwd).
 # Emits: one host per line from {claude-code, copilot, cursor, opencode, codex}
+# Grok Build has no separate directory: `.cursor/` and `.cursorrules` are the
+# signals. Pass `grok` or `grok-build` on the CLI to select this host by name.
 #
 # AGENTS.md / codex co-ownership truth table (T.3 of openai-codex-host-support):
 #   .codex/  present                              → codex (definitive Codex-only signal)

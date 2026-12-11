@@ -109,7 +109,7 @@ HOSTS_CSV=""
 SHARED_DISPATCH="false"
 if [[ -f "$PROJECT_MANIFEST" ]]; then
   _manifest_json="$(yaml_to_json "$PROJECT_MANIFEST")"
-  HOSTS_CSV="$(printf '%s' "$_manifest_json" | jq -r '.hosts.wire // [] | join(",")')"
+  HOSTS_CSV="$(canonical_hosts_csv "$(printf '%s' "$_manifest_json" | jq -r '.hosts.wire // [] | join(",")')")"
   SHARED_DISPATCH="$(printf '%s' "$_manifest_json" | jq -r '.hosts.shared_dispatch // false')"
 fi
 

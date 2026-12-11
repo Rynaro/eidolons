@@ -1036,6 +1036,49 @@ GITEOF
   grep -qF "AGENTS.md" eidolons.yaml
 }
 
+@test "non-interactive init --hosts grok-build: persists canonical cursor" {
+  setup_fake_git
+
+  run eidolons init --preset minimal --hosts grok-build --non-interactive
+  [ -f eidolons.yaml ]
+  grep -qF 'wire: [cursor]' eidolons.yaml
+  ! grep -q 'grok' eidolons.yaml
+}
+
+@test "non-interactive init --hosts grok,cursor: dedupes to one cursor id" {
+  setup_fake_git
+
+  run eidolons init --preset minimal --hosts 'Grok,cursor' --non-interactive
+  [ -f eidolons.yaml ]
+  grep -qF 'wire: [cursor]' eidolons.yaml
+  ! grep -q 'grok' eidolons.yaml
+  ! grep -q 'Grok' eidolons.yaml
+}
+
+@test "init: interactive — grok selects cursor" {
+  setup_fake_git
+  : > CLAUDE.md
+  run eidolons init --preset minimal --force <<EOF
+grok
+n
+EOF
+  [ -f eidolons.yaml ]
+  grep -q '^  wire: \[cursor\]' eidolons.yaml
+  ! grep -q 'claude-code' eidolons.yaml
+}
+
+@test "init: interactive — cursor typed as a name selects cursor" {
+  setup_fake_git
+  : > CLAUDE.md
+  run eidolons init --preset minimal --force <<EOF
+cursor
+n
+EOF
+  [ -f eidolons.yaml ]
+  grep -q '^  wire: \[cursor\]' eidolons.yaml
+  ! grep -q 'claude-code' eidolons.yaml
+}
+
 # R3-init-4: cursor host produces NO pointer_targets (cursor→none mapping).
 @test "non-interactive init --hosts cursor: eidolons.yaml written with cursor host (R9)" {
   setup_fake_git

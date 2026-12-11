@@ -63,6 +63,7 @@ Options:
   --json              (show/list) machine-readable JSON output
   --dry-run           (use/profile/reset) resolve + print diff; do NOT write lock/frontmatter
   --host H            Scope show/use/profile/reset to one wired host
+                      cursor is also accepted as grok or grok-build (Grok Build).
   -h, --help          Show this help
 
 Model tiers: light < standard < deep  (vendor-neutral)
@@ -849,10 +850,13 @@ if [ "${#_model_args[@]}" -gt 0 ]; then set -- "${_model_args[@]}"; else set --;
 subcmd="${1:-}"
 [ $# -gt 0 ] && shift
 if [ -n "$HOST_FILTER" ]; then
-  case "$HOST_FILTER" in claude-code|cursor|codex) ;; *) die "Unsupported model host: $HOST_FILTER" ;; esac
-  if ! printf '%s' "$CONSUMER_JSON" | jq -e --arg h "$HOST_FILTER" '(.hosts.wire // []) | any(. == $h)' >/dev/null 2>&1; then
-    die "Host '$HOST_FILTER' is not wired in eidolons.yaml"
-  fi
+  HOST_FILTER="$(canonical_host "$HOST_FILTER")"
+  case "$HOST_FILTER" in claude-code|cursor|codex) ;; *) die "Unsupported model host: $HOST_FILTER (cursor aliases: grok, grok-build)" ;; esac
+  _wired_hosts="$(canonical_hosts_csv "$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)")"
+  case ",$_wired_hosts," in
+    *",$HOST_FILTER,"*) ;;
+    *) die "Host '$HOST_FILTER' is not wired in eidolons.yaml" ;;
+  esac
 fi
 
 case "$subcmd" in

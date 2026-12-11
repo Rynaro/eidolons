@@ -202,7 +202,7 @@ _model_wiring_patch_toml_effort() {
 # conservative light-tier [agents] pin unless inheritance is explicitly chosen.
 model_wiring_codex_defaults() {
   local cfg=".codex/config.toml" policy model effort max tmpfile mode="${1:-apply}" hosts managed line
-  hosts="$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // [])[]' 2>/dev/null || true)"
+  hosts="$(canonical_hosts_csv "$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)" | tr ',' '\n')"
   printf '%s\n' "$hosts" | grep -qx codex || return 0
   managed="$(printf '%s' "$CONSUMER_JSON" | jq -r 'if .models.hosts.codex.managed == false then false else true end' 2>/dev/null || echo true)"
   policy="$(printf '%s' "$CONSUMER_JSON" | jq -c '.models.codex.unnamed_subagents // empty' 2>/dev/null || true)"
@@ -579,7 +579,7 @@ model_wiring_patch_agent_file() {
 # parent's model and effort.
 model_wiring_preflight_for_member() {
   local id="$1" clobber="${2:-0}" allow_missing="${3:-0}" hosts host file line effort managed
-  hosts="$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // [])[]' 2>/dev/null || true)"
+  hosts="$(canonical_hosts_csv "$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)" | tr ',' '\n')"
   while IFS= read -r host; do
     [ -n "$host" ] || continue
     managed="$(printf '%s' "$CONSUMER_JSON" | jq -r --arg h "$host" 'if .models.hosts[$h].managed == false then false else true end' 2>/dev/null || echo true)"
@@ -636,7 +636,7 @@ EOF
 model_wiring_preflight_resolution_all() {
   local ids hosts id host managed
   ids="$(printf '%s' "$CONSUMER_JSON" | jq -r '(.members // [])[] | .name' 2>/dev/null || true)"
-  hosts="$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // [])[]' 2>/dev/null || true)"
+  hosts="$(canonical_hosts_csv "$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)" | tr ',' '\n')"
   while IFS= read -r id; do
     [ -n "$id" ] || continue
     while IFS= read -r host; do
@@ -681,12 +681,12 @@ model_wiring_apply_for_member() {
   # Determine wired hosts from CONSUMER_JSON / PROJECT_MANIFEST.
   local hosts_csv=""
   if [ -n "${CONSUMER_JSON:-}" ]; then
-    hosts_csv="$(printf '%s' "$CONSUMER_JSON" \
-      | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)"
+    hosts_csv="$(canonical_hosts_csv "$(printf '%s' "$CONSUMER_JSON" \
+      | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)")"
   fi
   if [ -z "$hosts_csv" ] && [ -f "${PROJECT_MANIFEST:-eidolons.yaml}" ]; then
-    hosts_csv="$(yaml_to_json "${PROJECT_MANIFEST:-eidolons.yaml}" \
-      | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)"
+    hosts_csv="$(canonical_hosts_csv "$(yaml_to_json "${PROJECT_MANIFEST:-eidolons.yaml}" \
+      | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)")"
   fi
 
   # Resolve and patch per host. This prevents the default Anthropic profile
@@ -799,7 +799,7 @@ model_wiring_update_lock_for_member() {
   if ! yaml_to_json "$lock_file" | jq -e --arg id "$id" 'any(.members[]?; .name == $id)' >/dev/null 2>&1; then
     return 1
   fi
-  hosts="$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // [])[]' 2>/dev/null || true)"
+  hosts="$(canonical_hosts_csv "$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)" | tr ',' '\n')"
   while IFS= read -r host; do
     [ -n "$host" ] || continue
     managed="$(printf '%s' "$CONSUMER_JSON" | jq -r --arg h "$host" 'if .models.hosts[$h].managed == false then false else true end' 2>/dev/null || echo true)"
