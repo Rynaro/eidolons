@@ -110,6 +110,9 @@ done
 if [[ "$ROUTING_MODE" == preview && ( -n "$HOOK_HOST" || -n "$ROUTE_HOST" ) ]]; then
   die "--preview cannot be combined with --host or --hook"
 fi
+# grok / grok-build are the Grok Build names for the cursor host.
+[[ -n "$HOOK_HOST" ]] && HOOK_HOST="$(canonical_host "$HOOK_HOST")"
+[[ -n "$ROUTE_HOST" ]] && ROUTE_HOST="$(canonical_host "$ROUTE_HOST")"
 if [[ -n "$HOOK_HOST" && -n "$ROUTE_HOST" && "$HOOK_HOST" != "$ROUTE_HOST" ]]; then
   die "--host must match --hook when both are supplied"
 fi

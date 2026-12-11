@@ -649,7 +649,7 @@ MANIFEST_JSON="$(yaml_to_json "$PROJECT_MANIFEST")"
 model_resolve_init || die "Could not load model profiles"
 model_wiring_preflight_resolution_all || die "Model profile coverage is incomplete; set models.hosts.<host>.profile before upgrading"
 model_wiring_preflight_existing_all || die "Existing model policy conflicts must be resolved before upgrading"
-HOSTS_CSV="$(echo "$MANIFEST_JSON" | jq -r '.hosts.wire | join(",")')"
+HOSTS_CSV="$(canonical_hosts_csv "$(echo "$MANIFEST_JSON" | jq -r '.hosts.wire | join(",")')")"
 SHARED_DISPATCH="$(echo "$MANIFEST_JSON" | jq -r '.hosts.shared_dispatch // false')"
 EFFECTIVE_SHARED_DISPATCH="$SHARED_DISPATCH"
 if [[ ",$HOSTS_CSV," == *",codex,"* ]] && [[ "$SHARED_DISPATCH" != "true" ]]; then

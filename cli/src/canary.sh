@@ -187,6 +187,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "$HOST_NAME" ]]; then
+  HOST_NAME="$(canonical_host "$HOST_NAME")"
+fi
+
 # ─── canary-missions.md parser helpers ────────────────────────────────────────
 
 # first_mission_id FILE → echo the ID of the first "## Mission: <id>" heading.

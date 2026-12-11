@@ -105,7 +105,7 @@ MANIFEST_JSON="$(yaml_to_json "$PROJECT_MANIFEST")"
 model_resolve_init || die "Could not load model profiles"
 model_wiring_preflight_resolution_all || die "Model profile coverage is incomplete; set models.hosts.<host>.profile before syncing"
 model_wiring_preflight_existing_all || die "Existing model policy conflicts must be resolved before syncing"
-HOSTS_CSV="$(echo "$MANIFEST_JSON" | jq -r '.hosts.wire | join(",")')"
+HOSTS_CSV="$(canonical_hosts_csv "$(echo "$MANIFEST_JSON" | jq -r '.hosts.wire | join(",")')")"
 # Default shared_dispatch to false when the key is absent (pre-v1.2 manifests).
 SHARED_DISPATCH="$(echo "$MANIFEST_JSON" | jq -r '.hosts.shared_dispatch // false')"
 # Default hosts.strict to false when the key is absent (pre-PR-I2 manifests).

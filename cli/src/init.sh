@@ -41,6 +41,8 @@ Options:
   --members LIST           Comma-separated list of Eidolon names.
                            Mutually exclusive with --preset.
   --hosts LIST             Comma-separated: claude-code,copilot,cursor,opencode,codex,all
+                           cursor is also accepted as grok or grok-build (Grok Build).
+                           The saved host id stays cursor; files stay under .cursor/.
                            Required in --non-interactive mode when no hosts are auto-detected.
                            Interactive mode always prompts to confirm — auto-detected hosts
                            become the default applied on Enter. Letter shortcuts accepted:
@@ -162,8 +164,8 @@ if [[ "$RE_DERIVE" == "true" ]]; then
   # Read fields we need from the existing manifest.
   _rd_manifest_json="$(yaml_to_json "$PROJECT_MANIFEST" 2>/dev/null)" || \
     die "eidolons init --re-derive: cannot parse existing eidolons.yaml"
-  _rd_hosts_csv="$(printf '%s\n' "$_rd_manifest_json" \
-    | jq -r '.hosts.wire // [] | join(",")' 2>/dev/null || true)"
+  _rd_hosts_csv="$(canonical_hosts_csv "$(printf '%s\n' "$_rd_manifest_json" \
+    | jq -r '.hosts.wire // [] | join(",")' 2>/dev/null || true)")"
   _rd_shared_dispatch="$(printf '%s\n' "$_rd_manifest_json" \
     | jq -r '.hosts.shared_dispatch // "false"' 2>/dev/null || true)"
 
@@ -338,7 +340,7 @@ if [[ "$HOSTS_EXPLICIT" != "true" ]]; then
       HOSTS="$detected"
       info "Detected hosts: $HOSTS"
     else
-      die "No hosts auto-detected in this project. Pass --hosts LIST explicitly (valid: claude-code, copilot, cursor, opencode, codex, all)."
+      die "No hosts auto-detected in this project. Pass --hosts LIST explicitly (valid: claude-code, copilot, cursor, opencode, codex, all; cursor aliases: grok, grok-build)."
     fi
   else
     if [[ -n "$detected" ]]; then
@@ -353,6 +355,7 @@ if [[ "$HOSTS_EXPLICIT" != "true" ]]; then
         echo "  - claude-code  → creates .claude/agents/  and .claude/skills/"
         echo "  - copilot      → creates .github/instructions/"
         echo "  - cursor       → creates .cursor/rules/, .cursor/agents/, .cursor/skills/"
+        echo "                   (Grok Build: also grok or grok-build)"
         echo "  - opencode     → creates .opencode/agents/"
         echo "  - codex        → creates AGENTS.md (root) and .codex/agents/"
         echo "  - all          (every host above)"
@@ -364,6 +367,9 @@ if [[ "$HOSTS_EXPLICIT" != "true" ]]; then
     [[ -z "$HOSTS" ]] && die "No hosts selected. Aborting — specify --hosts explicitly or re-run."
   fi
 fi
+# Fold Grok Build names onto cursor before `all` expansion and before the
+# manifest is written, so eidolons.yaml and every later match see one id.
+HOSTS="$(canonical_hosts_csv "$HOSTS")"
 [[ "$HOSTS" == "all" ]] && HOSTS="claude-code,copilot,cursor,opencode,codex"
 
 # ─── Resolve shared-dispatch preference ───────────────────────────────────

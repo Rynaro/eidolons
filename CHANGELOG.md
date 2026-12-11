@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.2.0] — 2026-12-11 — Grok Build host aliases
+
+### Added
+
+- CLI host flags accept `grok` and `grok-build` as aliases for `cursor` (Grok Build). The saved host id and on-disk layout stay `cursor` / `.cursor/`. Applies to `init --hosts`, `harness install --hosts`, `run --host` / `--hook`, `model --host`, `canary --host`, and `telemetry capture --hook`.
+
 ## [5.1.1] — 2026-12-10 — Cursor sessionStart routing context
 
 ### Fixed

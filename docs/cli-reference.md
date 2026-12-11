@@ -48,7 +48,7 @@ eidolons init [--preset NAME | --members LIST] [--hosts LIST] [--force] [--non-i
 |------|---------|
 | `--preset NAME` | Use a preset (minimal, pipeline, full, ...). See `eidolons list --presets`. |
 | `--members LIST` | Comma-separated Eidolon names. Mutually exclusive with `--preset`. |
-| `--hosts LIST` | `claude-code,copilot,cursor,opencode,codex,all`. Default: `auto`. |
+| `--hosts LIST` | `claude-code,copilot,cursor,opencode,codex,all`. `grok` and `grok-build` are aliases for `cursor` (Grok Build); the saved id stays `cursor`. Default: `auto`. |
 | `--force` | Overwrite existing `eidolons.yaml`. |
 | `--non-interactive` | Fail on any prompt. Requires `--preset` or `--members`. |
 
@@ -254,7 +254,7 @@ Writes shim scripts under `.eidolons/harness/hooks/` and merges hooks blocks int
 
 | Flag | Purpose |
 |------|---------|
-| `--hosts HOST,...` | Comma-separated host subset (`claude-code`, `codex`, `copilot`, `cursor`, `opencode`). Default: all hosts in `eidolons.yaml hosts.wire`. |
+| `--hosts HOST,...` | Comma-separated host subset (`claude-code`, `codex`, `copilot`, `cursor`, `opencode`). `grok` and `grok-build` select `cursor`. Default: all hosts in `eidolons.yaml hosts.wire`. |
 | `--strict` | Enable the strict enforcement tier (see below). |
 | `--protect GLOB` | Add a file-glob to the protected set. May be repeated. Protected globs are denied in ALL contexts including subagents. |
 | `--force` | Overwrite existing shims even when already up-to-date. (The `SessionStart` merge is an upsert: a stale `startup`-only matcher on the Eidolons-owned entry is healed in place.) |

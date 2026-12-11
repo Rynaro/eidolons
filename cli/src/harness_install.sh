@@ -49,7 +49,8 @@ Usage: eidolons harness install [OPTIONS]
 
 Options:
   --hosts <csv>        Comma-separated list of hosts to wire (default: from eidolons.yaml)
-                       Supported: claude-code, codex, copilot
+                       Supported: claude-code, codex, copilot, cursor, opencode
+                       cursor is also accepted as grok or grok-build (Grok Build).
   --strict             Enable strict tool-boundary BLOCK tier (opt-in; lock-recorded).
                        Sound on: claude-code (delegate-or-deny + protected-globs),
                                  codex (protected-globs only; delegate-or-deny refused).
@@ -127,6 +128,10 @@ else
   MANIFEST_JSON="$MANIFEST_JSON_FOR_ECM"
   WIRE_HOSTS="$(printf '%s' "$MANIFEST_JSON" | jq -r '.hosts.wire | join(",")' 2>/dev/null || echo "claude-code")"
 fi
+
+# Fold Grok Build aliases before the supported-host filter so --hosts grok
+# and a hosts.wire entry of grok-build install the cursor shims.
+WIRE_HOSTS="$(canonical_hosts_csv "$WIRE_HOSTS")"
 
 # Filter to supported harness hosts only.
 _supported_hosts="claude-code,codex,copilot,cursor,opencode"

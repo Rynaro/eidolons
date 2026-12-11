@@ -913,9 +913,12 @@ _mcp_host_is_wired() {
     ' >/dev/null 2>&1
     return $?
   fi
-  yaml_to_json "$manifest" \
-    | jq -e --arg h "$host" '(.hosts.wire // []) | any(. == $h)' \
-    >/dev/null 2>&1
+  local wired
+  wired="$(canonical_hosts_csv "$(yaml_to_json "$manifest" | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)")"
+  case ",$wired," in
+    *",$host,"*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 # _mcp_merge_into_json_file RENDERED TARGET_FILE NAME [FORCE]

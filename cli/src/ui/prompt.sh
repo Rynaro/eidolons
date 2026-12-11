@@ -105,11 +105,13 @@ ui_confirm() {
 #
 #   c → claude-code   x → codex      o → copilot
 #   u → cursor        p → opencode   a → all
+#   grok, grok-build  → cursor (Grok Build; saved id stays cursor)
 #
 # Input parsing:
 #   empty                     → default-csv (caller decides whether empty
 #                               is fatal — matches today's "abort on blank")
 #   contains ',' or '-'       → comma-separated full names
+#   grok / grokbuild          → cursor
 #   otherwise                 → letter sequence, deduped in order
 #
 # Unknown letter or unknown name → die with a one-line hint. Single-shot
@@ -163,12 +165,28 @@ ui_pick_hosts() {
         token="$(printf '%s' "$token" | tr -d '[:space:]')"
         [[ -z "$token" ]] && continue
         case "$token" in
+          grok|grok-build|grok_build|grokbuild) token="cursor" ;;
+        esac
+        case "$token" in
           claude-code|codex|copilot|cursor|opencode|all) ;;
-          *) die "Unknown host '$token'. Valid: claude-code, codex, copilot, cursor, opencode, all (or letters c x o u p a)." ;;
+          *) die "Unknown host '$token'. Valid: claude-code, codex, copilot, cursor (grok, grok-build), opencode, all (or letters c x o u p a)." ;;
         esac
         if [[ -z "$out" ]]; then out="$token"; else out="$out,$token"; fi
       done
       printf '%s\n' "$out"
+      return 0
+      ;;
+  esac
+
+  # Full names have no hyphen (cursor, codex, …) and would otherwise be read
+  # as letter shortcuts. Grok Build's short name is the same kind of token.
+  case "$reply" in
+    claude-code|codex|copilot|cursor|opencode|all)
+      printf '%s\n' "$reply"
+      return 0
+      ;;
+    grok|grokbuild|grok_build)
+      printf '%s\n' "cursor"
       return 0
       ;;
   esac
@@ -212,7 +230,7 @@ _ui_host_label() {
     claude-code) printf '(%s)laude Code' "$L" ;;
     codex)       printf 'Code(%s)'       "$L" ;;
     copilot)     printf 'c(%s)pilot'     "$L" ;;
-    cursor)      printf 'c(%s)rsor'      "$L" ;;
+    cursor)      printf 'c(%s)rsor/Grok' "$L" ;;
     opencode)    printf 'o(%s)encode'    "$L" ;;
     all)         printf '(%s)ll'         "$upper" ;;
   esac
