@@ -1282,6 +1282,73 @@ EOF
     .eidolons/harness/hook-failures.jsonl >/dev/null
 }
 
+@test "issue 667: harness install rewrites a 5.1.0 cursor SessionStart shim without --force" {
+  cat > eidolons.yaml <<'EOF'
+version: 1
+hosts:
+  wire: [claude-code, codex, copilot, cursor]
+members:
+  - name: atlas
+    version: "^1.0.0"
+    source: github:Rynaro/ATLAS
+EOF
+  seed_lock
+  seed_cortex
+  run eidolons harness install --hosts claude-code,codex,copilot,cursor --non-interactive
+  [ "$status" -eq 0 ]
+
+  # Receipt says the harness is already installed (5.1.0 consumer). The next
+  # install must still regenerate cursor-SessionStart.sh.
+  grep -q 'schema_version: 1' eidolons.lock
+  cat > .eidolons/harness/hooks/cursor-SessionStart.sh <<'EOF'
+#!/usr/bin/env bash
+# Eidolons harness shim — SessionStart
+# Hook failure policy is generated from eidolons.yaml at install time.
+set -euo pipefail
+
+cd "${CURSOR_PROJECT_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}" 2>/dev/null || exit 0
+. "$(dirname "$0")/eidolons-hook-policy.sh"
+
+_eidolons_bin() {
+  if command -v eidolons >/dev/null 2>&1; then
+    echo "eidolons"
+  elif [[ -x "${EIDOLONS_HOME:-$HOME/.eidolons}/nexus/cli/eidolons" ]]; then
+    echo "${EIDOLONS_HOME:-$HOME/.eidolons}/nexus/cli/eidolons"
+  else
+    return 1
+  fi
+}
+
+_bin="$(_eidolons_bin 2>/dev/null)" || { _eidolons_hook_fail SessionStart missing-cli; exit 0; }
+_out="$("$_bin" run --hook cursor --session-start 2>/dev/null)" || { _eidolons_hook_fail SessionStart kernel-error; exit 0; }
+_eidolons_hook_valid SessionStart "$_out" || { _eidolons_hook_fail SessionStart empty-or-invalid-output; exit 0; }
+printf '%s\n' "$_out"
+EOF
+  chmod +x .eidolons/harness/hooks/cursor-SessionStart.sh
+  cp .eidolons/harness/hooks/claude-code-SessionStart.sh "$BATS_TEST_TMPDIR/claude-code-SessionStart.sh"
+  cp .eidolons/harness/hooks/codex-SessionStart.sh "$BATS_TEST_TMPDIR/codex-SessionStart.sh"
+  cp .eidolons/harness/hooks/copilot-SessionStart.sh "$BATS_TEST_TMPDIR/copilot-SessionStart.sh"
+
+  run eidolons harness install --hosts claude-code,codex,copilot,cursor --non-interactive
+  [ "$status" -eq 0 ]
+  grep -qF '.additional_context' .eidolons/harness/hooks/cursor-SessionStart.sh
+  ! grep -qF '_eidolons_hook_valid SessionStart' .eidolons/harness/hooks/cursor-SessionStart.sh
+  cmp -s "$BATS_TEST_TMPDIR/claude-code-SessionStart.sh" .eidolons/harness/hooks/claude-code-SessionStart.sh
+  cmp -s "$BATS_TEST_TMPDIR/codex-SessionStart.sh" .eidolons/harness/hooks/codex-SessionStart.sh
+  cmp -s "$BATS_TEST_TMPDIR/copilot-SessionStart.sh" .eidolons/harness/hooks/copilot-SessionStart.sh
+
+  mkdir -p "$BATS_TEST_TMPDIR/fake-bin"
+  cat > "$BATS_TEST_TMPDIR/fake-bin/eidolons" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '{"additional_context":"Roster Index for Cursor"}'
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/fake-bin/eidolons"
+  run env PATH="$BATS_TEST_TMPDIR/fake-bin:$PATH" bash .eidolons/harness/hooks/cursor-SessionStart.sh
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.additional_context == "Roster Index for Cursor"' >/dev/null
+  [ ! -f .eidolons/harness/hook-failures.jsonl ]
+}
+
 @test "harness: status reports cursor hooks.json patched after install" {
   seed_cursor_manifest
   seed_lock
