@@ -8,6 +8,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.2.1] — 2026-12-11 — Cursor session shim reinstall
+
+### Fixed
+
+- `eidolons harness install` rewrites a 5.1.0 Cursor/Grok Build `cursor-SessionStart.sh` when the lock already records `harness.schema_version`, without `--force`. The next session receives `{additional_context}`. Claude Code, Codex, and Copilot stay on `hookSpecificOutput`. ([#667](https://github.com/Rynaro/eidolons/issues/667), [#685](https://github.com/Rynaro/eidolons/pull/685))
+
 ## [5.2.0] — 2026-12-11 — Grok Build host aliases
 
 ### Added
