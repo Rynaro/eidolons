@@ -122,6 +122,11 @@ Commands:
                              One-shot crystalium recall; emits compact digest.
                              Stdout IS the digest; all failures = empty/exit-0.
                  Run 'eidolons memory --help' for full usage.
+  esuna <sub>    Optional command-output filtering and recovery.
+                   install                 Build the pinned Esuna CLI with Cargo
+                   run <args...>           Run a command or read archived output
+                   enable|disable|check --host HOST   Manage one project hook
+                 Run 'eidolons esuna --help' for setup and preview options.
   context <sub> Deterministic context-lifecycle kernel (ECM P1, opt-in). Subcommands:
                    status       Write .eidolons/.context/meter.json (D1 3-rung ladder)
                    policy       Evaluate roster/context-policy.yaml over the meter
@@ -215,6 +220,7 @@ case "$cmd" in
   telemetry)   exec bash "$CLI_SRC/telemetry.sh" "$@" ;;
   eval)        exec bash "$CLI_SRC/eval.sh"       "$@" ;;
   sandbox)     exec bash "$CLI_SRC/sandbox.sh"    "$@" ;;
+  esuna)       exec bash "$CLI_SRC/esuna.sh"      "$@" ;;
   doctor)        exec bash "$CLI_SRC/doctor.sh"         "$@" ;;
   readiness)     exec bash "$CLI_SRC/readiness.sh"      "$@" ;;
   ledger)        exec bash "$CLI_SRC/ledger.sh"         "$@" ;;

@@ -8,6 +8,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.3.0] — 2026-12-15 — Optional Esuna output filtering
+
+### Added
+
+- `eidolons esuna` installs a pinned [Esuna](https://github.com/Rynaro/esuna) CLI, runs filtered commands and manages opt-in project hooks for Claude Code, Codex, Cursor and OpenCode.
+- `eidolons esuna enable --host codex --workspace-storage` lets sandboxed Codex sessions archive and recall output when home storage is read-only. New projects ignore Esuna’s host settings backups.
+
+### Fixed
+
+- `eidolons harness remove` preserves other tools’ Codex hooks and settings, including Esuna, and keeps unrelated handlers in shared Claude Code matcher groups.
+
 ## [5.2.1] — 2026-12-11 — Cursor session shim reinstall
 
 ### Fixed

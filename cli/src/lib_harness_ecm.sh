@@ -97,16 +97,13 @@ ecm_remove_managed() {
   if [[ "$only" == all || "$only" == codex ]]; then
     ecm_rewrite_codex_limit .codex/config.toml "" || true
     file=.codex/hooks.json
-    if [[ -f "$file" ]]; then
+    if [[ -f "$file" && ! -L "$file" ]]; then
       tmp="$(mktemp "$file.XXXXXX")" || return 1
-      if jq --arg cmd "$HARNESS_SHIM_DIR/codex-PostToolUse.sh" '
-        if (.hooks.PostToolUse | type) == "array" then
-          .hooks.PostToolUse |= map(
-            if .command? == $cmd then empty
-            elif (.hooks? | type) == "array" then
-              .hooks |= map(select(.command? != $cmd)) | select(.hooks | length > 0)
-            else . end)
-        else . end' "$file" > "$tmp" && [[ -s "$tmp" ]] && ! cmp -s "$file" "$tmp"; then
+      if jq -L "$SELF_DIR" --arg cmd "$HARNESS_SHIM_DIR/codex-PostToolUse.sh" '
+        include "codex_hooks";
+        select((.hooks.PostToolUse | type) == "array") |
+        . as $before | .hooks.PostToolUse |= remove_owned($cmd) | select(. != $before)
+      ' "$file" > "$tmp" && [[ -s "$tmp" ]]; then
         mv "$tmp" "$file"
       else
         rm -f "$tmp"

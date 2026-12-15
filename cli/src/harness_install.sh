@@ -67,6 +67,7 @@ Options:
 
 Info:
   The new 'eidolons harness install' wires host hooks for routing injection.
+  For optional command-output filtering, see 'eidolons esuna --help'.
   The old 'eidolons harness install <version>' (Junction install) has moved to:
     eidolons mcp install junction[@@<ver>]
 
@@ -1367,15 +1368,11 @@ if printf '%s' ",$_hosts_wired_sorted," | grep -q ",codex,"; then
   _codex_existing='{}'
   [[ ! -f "$CODEX_HOOKS" ]] || _codex_existing="$(cat "$CODEX_HOOKS")"
   # Remove only our previous flat or grouped handlers; preserve foreign hooks.
-  _codex_json="$(printf '%s' "$_codex_existing" | jq \
+  _codex_json="$(printf '%s' "$_codex_existing" | jq -L "$SELF_DIR" \
     --arg ups "$_codex_ups_cmd" --arg ss "$_codex_ss_cmd" \
     --arg ptu "$_codex_ptu_cmd" --arg post "$_codex_ecm_ptu_cmd" \
     --arg matcher "$_SS_MATCHER" --argjson strict "$_codex_strict" --argjson ecm "$_codex_ecm" '
-    def remove_owned($cmd):
-      map(if .command? == $cmd then empty
-          elif (.hooks? | type) == "array" then
-            .hooks |= map(select(.command? != $cmd)) | select(.hooks | length > 0)
-          else . end);
+    include "codex_hooks";
     def add_group($event; $cmd; $matcher):
       .hooks[$event] = ((.hooks[$event] // [] | remove_owned($cmd)) +
         [({hooks:[{type:"command",command:$cmd}]} +

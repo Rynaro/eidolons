@@ -235,6 +235,78 @@ Runs a bounded one-shot CRYSTALIUM recall (out-of-MCP-session path) and emits a 
 
 ---
 
+## `eidolons esuna`
+
+[Esuna](https://github.com/Rynaro/esuna) filters shell output locally. It runs independently of the member roster, MCP servers and ECM. Ordinary `init`, `sync` and `harness install` leave it off unless you already configured it.
+
+```bash
+eidolons esuna install [--dry-run]
+eidolons esuna run [--] <tool or Esuna command> [args...]
+eidolons esuna enable --host HOST [--dry-run]
+eidolons esuna enable --host codex --workspace-storage [--dry-run]
+eidolons esuna check --host HOST [--json]
+eidolons esuna disable --host HOST [--dry-run]
+```
+
+### Install and use the CLI
+
+`install` runs Cargo with the upstream lockfile and a [pinned source revision](https://github.com/Rynaro/esuna/commit/8b449679a35d18005e16f57c9d67351923ed977c). This revision includes the fix for preserving unrelated JSON numbers during hook setup. Earlier builds also identify as 0.15.0. Use `--dry-run` to print the exact command offline. Building requires Git and Rust 1.80 or newer. Cargo installs the binary in its user install root. Include its bin directory (usually `~/.cargo/bin`) on the shell and host `PATH`. An existing compatible `esuna` on `PATH` works without the install step.
+
+```bash
+eidolons esuna run git status
+eidolons esuna run cargo test
+eidolons esuna run recall "$raw_path" --lines 20:40
+eidolons esuna run gain --since 7d
+```
+
+`run` passes the argument list, streams and exit status through to Esuna. Use the path printed after `raw:` for `raw_path`. To inspect a large structured result, keep the producer’s original file and exit status, then run, for example, `eidolons esuna run records result.json --at /results --select /id`. Esuna’s `records` and `diagnostics` return 3 when more rows remain. Use the returned `next_offset` with `--offset` on the same input. For the full syntax, see the [upstream CLI reference](https://github.com/Rynaro/esuna/blob/main/docs/REFERENCE.md).
+
+### Optional project hooks
+
+Run from the project root. Each invocation selects one host. `enable` and `disable` delegate to `esuna init --project --agent …` with `--uninstall` for removal. Preview either change with `--dry-run`. Keep diffs and `*.esuna.bak` backups private because they can contain existing settings.
+
+| `--host` | Esuna adapter | Project file |
+|---|---|---|
+| `claude-code` | `claude` | `.claude/settings.json` |
+| `codex` | `codex` | `.codex/hooks.json` |
+| `cursor`, `grok`, `grok-build` | `cursor` | `.cursor/hooks.json` |
+| `opencode` | `opencode` | `.opencode/plugins/esuna.ts` |
+
+```bash
+eidolons esuna enable --host claude-code --dry-run
+eidolons esuna enable --host claude-code
+eidolons esuna check --host claude-code --json
+eidolons esuna disable --host claude-code
+```
+
+**Codex approval behavior.** Esuna can emit `permissionDecision: "allow"` for eligible rewrites, including some build and test commands that execute project code. Set `ESUNA_CODEX_AUTO_ALLOW=0` in the host environment to suppress those rewrites. Review the [upstream hook behavior](https://github.com/Rynaro/esuna/blob/main/docs/HOOKS.md) and the host’s hook approvals before use. For Copilot or a workflow that requires manual wrapping, use `run`.
+
+`check` reads `esuna.doctor.v1` and exits successfully only when Esuna reports readiness, the selected project registration is installed and no supported disable flag was detected. A global hook alone is insufficient. JSON includes the host, version, project and global statuses, `disabled_by` and `ok`. The check covers local configuration, including Claude’s `disableAllHooks`. Verify actual invocation in a fresh host session. Removing the harness preserves Esuna. Disabling the project hook leaves the binary, global settings and history in place. Esuna can report `drifted` after removal when a shared hooks file still contains other handlers.
+
+### Codex workspace storage
+
+A Codex session can run the hook yet show the full output if its sandbox prevents Esuna from saving the archive under your home directory. In that case, opt in to workspace storage from the project root. This requires Python 3.11+ and leaves sandbox permissions unchanged.
+
+```bash
+eidolons esuna enable --host codex --workspace-storage --dry-run
+eidolons esuna enable --host codex --workspace-storage
+eidolons esuna check --host codex --json
+```
+
+The installer sets `ESUNA_DATA_DIR` and `ESUNA_RECALL_DIR` under `shell_environment_policy.set` in `.codex/config.toml`. It preserves other settings and refuses conflicting values. The paths are absolute so commands in subdirectories use the same store. Keep these machine-specific lines local and repeat setup after moving the checkout. An ordinary terminal outside Codex still uses its own environment.
+
+History and raw output live in `.eidolons/.esuna/` (mode `0700`, Git-ignored). Other commands in the same workspace can read them. Check that `.codex/hooks.json.esuna.bak` is also ignored in existing repositories. New Eidolons projects include that rule.
+
+Start a fresh session in the trusted project and review the Esuna `PreToolUse` command in [Codex `/hooks`](https://learn.chatgpt.com/docs/hooks). Ask Codex to run a plain `grep` over a large, non-sensitive fixture. Verify the command was wrapped, then use `esuna recall "$raw_path" --lines 513:513` on the printed `raw:` path to check an omitted line. A passing registration check alone cannot confirm sandbox access or hook approval.
+
+Run `eidolons esuna disable --host codex` to remove the project hook and unchanged managed settings. Edited settings and stored data are retained.
+
+### Evidence and privacy
+
+Esuna may store output and history under `~/.local/share/esuna`. Archive redaction is best effort and can change recovered bytes. `ESUNA_HISTORY=0` disables the history database only. Use `ESUNA_DISABLED=1` to bypass wrapping and filtering for sensitive or byte-exact commands. Review project filters before using Esuna’s explicit `trust` command. `gain` reports local estimates. Provider usage remains in `eidolons telemetry`.
+
+---
+
 ## `eidolons harness`
 
 Mechanical hook wiring — writes host-native hook shims so every prompt submitted inside a supported AI coding host is automatically enriched with routing context.
