@@ -12,9 +12,9 @@ NEXUS="${EIDOLONS_NEXUS:-$EIDOLONS_HOME/nexus}"
 CACHE_DIR="$EIDOLONS_HOME/cache"
 ROSTER_FILE="$NEXUS/roster/index.yaml"
 
-# A ledger inspection must not initialize durable state merely by loading
-# helpers. Other callers retain their existing eager cache initialization.
-if [[ "${_EIDOLONS_LEDGER_READ_ONLY:-0}" != 1 ]]; then
+# Read-only commands and standalone companions can load helpers without
+# creating the package cache.
+if [[ "${_EIDOLONS_SKIP_CACHE_INIT:-0}" != 1 ]]; then
   mkdir -p "$CACHE_DIR"
 fi
 
@@ -2169,7 +2169,12 @@ apply_eidolons_gitignore() {
   content="$content!/.eidolons/cortex/"$'\n'
   content="$content!/.eidolons/cortex/**"$'\n'
   content="$content!/.eidolons/harness/"$'\n'
-  content="$content!/.eidolons/harness/manifest.json"
+  content="$content!/.eidolons/harness/manifest.json"$'\n'
+  # Esuna backs up the entire original settings file, including private values.
+  content="$content/.codex/hooks.json.esuna.bak"$'\n'
+  content="$content/.claude/settings.json.esuna.bak"$'\n'
+  content="$content/.cursor/hooks.json.esuna.bak"$'\n'
+  content="$content/.opencode/plugins/esuna.ts.esuna.bak"
 
   # The "# " prefix forces the HTML-comment marker lines to be parsed by
   # git as comments. Without it, git would not always silently ignore

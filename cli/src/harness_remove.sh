@@ -5,7 +5,7 @@
 # Reverses `eidolons harness install`:
 #   - Removes .eidolons/harness/hooks/ shim files
 #   - Removes only our hook entries from .claude/settings.json (jq-filter)
-#   - Removes .codex/hooks.json (if present and eidolons-written)
+#   - Removes only our hook handlers from .codex/hooks.json
 #   - Removes the harness: key from eidolons.lock
 #
 # ECM P2 Track E (removal parity, AC-RM-1..6) additionally reverses ECM's own
@@ -62,7 +62,7 @@ Options:
 Removes:
   - .eidolons/harness/hooks/*.sh  (shim scripts)
   - Our hook entries from .claude/settings.json (other entries preserved)
-  - .codex/hooks.json (if present)
+  - Our hook handlers from .codex/hooks.json (other entries preserved)
   - harness: key from eidolons.lock
 EOF
 }
@@ -126,8 +126,7 @@ if [[ -f "$SETTINGS_JSON" ]]; then
       # be removed, across every event (UserPromptSubmit, SessionStart,
       # PreToolUse, PostToolUse, Stop) — matching only the old prefix would
       # silently orphan every anchored entry.
-      # jq: for each event array, filter out entries whose nested command matches either prefix.
-      # An entry is "ours" if any of its hooks[].command starts with either prefix.
+      # A matcher group can also contain other tools' handlers.
       _shim_prefix="$HARNESS_SHIM_DIR/"
       _shim_prefix_anchored="$HARNESS_SHIM_CMD_DIR/"
       _tmp="$(mktemp)"
@@ -135,15 +134,18 @@ if [[ -f "$SETTINGS_JSON" ]]; then
         --arg prefix "$_shim_prefix" \
         --arg prefix2 "$_shim_prefix_anchored" \
         '
-        # Helper: true if an entry has any hooks[].command starting with either prefix
-        def is_ours(entry):
-          (entry.hooks? // [] | map(.command? // "") | any(startswith($prefix) or startswith($prefix2)));
+        def is_ours:
+          (.command? // "") | startswith($prefix) or startswith($prefix2);
 
         # Filter each event array; delete event key if array becomes empty.
         if has("hooks") then
           .hooks = (
             .hooks | to_entries | map(
-              .value = (.value | map(select(is_ours(.) | not))) |
+              .value |= map(
+                if (.hooks? | type) == "array" and any(.hooks[]; is_ours) then
+                  .hooks |= map(select(is_ours | not)) | select(.hooks | length > 0)
+                else . end
+              ) |
               select(.value | length > 0)
             ) | from_entries
           ) |
@@ -166,11 +168,35 @@ if [[ -f "$SETTINGS_JSON" ]]; then
   fi
 fi
 
-# ── Remove .codex/hooks.json ──────────────────────────────────────────────
+# ── Remove our Codex handlers, preserving Esuna and other project hooks ──
 CODEX_HOOKS=".codex/hooks.json"
-if [[ -f "$CODEX_HOOKS" ]]; then
-  rm -f "$CODEX_HOOKS"
-  ok "Removed .codex/hooks.json"
+if [[ -f "$CODEX_HOOKS" && ! -L "$CODEX_HOOKS" ]]; then
+  # The installer can also create empty PreToolUse and PostToolUse arrays.
+  # Clean those up only when this file actually contained one of our shims.
+  if ! _codex_json="$(jq -s -L "$SELF_DIR" --arg dir "$HARNESS_SHIM_DIR" '
+    include "codex_hooks";
+    if length != 1 or (.[0] | type) != "object" then error("invalid hooks file") else .[0] end |
+    select((.hooks | type) == "object") |
+    . as $before |
+    ["UserPromptSubmit", "SessionStart", "PreToolUse", "PostToolUse"] as $events |
+    reduce $events[] as $event (.;
+      if (.hooks[$event] | type) == "array" then
+        .hooks[$event] |= remove_owned("\($dir)/codex-\($event).sh")
+      else . end) |
+    select(. != $before) |
+    del(.hooks[$events[]] | select(. == [])) |
+    if .hooks == {} then del(.hooks) else . end
+  ' "$CODEX_HOOKS" 2>/dev/null)"; then
+    warn "Could not read .codex/hooks.json — leaving unchanged"
+  elif [[ "$_codex_json" == '{}' ]]; then
+    rm -f "$CODEX_HOOKS"
+    ok "Removed .codex/hooks.json (no remaining hooks)"
+  elif [[ -n "$_codex_json" ]]; then
+    _tmp="$(mktemp "$CODEX_HOOKS.XXXXXX")"
+    printf '%s\n' "$_codex_json" > "$_tmp"
+    mv "$_tmp" "$CODEX_HOOKS"
+    ok "Removed Eidolons handlers from .codex/hooks.json"
+  fi
 fi
 
 # ── Remove eidolons sessionStart from .cursor/hooks.json ──────────────────

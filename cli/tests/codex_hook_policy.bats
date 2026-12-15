@@ -62,6 +62,47 @@ EOF
   ' .codex/hooks.json >/dev/null
 }
 
+@test "Codex harness removal keeps Esuna, mixed groups, legacy handlers and other settings" {
+  seed_manifest
+  seed_lock
+  mkdir -p .codex
+  cat > .codex/hooks.json <<'EOF'
+{
+  "custom": true,
+  "hooks": {
+    "PreToolUse": [{"matcher":"Bash","hooks":[{"type":"command","command":"esuna hook codex"}]}],
+    "SessionStart": [{"command":"user-flat"}],
+    "Stop": [{"hooks":[{"type":"command","command":"finish"}]}]
+  }
+}
+EOF
+  local before
+  before="$(jq -cS . .codex/hooks.json)"
+  eidolons harness install --hosts codex --strict --non-interactive
+  # Include both the legacy flat form and an owned handler in a shared group.
+  jq '
+    .hooks.PreToolUse[0].hooks += .hooks.PreToolUse[1].hooks |
+    .hooks.UserPromptSubmit += [{"command":".eidolons/harness/hooks/codex-UserPromptSubmit.sh"}]
+  ' .codex/hooks.json > mixed
+  mv mixed .codex/hooks.json
+  eidolons harness remove
+  [ "$(jq -cS . .codex/hooks.json)" = "$before" ]
+}
+
+@test "harness removal leaves unrelated and malformed Codex hook files byte-identical" {
+  seed_manifest
+  seed_lock
+  mkdir -p .codex
+  local contents
+  for contents in '{"hooks":{"PreToolUse":[{"command":"esuna hook codex"}],"PostToolUse":[]}}' '{"broken":'; do
+    printf '%s' "$contents" > original
+    cp original .codex/hooks.json
+    eidolons harness install --hosts claude-code --non-interactive
+    eidolons harness remove
+    cmp original .codex/hooks.json
+  done
+}
+
 @test "issue 640: fail-open records qualified kernel error without blocking" {
   _hook_fixture fail-open
   export FAKE_HOOK_MODE=error

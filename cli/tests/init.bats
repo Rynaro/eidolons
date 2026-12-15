@@ -578,6 +578,11 @@ FAKEGIT
   run git check-ignore -v .eidolons/atlas/AGENTS.md
   [ "$status" -eq 0 ]
 
+  # Esuna's backups can contain private settings. Keep the live hook trackable.
+  git check-ignore .codex/hooks.json.esuna.bak
+  run git check-ignore .codex/hooks.json
+  [ "$status" -eq 1 ]
+
   # And the allowlisted cortex path must NOT be ignored.
   mkdir -p .eidolons/cortex
   : > .eidolons/cortex/EIDOLONS.md

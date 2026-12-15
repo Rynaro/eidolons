@@ -223,6 +223,20 @@ The harness is advisory by default. Its optional `eidolons harness install --str
 
 When atlas-aci is configured, incremental code-graph refresh is **on by default**. Set `harness.atlas_sync.enabled: false` in `eidolons.yaml` to disable it.
 
+### Keep long command output manageable
+
+[Esuna](https://github.com/Rynaro/esuna) is an optional local CLI for filtering test logs, searches and Git output before they enter an agent’s context. It preserves the command’s exit status. When a preview includes a `raw:` path, use `esuna recall` with that path to recover omitted lines.
+
+```bash
+eidolons esuna install --dry-run   # inspect the pinned Cargo command
+eidolons esuna install             # skip if esuna is already on PATH
+eidolons esuna run git status
+```
+
+Automatic wrapping is a separate opt-in. Preview one project hook with `eidolons esuna enable --host claude-code --dry-run`. Claude Code, Codex, Cursor and OpenCode have adapters. Codex rewrites can approve the rewritten command. Review [hook setup, local storage and removal](docs/cli-reference.md#eidolons-esuna) before enabling one.
+
+If a Codex sandbox blocks writes to your home directory, Esuna can return the entire output. Preview `eidolons esuna enable --host codex --workspace-storage --dry-run` to see how to keep history and raw output in a [private project directory](docs/cli-reference.md#codex-workspace-storage).
+
 ### Allocate models by role
 
 ```bash
@@ -332,7 +346,7 @@ Host adapters expose these canonical instructions in the format each host unders
 | CLI usage and examples | [CLI reference](docs/cli-reference.md), [examples](examples/) |
 | Optional Gauge controller | [Gauge guide](docs/gauge.md), [campaign](docs/campaigns/gauge/) |
 | Routing and composition | [Cortex](methodology/cortex/), [composition](methodology/composition.md) |
-| Available members and tools | [Roster](roster/index.yaml), [MCP catalogue](roster/mcps.yaml) |
+| Available members and tools | [Roster](roster/index.yaml), [MCP catalogue](roster/mcps.yaml), [Esuna](docs/cli-reference.md#eidolons-esuna) |
 | Implementation and contracts | [CLI source](cli/src/), [JSON schemas](schemas/) |
 | Experiments and supporting research | [Evaluations](evals/), [research index](research/INDEX.md) |
 | Design commitments | [Manifesto](MANIFESTO.md), [prime directives](methodology/prime-directives.md) |

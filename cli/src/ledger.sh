@@ -2,7 +2,7 @@
 # eidolons ledger — append-only local observed-execution ledger (PL-03).
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-_EIDOLONS_LEDGER_READ_ONLY=1
+_EIDOLONS_SKIP_CACHE_INIT=1
 . "$SELF_DIR/lib.sh"
 
 usage() {

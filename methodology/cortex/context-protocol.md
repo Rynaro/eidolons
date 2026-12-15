@@ -194,6 +194,17 @@ ECM names four conformance points (most already hold in the nexus):
 
 ---
 
+## Optional shell output filtering with Esuna
+
+[Esuna](https://github.com/Rynaro/esuna) can shorten a tool result before it enters context. It operates independently of the ECM meter, thresholds and decisions. Use it for authorized commands when the project has opted in. A configured hook wraps eligible commands automatically. For a manual preview, use `eidolons esuna run git status`.
+
+- Check the command’s exit status. A preview can omit matches. Before claiming a search is exhaustive, inspect the original input or recover the missing range with `esuna recall "$raw_path" --lines 20:40` using the path after `raw:`.
+- Keep the original files for patches, digests, structured handoffs and verification. Stored output may be redacted or expire. Use `ESUNA_DISABLED=1` for sensitive or byte-exact runs. Keep archives local and out of memory payloads.
+- For a large JSON report, use `esuna records` on the saved file. For compiler or lint results, use `esuna diagnostics`. Exit 3 indicates more data. Follow `next_offset` on the same input. Preserve the producer’s own exit status separately.
+- Treat `esuna gain` as a local estimate. Continue using host telemetry for ECM and cost reporting. Hook setup, removal and project filter trust are explicit operator actions.
+
+---
+
 ## Host coverage
 
 The kernel + decision table are **host-agnostic**; only the hook *recipe wiring*
