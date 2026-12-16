@@ -60,9 +60,9 @@ while [[ $# -gt 0 ]]; do
     --eidolon)
       [[ $# -gt 1 ]] || die "Flag --eidolon requires a value"
       if [[ -z "$TARGETS_LIST" ]]; then
-        TARGETS_LIST="$2"
+        TARGETS_LIST="$(installed_member_name "$2")"
       else
-        TARGETS_LIST="$TARGETS_LIST"$'\n'"$2"
+        TARGETS_LIST="$TARGETS_LIST"$'\n'"$(installed_member_name "$2")"
       fi
       shift 2
       ;;

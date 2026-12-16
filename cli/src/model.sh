@@ -84,7 +84,7 @@ EOF
 }
 
 # ─── Init resolve state ───────────────────────────────────────────────────────
-model_resolve_init 2>/dev/null || true
+model_resolve_init || die "Could not load model policy"
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -104,7 +104,7 @@ _preflight_model_candidate() {
   model_wiring_preflight_resolution_all || rc=1
   model_wiring_codex_defaults check || rc=1
   if [ -n "$target" ]; then
-    members="$target"
+    members="$(installed_member_name "$target")" || return 1
   elif [ -f "${PROJECT_LOCK:-eidolons.lock}" ]; then
     members="$(yaml_to_json "${PROJECT_LOCK:-eidolons.lock}" | jq -r '(.members // [])[] | .name' 2>/dev/null || true)"
   else
@@ -274,6 +274,7 @@ _cmd_show() {
   local target_id="${1:-}"
 
   # Strip flags that were already parsed globally.
+  target_id="$(_model_canonical_id "$target_id")"
   case "$target_id" in
     --json|--dry-run|--non-interactive) target_id="" ;;
   esac
@@ -409,6 +410,15 @@ _cmd_show() {
 }
 
 # ─── Subcommand: use ─────────────────────────────────────────────────────────
+# Prefer an existing override key even if the lock uses another spelling.
+# Descriptor and lock updates still target the installed package name.
+_model_override_key() {
+  yaml_to_json "$PROJECT_MANIFEST" | jq -r --arg n "$1" --arg h "$HOST_FILTER" --argjson a "$MODEL_ALIASES" '
+    (if $h == "" then .models.members else .models.hosts[$h].members end) |
+    [. // {} | keys[] | select(($a[.] // .) == ($a[$n] // $n))] |
+    if length > 1 then error("sync duplicate model aliases before editing") else .[0] // $n end'
+}
+
 _cmd_use() {
   local spec="${1:-}"
   if [ -z "$spec" ]; then
@@ -429,6 +439,7 @@ _cmd_use() {
   fi
 
   # Validate eidolon.
+  eid="$(_model_canonical_id "$eid")"
   if ! model_list_ids 2>/dev/null | grep -Fxq "$eid" 2>/dev/null; then
     printf "Unknown Eidolon: '%s'\n" "$eid" >&2; exit 2
   fi
@@ -496,8 +507,11 @@ _cmd_use() {
       '.models.members[$id].model=$v | del(.models.members[$id].tier)')"
   fi
   _preflight_model_candidate "$candidate" "$eid" || exit 4
-  local member_path=".models.members.${eid}"
-  [ -z "$HOST_FILTER" ] || member_path=".models.hosts.${HOST_FILTER}.members.${eid}"
+  eid="$(installed_member_name "$eid")" || exit 4
+  local key member_path
+  key="$(_model_override_key "$eid")" || exit 4
+  member_path=".models.members.${key}"
+  [ -z "$HOST_FILTER" ] || member_path=".models.hosts.${HOST_FILTER}.members.${key}"
   if _is_tier "$rhs"; then
     _set_manifest_models_field "${member_path}.tier" "$rhs"
     _delete_manifest_models_field "${member_path}.model" 2>/dev/null || true
@@ -510,7 +524,7 @@ _cmd_use() {
 
   # Reload consumer JSON and re-resolve.
   CONSUMER_JSON="$(yaml_to_json "${PROJECT_MANIFEST:-eidolons.yaml}" 2>/dev/null || echo '{}')"
-  export CONSUMER_JSON
+  model_resolve_init || exit 4
 
   local rl
   if [ -n "$HOST_FILTER" ]; then
@@ -575,7 +589,7 @@ _cmd_profile() {
 
   # Reload and re-resolve all members.
   CONSUMER_JSON="$(yaml_to_json "${PROJECT_MANIFEST:-eidolons.yaml}" 2>/dev/null || echo '{}')"
-  export CONSUMER_JSON
+  model_resolve_init || exit 4
 
   # Re-apply model wiring for all members (clobber mode).
   model_wiring_apply_all 1 || {
@@ -592,6 +606,7 @@ _cmd_profile() {
 # ─── Subcommand: reset ────────────────────────────────────────────────────────
 _cmd_reset() {
   local target_id="${1:-}"
+  target_id="$(_model_canonical_id "$target_id")"
   case "$target_id" in
     --json|--dry-run|--non-interactive) target_id="" ;;
   esac
@@ -624,7 +639,10 @@ _cmd_reset() {
   _preflight_model_candidate "$candidate" "$target_id" || exit 4
 
   if [ -n "$target_id" ]; then
-    _delete_manifest_models_field ".models${HOST_FILTER:+.hosts.${HOST_FILTER}}.members.${target_id}" 2>/dev/null || true
+    target_id="$(installed_member_name "$target_id")" || exit 4
+    local key
+    key="$(_model_override_key "$target_id")" || exit 4
+    _delete_manifest_models_field ".models${HOST_FILTER:+.hosts.${HOST_FILTER}}.members.${key}" 2>/dev/null || true
     ok "Cleared models.members.${target_id} overrides"
   else
     _delete_manifest_models_field ".models${HOST_FILTER:+.hosts.${HOST_FILTER}}.members" 2>/dev/null || true
@@ -634,7 +652,7 @@ _cmd_reset() {
 
   # Reload and re-apply.
   CONSUMER_JSON="$(yaml_to_json "${PROJECT_MANIFEST:-eidolons.yaml}" 2>/dev/null || echo '{}')"
-  export CONSUMER_JSON
+  model_resolve_init || exit 4
 
   if [ -n "$target_id" ]; then
     model_wiring_apply_for_member "$target_id" 1 || {

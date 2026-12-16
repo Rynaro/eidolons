@@ -415,7 +415,7 @@ ROSTER
   [ "$status" -eq 0 ]
   # Release workflow dispatch should NOT have been called (tag exists → skip).
   local release_dispatch_count
-  release_dispatch_count="$(gh_call_count "Release ATLAS")"
+  release_dispatch_count="$(gh_call_count "workflow run release.yml")"
   [ "$release_dispatch_count" -eq 0 ]
   # Intake MUST still have been dispatched.
   grep -q "Roster Intake" "$FAKE_GH_CALL_LOG"

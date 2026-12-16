@@ -17,7 +17,7 @@ every reported member.
 EOF
 }
 
-archive_retired_adapters() {
+archive_managed_adapters() {
   local name="$1" archive="$2" project package package_root custom custom_root="" receipt path parent link destination managed
   project="$(pwd -P)"
   package=".eidolons/$name"
@@ -95,7 +95,7 @@ archive_retired_adapters() {
   done
 }
 
-prune_retired_opencode_gates() {
+prune_managed_opencode_gates() {
   local name="$1" archive="$2" config="opencode.json" before after
   [[ -f "$config" ]] || return 0
   if [[ -L "$config" ]]; then
@@ -131,7 +131,7 @@ prune_retired_opencode_gates() {
   fi
 }
 
-prune_retired_mcp_receipts() {
+prune_managed_mcp_receipts() {
   local name="$1" archive="$2" lock="eidolons.mcp.lock" path prior candidate
   [[ -f "$lock" ]] || return 0
   if [[ -L "$lock" ]]; then
@@ -142,7 +142,7 @@ prune_retired_mcp_receipts() {
   for path in ".claude/agents/$name.md" ".codex/agents/$name.md" ".codex/agents/$name.toml"; do
     [[ ! -e "$path" && ! -L "$path" ]] || continue
     # A retry may find an adapter already moved by a prior archive.
-    for prior in .eidolons/retired-"$name".*; do
+    for prior in "$archive" .eidolons/retired-"$name".*; do
       [[ -e "$prior/$path" || -L "$prior/$path" ]] || continue
       if [[ ! -f "$candidate" ]]; then
         cp -p "$lock" "$archive/$lock"
@@ -200,9 +200,9 @@ archive_retired_member() {
     ' "$archive/$PROJECT_LOCK.next" || die "Could not stage $PROJECT_LOCK; see $archive/."
   fi
 
-  archive_retired_adapters "$name" "$archive"
-  prune_retired_opencode_gates "$name" "$archive"
-  prune_retired_mcp_receipts "$name" "$archive"
+  archive_managed_adapters "$name" "$archive"
+  prune_managed_opencode_gates "$name" "$archive"
+  prune_managed_mcp_receipts "$name" "$archive"
   if [[ -e ".eidolons/$name" || -L ".eidolons/$name" ]]; then
     mkdir -p "$archive/.eidolons"
     mv ".eidolons/$name" "$archive/.eidolons/$name"
@@ -275,7 +275,12 @@ if replacement="$(retired_eidolon_replacement "$NAME")"; then
 fi
 manifest_exists || die "No eidolons.yaml found. Run 'eidolons init' first."
 require_no_retired_eidolons || exit 1
-roster_get "$NAME" >/dev/null
+entry="$(roster_get "$NAME")"
+NAME="$(installed_member_name "$NAME")" || die "Conflicting installed member names"
+if [[ "$(yaml_to_json "$PROJECT_MANIFEST" | jq --argjson e "$entry" '
+  [.members[]? | .name as $id | select($id == $e.name or (($e.aliases // []) | index($id) != null))] | length')" -gt 1 ]]; then
+  die "Resolve duplicate declarations for $NAME before removing it."
+fi
 manifest_members | grep -Fxq "$NAME" || die "$NAME is not a member of $PROJECT_MANIFEST."
 
 # Validate the transformed document before replacing the original.
@@ -285,6 +290,36 @@ if ! EIDOLONS_REMOVE_NAME="$NAME" yq eval 'del(.members[] | select(.name == stre
     || ! yq eval '.members | type == "!!seq"' "$_manifest_tmp" >/dev/null 2>&1; then
   rm -f "$_manifest_tmp"
   die "Could not remove $NAME from $PROJECT_MANIFEST structurally; it was left unchanged."
+fi
+# One logical member has one package. Archive only its managed pointers,
+# so removal via an old name cannot strand a second callable host adapter.
+if jq -e '(.aliases // []) | length > 0' <<<"$entry" >/dev/null; then
+  [[ ! -L .eidolons && ! -L ".eidolons/$NAME" ]] || die "Unsafe package path for $NAME"
+  mkdir -p .eidolons
+  archive="$(mktemp -d ".eidolons/removed-$NAME.XXXXXX")"
+  cp -p "$PROJECT_MANIFEST" "$archive/$PROJECT_MANIFEST"
+  if [[ -f "$PROJECT_LOCK" ]]; then cp -p "$PROJECT_LOCK" "$archive/$PROJECT_LOCK"; fi
+  archive_managed_adapters "$NAME" "$archive"
+  # Historical skill names can only point into this installed package.
+  # Inspect known host paths and require both a receipt and a pointer marker.
+  while IFS= read -r alias; do
+    [[ "$alias" =~ ^[a-z][a-z0-9-]*$ ]] || continue
+    for path in .claude/skills/"$alias"-*/SKILL.md .cursor/skills/"$alias"-*/SKILL.md; do
+      [[ -f "$path" && ! -L "$path" && "$(realpath "${path%/*}")" == "$(pwd -P)/${path%/*}" ]] || continue
+      grep -Fxq 'generated_by: eidolons' "$path" && grep -Fq ".eidolons/$NAME/" "$path" || continue
+      jq -e --arg p "$path" 'any(.adapters[]?; .path == $p)' \
+        ".eidolons/$NAME/install.receipt.json" >/dev/null 2>&1 || continue
+      mkdir -p "$archive/${path%/*}"
+      mv "$path" "$archive/$path"
+    done
+  done < <(jq -r '.aliases[]?' <<<"$entry")
+  prune_managed_opencode_gates "$NAME" "$archive"
+  prune_managed_mcp_receipts "$NAME" "$archive"
+  if [[ -d ".eidolons/$NAME" ]]; then
+    mkdir -p "$archive/.eidolons"
+    mv ".eidolons/$NAME" "$archive/.eidolons/$NAME"
+  fi
+  info "Saved $NAME originals in $archive/"
 fi
 mv -f "$_manifest_tmp" "$PROJECT_MANIFEST"
 
@@ -304,6 +339,13 @@ if [[ "$_remaining" -eq 0 ]]; then
   done
   [[ -d ".eidolons/cortex" ]] && rm -rf ".eidolons/cortex"
   remove_marker_block ".gitignore" "gitignore" "# "
+  # Running sync with an empty roster would re-inject the pointers just
+  # removed. Preserve installer-owned lock sections without reinstalling.
+  if [[ -f "$PROJECT_LOCK" ]]; then
+    yq eval -i '.members = []' "$PROJECT_LOCK" || die "Could not clear the last lock member."
+  fi
+  ok "Removed $NAME. No project members remain."
+  exit 0
 fi
 
 say "Regenerating lockfile and managed host wiring"

@@ -666,6 +666,9 @@ _mcp_wiring_get_exclude() {
 mcp_wiring_grant_targets() {
   local mcp_name="$1"
 
+  # Lock-only MCP relocation has no project hosts or member grants.
+  [ -f "$PROJECT_MANIFEST" ] || return 0
+
   # Get catalogue entry.
   local cat_entry
   cat_entry="$(mcp_catalogue_get "$mcp_name" 2>/dev/null || true)"
@@ -718,16 +721,25 @@ mcp_wiring_grant_targets() {
   tmp_excludes="$(mktemp)"
   _mcp_wiring_get_exclude "$mcp_name" > "$tmp_excludes" 2>/dev/null || true
 
+  # Compare exclusions and grants using the same identity, then address
+  # only the active manifest spelling. During sync the lock is still old.
+  local aliases physical
+  aliases="$(member_aliases_json)" || return 1
+  physical="$(yaml_to_json "$PROJECT_MANIFEST" | jq -c --argjson a "$aliases" '
+    reduce .members[]?.name as $n ({}; .[$a[$n] // $n] = $n)
+  ')" || return 1
+  jq -Rrs --argjson a "$aliases" --argjson p "$physical" --rawfile excluded "$tmp_excludes" '
+    ($excluded | split("\n") | map($a[.] // .)) as $skip |
+    [split("\n")[] | ($a[.] // .) as $id | select(($skip | index($id)) == null) |
+      ($p[$id] // .)] | unique[]
+  ' "$tmp_eidolons" > "${tmp_excludes}.targets" || return 1
+  mv "${tmp_excludes}.targets" "$tmp_eidolons"
+
   # For each eidolon in the list, emit (host, file) pairs.
   local eidolon
   while IFS= read -r eidolon; do
     [ -z "$eidolon" ] && continue
     retired_eidolon_replacement "$eidolon" >/dev/null && continue
-
-    # Check exclusion list using awk (no pipeline).
-    local excluded
-    excluded="$(awk -v e="$eidolon" '$0 == e { print "1"; exit }' "$tmp_excludes")"
-    [ "${excluded:-0}" = "1" ] && continue
 
     # For each active host, emit the target file.
     local host

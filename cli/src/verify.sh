@@ -36,7 +36,7 @@ if [[ $# -gt 0 ]]; then
   for arg in "$@"; do
     IFS=',' read -ra parts <<< "$arg"
     for p in "${parts[@]}"; do
-      [[ -n "$p" ]] && TARGETS="$TARGETS"$'\n'"$p"
+      [[ -n "$p" ]] && TARGETS="$TARGETS"$'\n'"$(installed_member_name "$p")"
     done
   done
   TARGETS="${TARGETS#$'\n'}"

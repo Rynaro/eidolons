@@ -98,7 +98,26 @@ model_resolve_init() {
       CONSUMER_JSON='{}'
     fi
   fi
+  # Keep one routing entry per member. Normalize override keys in memory
+  # only, even when a lock pins an older release with its original slug.
+  MODEL_ALIASES='{}'
+  if command -v member_aliases_json >/dev/null; then
+    MODEL_ALIASES="$(member_aliases_json)" || return 1
+    CONSUMER_JSON="$(jq -c --argjson a "$MODEL_ALIASES" '
+      def normalized:
+        reduce to_entries[] as $e ({};
+          ($a[$e.key] // $e.key) as $k |
+          if has($k) and .[$k] != $e.value then error("conflicting model overrides for " + $k)
+          else .[$k] = $e.value end);
+      (.models.members, .models.hosts[]?.members | select(type == "object")) |= normalized
+    ' <<<"$CONSUMER_JSON")" || return 1
+  fi
   export CONSUMER_JSON
+}
+
+_model_canonical_id() {
+  if [ -z "${MODEL_ALIASES:-}" ]; then printf '%s' "$1"
+  else jq -r --arg n "$1" '.[$n] // $n' <<<"$MODEL_ALIASES"; fi
 }
 
 # ─── Tier helpers ─────────────────────────────────────────────────────────────
@@ -108,6 +127,7 @@ model_resolve_init() {
 #   consumer member override → roster per-id suggested_tier → class default.
 model_tier_for() {
   local _id="$1"
+  _id="$(_model_canonical_id "$_id")" || return 1
   local _t
 
   # Consumer per-member tier override
@@ -136,6 +156,7 @@ model_tier_for() {
 # Does NOT check consumer override (that affects source only in model_resolve_for).
 model_tier_source() {
   local _id="$1"
+  _id="$(_model_canonical_id "$_id")" || return 1
   local _t
 
   _t=$(printf '%s' "$ROUTING_JSON" \
@@ -188,6 +209,7 @@ model_profile_lookup() {
 # All four fields are non-empty on success; returns non-zero on hard miss.
 model_resolve_for() {
   local _id="$1"
+  _id="$(_model_canonical_id "$_id")" || return 1
   local _profile _pin _tier _src_tier _cal _m
 
   # Active profile (consumer → roster default).
@@ -243,6 +265,7 @@ model_resolve_for() {
 # profile that declares the target host. Pins/calibrations retain precedence.
 model_resolve_for_host() {
   local _id="$1" _host="$2" _explicit _profile _saved _patched _result _tier _effort
+  _id="$(_model_canonical_id "$_id")" || return 1
   _explicit=$(printf '%s' "$CONSUMER_JSON" | jq -r --arg h "$_host" \
     '.models.hosts[$h].profile // .models.profile // empty' 2>/dev/null || true)
   if [ -n "$_explicit" ]; then

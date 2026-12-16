@@ -69,3 +69,25 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" =~ Usage:\ eidolons\ init ]]
 }
+
+@test "dispatch_eidolon: both scout spellings select a single standalone package" {
+  local package requested
+  for package in atlas locke; do
+    mkdir -p ".eidolons/$package/commands"
+    printf 'echo %s\n' "$package" > ".eidolons/$package/commands/fit.sh"
+    chmod +x ".eidolons/$package/commands/fit.sh"
+    for requested in atlas locke; do
+      run eidolons "$requested" fit
+      [ "$status" -eq 0 ]
+      [ "$output" = "$package" ]
+    done
+    mv ".eidolons/$package" "$package"
+  done
+
+  mv atlas locke .eidolons/
+  for requested in atlas locke; do
+    run eidolons "$requested" fit
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Ambiguous standalone installations"* ]]
+  done
+}

@@ -537,12 +537,12 @@ esac
 # one line. Unknown agents get the v1 bold-cyan. (bash 3.2: case, not declare -A.)
 C_AGENT="${C_BOLD}${C_CYAN}"
 case "$AGENT" in
-  atlas)          C_AGENT="$C_CYAN" ;;                 # scout — sky
+  atlas|locke)          C_AGENT="$C_CYAN" ;;                 # scout — sky
   ramza|spectra)  C_AGENT="$C_WHITE" ;;                # planner — tactician white
   vivi|apivr*)    C_AGENT="${C_BOLD}${C_BLUE}" ;;      # coder — black-mage blue
-  idg)            C_AGENT="$C_GREEN" ;;                # scriber — ink on vellum
-  forge)          C_AGENT="$C_GOLD" ;;                 # reasoner — furnace
-  vigil)          C_AGENT="$C_RED" ;;                  # debugger — blood trail
+  idg|orran)            C_AGENT="$C_GREEN" ;;                # scriber — ink on vellum
+  forge|ignis)          C_AGENT="$C_GOLD" ;;                 # reasoner — furnace
+  vigil|nashu)          C_AGENT="$C_RED" ;;                  # debugger — blood trail
   kupo)           C_AGENT="$C_PINK" ;;                 # executor — moogle pom
   gilgamesh)      C_AGENT="$C_BGREEN" ;;               # generalist — wanderer
 esac

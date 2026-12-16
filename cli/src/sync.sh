@@ -16,6 +16,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib_eidolons_md.sh"
 # shellcheck disable=SC1091
 . "$SELF_DIR/lib_eiis_v3.sh"
+. "$SELF_DIR/lib_member_migration.sh"
 # shellcheck disable=SC1091
 . "$SELF_DIR/lib_mcp.sh"
 # shellcheck disable=SC1091
@@ -182,6 +183,8 @@ unset _drift_detected
 # end-of-sync so the user sees every offending Eidolon at once.
 _STRICT_VIOLATIONS=0
 
+member_migration_plan sync || die "Could not resolve member release identities"
+
 # ─── DETECT stage ────────────────────────────────────────────────────────
 [[ "${VERBOSITY:-default}" != "quiet" ]] && ui_section "DETECT  host environments"
 say "Syncing project to $PROJECT_MANIFEST"
@@ -265,6 +268,8 @@ if [[ "$SKIP_PREVIEW" != "true" && "$DRY_RUN" != "true" ]]; then
   fi
 fi
 
+member_migration_apply
+
 # ─── Lock file assembly ──────────────────────────────────────────────────
 # Snapshot previous lockfile's name@version set BEFORE we rewrite it.
 # Used to decide whether each member is a fresh install (→ ACQUIRED card)
@@ -304,9 +309,17 @@ while read -r member; do
   version_spec="$(echo "$member" | jq -r '.version')"
   # Resolve the version constraint (^X.Y.Z / ~X.Y.Z / bare X.Y.Z) to a
   # concrete version from the roster's known release set.
-  version="$(resolve_version_constraint "$name" "$version_spec")"
+  if [[ "${_EIDOLONS_STAGED_MEMBERS:-all}" != all ]]; then
+    # Targeted upgrades keep the full manifest for grants and composition,
+    # but only install selected members. The caller restores other lock rows.
+    version="$(jq -r --arg n "$name" '.[$n] // empty' <<<"$_EIDOLONS_STAGED_MEMBERS")"
+    [[ -n "$version" ]] || continue
+  else
+    version="$(resolve_version_constraint "$name" "$version_spec")"
+  fi
 
   entry="$(roster_get "$name")"
+  release_repo="$(jq -r --arg v "$version" '.versions.releases[$v].provenance.source_repo // .source.repo' <<<"$entry")"
   target="./.eidolons/$name"
   _member_idx=$((_member_idx + 1))
 
@@ -424,6 +437,8 @@ while read -r member; do
   # discovery adapter from immutable manifest.json after installation.
   if [[ -f "$target/manifest.json" ]] \
      && [[ "$(jq -r '.eiis_version // empty' "$target/manifest.json" 2>/dev/null)" == 3.* ]]; then
+    jq -e --arg n "$name" --arg v "$version" '.name == $n and .version == $v' "$target/manifest.json" >/dev/null \
+      || die "Unexpected EIIS package identity for $name@$version"
     eiis_v3_render_adapters "$name" "$HOSTS_CSV" \
       || { warn "$name: failed to render EIIS v3 host adapters"; _sync_has_failure=true; continue; }
     info "  rendered EIIS v3 host adapters from $target/manifest.json"
@@ -496,7 +511,7 @@ AGENTMD
   # on patch releases (ships as "1.0.0" even when the tag is v1.0.3),
   # which makes manifests lie about which patch landed on disk. Derived
   # version wins because the git tag is the release truth.
-  if [[ -f "$target/install.manifest.json" ]]; then
+  if [[ -f "$target/install.manifest.json" && ! -f "$target/install.receipt.json" ]]; then
     actual_tag="$(git -C "$clone_dir" describe --tags --exact-match HEAD 2>/dev/null \
                   || git -C "$clone_dir" describe --tags 2>/dev/null \
                   || echo "")"
@@ -525,7 +540,7 @@ AGENTMD
   - name: $name
     version: "$ver"
     eiis_version: "$(jq -r '.eiis_version' "$target/manifest.json")"
-    resolved: "github:$(echo "$entry" | jq -r '.source.repo')@$commit"
+    resolved: "github:$release_repo@$commit"
     commit: "$commit"
     tree: "$tree"
     archive_sha256: "$archive_sha"
@@ -546,7 +561,7 @@ LOCK
     cat >> "$LOCK_TMP" <<LOCK
   - name: $name
     version: "$ver"
-    resolved: "github:$(echo "$entry" | jq -r '.source.repo')@$commit"
+    resolved: "github:$release_repo@$commit"
     commit: "$commit"
     tree: "$tree"
     archive_sha256: "$archive_sha"
@@ -564,7 +579,7 @@ LOCK
     cat >> "$LOCK_TMP" <<LOCK
   - name: $name
     version: "$version"
-    resolved: "github:$(echo "$entry" | jq -r '.source.repo')@$commit"
+    resolved: "github:$release_repo@$commit"
     commit: "$commit"
     tree: "$tree"
     archive_sha256: "$archive_sha"
@@ -602,7 +617,7 @@ done <<< "$MEMBERS_JSON"
 # Uses eidolons.mcp.lock as the source of truth (not the catalogue) — this
 # ensures only installed MCPs are wired, never uninstalled ones.
 # Soft failure: individual file errors warn and continue (spec §10.4).
-if [ -f "$(mcp_lockfile)" ]; then
+if [[ "$DRY_RUN" != true && -f "$(mcp_lockfile)" ]]; then
   mcp_wiring_reapply_all
 fi
 
@@ -696,8 +711,13 @@ unset _lb _lb_text
 
 # ─── LOCK stage ─────────────────────────────────────────────────────────
 [[ "${VERBOSITY:-default}" == "verbose" ]] && ui_section "LOCK  eidolons.lock"
-mv "$LOCK_TMP" "$PROJECT_LOCK"
-chmod 0644 "$PROJECT_LOCK" 2>/dev/null || true
+if [[ "$DRY_RUN" == true && -f "$PROJECT_LOCK" ]]; then
+  # A preview must not erase the installed release identities or pins.
+  rm -f "$LOCK_TMP"
+else
+  mv "$LOCK_TMP" "$PROJECT_LOCK"
+  chmod 0644 "$PROJECT_LOCK" 2>/dev/null || true
+fi
 
 # LOCK_TMP is assembled from installer metadata and intentionally replaces the
 # previous lock wholesale. Wire from its final installed-member set (important
@@ -707,7 +727,7 @@ if [[ "$DRY_RUN" != "true" ]]; then
   model_wiring_apply_all 0 || die "Model wiring failed; resolve the reported host descriptor conflict"
   model_wiring_update_lock_all || die "Model provenance lock update failed"
 fi
-ok "Wrote $PROJECT_LOCK"
+[[ "$DRY_RUN" == true ]] || ok "Wrote $PROJECT_LOCK"
 
 # ─── MIRROR stage ────────────────────────────────────────────────────────
 [[ "${VERBOSITY:-default}" == "verbose" ]] && ui_section "MIRROR  cortex + deep tables"
@@ -884,6 +904,14 @@ elif [[ ",${HOSTS_CSV}," == *",opencode,"* ]] && [[ "$EFFECTIVE_SHARED_DISPATCH"
 
   # Read the roster JSON once (read-whole-roster, not per-member roster_get to avoid die).
   _roster_json="$(yaml_to_json "$ROSTER_FILE" 2>/dev/null || echo '{}')"
+
+  # Translate edges to the installed package spelling, including mixed
+  # projects with old pins. A second gate for an alias would widen grants.
+  _roster_json="$(jq -c --argjson project "$MANIFEST_JSON" --argjson a "$(member_aliases_json)" '
+    (reduce $project.members[]?.name as $id ({}; .[$a[$id] // $id] = $id)) as $installed |
+    .eidolons[] |= (.name = ($installed[.name] // .name) |
+      .handoffs.downstream[]? |= ($installed[$a[.] // .] // .))
+  ' <<<"$_roster_json")"
 
   # Build the roster name set (for our-members-only reconciliation — AC-R17-4).
   _roster_names="$(printf '%s' "$_roster_json" | jq -r '[.eidolons[].name] | join(" ")' 2>/dev/null || echo "")"

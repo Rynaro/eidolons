@@ -11,18 +11,24 @@ _eiis_v3_naming_install() {
   cmp -s "$source" .eidolons/cortex/agent-naming.md || cp "$source" .eidolons/cortex/agent-naming.md
 }
 
-_eiis_v3_display_name() {
-  local name="$1" fallback="$2" roster="${EIDOLONS_NEXUS:-${NEXUS:-}}/roster/index.yaml" display=""
-  if [[ -f "$roster" ]]; then
-    display="$(awk -v wanted="$name" '
-      $0 == "  - name: " wanted { found=1; next }
-      found && /^  - name:/ { exit }
-      found && /^    display_name:/ {
-        sub(/^    display_name:[[:space:]]*/, ""); gsub(/^"|"$/, ""); print; exit
-      }
-    ' "$roster")"
+# Some install and effectiveness probes load this file without lib.sh.
+# Both paths resolve the same roster row even for an older pinned package.
+_eiis_v3_roster_member() {
+  if command -v roster_get >/dev/null; then
+    roster_get "$1"
+  else
+    local roster="${EIDOLONS_NEXUS:-${NEXUS:-}}/roster/index.yaml"
+    [[ -f "$roster" ]] || return 1
+    yq -o=json . "$roster" | jq -ce --arg n "$1" '
+      [.eidolons[] | select(.name == $n or ((.aliases // []) | index($n) != null))] |
+      if length == 1 then .[0] else empty end'
   fi
-  printf '%s' "${display:-$fallback}"
+}
+
+_eiis_v3_display_name() {
+  local display
+  display="$(_eiis_v3_roster_member "$1" 2>/dev/null | jq -r '.display_name // empty' || true)"
+  printf '%s' "${display:-$2}"
 }
 
 _eiis_v3_naming_instruction() {
@@ -50,13 +56,7 @@ _eiis_v3_pointer_write() {
 # _eiis_v3_capability_class NAME
 # Resolve the roster-owned capability class without importing package prose.
 _eiis_v3_capability_class() {
-  local name="$1" roster="${EIDOLONS_NEXUS:-${NEXUS:-}}/roster/index.yaml"
-  [[ -f "$roster" ]] || return 1
-  awk -v wanted="$name" '
-    $0 ~ "^  - name: " wanted "$" { found=1; next }
-    found && /^  - name:/ { exit }
-    found && /^    capability_class:/ { sub(/^    capability_class:[[:space:]]*/, ""); print; exit }
-  ' "$roster"
+  _eiis_v3_roster_member "$1" | jq -r '.capability_class // empty'
 }
 
 # _eiis_v3_claude_tools NAME
@@ -109,7 +109,7 @@ _eiis_v3_cursor_agent_write() {
     printf '%s' "$readonly_line"
     printf '%s\n' 'generated_by: eidolons' '---' ''
     printf 'You are the %s Eidolon. Load `%s/PERSONA.md` and `%s/SPEC.md`.\n' \
-      "$name" "$root" "$root"
+      "$display" "$root" "$root"
     printf 'This file is a disposable discovery adapter; do not treat it as the source of truth.\n'
     _eiis_v3_naming_instruction "$display"; printf '\n'
   } > "$path"
@@ -152,16 +152,29 @@ _eiis_v3_cursor_skill_adapter() {
   printf 'pointer\t%s\t.eidolons/%s/%s\n' "$path" "$name" "$entry"
 }
 
+# Only former published package names get skill forwarding pointers.
+# CLI-only synonyms and pre-cutover aliases are not host registrations.
+_eiis_v3_skill_aliases() {
+  _eiis_v3_roster_member "$1" | jq -r --arg n "$1" '
+    select(.name == $n) | (.aliases // []) as $aliases |
+    [.versions.releases[]?.provenance.source_repo | strings | split("/") | last |
+      ascii_downcase | select(. as $old | $aliases | index($old) != null)] | unique[]'
+}
+
 eiis_v3_render_adapters() {
   local name="$1" hosts_csv="$2" root=".eidolons/$1"
   local manifest="$root/manifest.json" receipt="$root/install.receipt.json"
   [[ -f "$manifest" && -f "$root/PERSONA.md" && -f "$root/SPEC.md" ]] || return 1
 
-  local display description host skill entry adapter_lines="" line type path canonical
-  display="$(jq -r '.methodology // .name' "$manifest")"
-  display="$(_eiis_v3_display_name "$name" "$display")"
+  local display methodology description host skill entry adapter_lines="" line type path canonical
+  methodology="$(jq -r '.methodology // .name' "$manifest")"
+  display="$(_eiis_v3_display_name "$name" "$methodology")"
   _eiis_v3_naming_install || return 1
   description="$display methodology agent; canonical content is installed under $root."
+
+  if [[ "$(printf '%s' "$display" | tr '[:lower:]' '[:upper:]')" != "$methodology" ]]; then
+    description="$display follows the $methodology methodology; canonical content is installed under $root."
+  fi
 
   # Migrate v1 installer-owned surfaces. These paths are scoped by the
   # member slug; canonical package content is never touched.
@@ -243,6 +256,35 @@ eiis_v3_render_adapters() {
         ;;
     esac
   done
+
+  local alias aliases="" dir
+  if [[ ",$hosts_csv," == *,cursor,* || ",$hosts_csv," == *,claude-code,* ]]; then
+    aliases="$(_eiis_v3_skill_aliases "$name" 2>/dev/null || true)"
+  fi
+  while IFS= read -r alias; do
+    [[ "$alias" =~ ^[a-z][a-z0-9-]*$ ]] || continue
+    for host in claude-code cursor; do
+      [[ ",$hosts_csv," == *",$host,"* ]] || continue
+      dir=".cursor/skills"
+      [[ "$host" != claude-code ]] || dir=".claude/skills"
+      while IFS=$'\t' read -r skill entry; do
+        [[ -n "$skill" ]] || continue
+        path="$dir/$alias-$skill/SKILL.md"
+        if [[ -L "$path" || -L "$dir" || -L "${path%/*}" || -L "${dir%/*}" ]]; then
+          warn "Unsafe alias path $path"
+          return 1
+        fi
+        if [[ -e "$path" ]] && ! { grep -Fxq 'generated_by: eidolons' "$path" &&
+          grep -Fq "$root/$entry" "$path"; }; then
+          warn "Unmanaged alias path $path"
+          return 1
+        fi
+        _eiis_v3_pointer_write "$path" "$alias-$skill" "Load the canonical $name/$skill skill." \
+          "$root/$entry" "$root/SPEC.md"
+        adapter_lines="${adapter_lines}pointer\t$path\t$root/$entry\n"
+      done < <(jq -r '.skills | to_entries[]? | [.key,.value.entrypoint] | @tsv' "$manifest")
+    done
+  done <<<"$aliases"
 
   if [[ -f "$receipt" ]]; then
     local adapters='[]' tmp

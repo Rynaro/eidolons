@@ -223,10 +223,11 @@ USER_CLAUDE
   [ -f .github/copilot-instructions.md ]
 
   # Run eidolons remove atlas (the only member → last-Eidolon path).
-  # The stub dies after the cleanup, so we accept non-zero exit but
-  # assert on the resulting file state.
+  # Removal must finish without a sync re-creating the project pointers.
+  seed_lock
   run eidolons remove atlas
-  [ "$status" -ne 0 ]
+  [ "$status" -eq 0 ]
+  [ "$(yq '.members | length' eidolons.lock)" -eq 0 ]
 
   # Both blocks gone from CLAUDE.md.
   ! grep -qF "<!-- eidolon:dispatch-pointer start -->" CLAUDE.md

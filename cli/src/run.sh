@@ -236,6 +236,9 @@ fi
 [[ -f "$ROUTING_FILE" ]] || die "Routing data not found: $ROUTING_FILE"
 
 ROUTING_JSON="$(yaml_to_json "$ROUTING_FILE")"
+# Only explicit member addresses are normalized. "scribe" is the earlier
+# CLI-only spelling and has never been an address in this router.
+MEMBER_ALIASES="$(member_aliases_json | jq -c 'del(.scribe)')"
 
 MANIFEST_JSON='{}'
 if [[ -f "$PROJECT_MANIFEST" ]]; then
@@ -266,11 +269,12 @@ _installed_route_members() {
       && grep -Eq "${key}[\"']?${name}[\"']?[[:space:]]*$" "$adapter" || continue
     printf '%s\t%s\n' "$host" "$name"
   done < <(jq -nr --argjson manifest "$MANIFEST_JSON" --argjson lock "$lock_json" \
-    --arg host "$ROUTE_HOST" '
-      [($manifest.members // [])[] | .name] as $declared
+    --arg host "$ROUTE_HOST" --argjson a "$MEMBER_ALIASES" '
+      [($manifest.members // [])[] | .name | $a[.] // .] as $declared
       | ($manifest.hosts.wire // []) as $hosts
-      | ($lock.members // [])[] | .name as $name
-      | select($declared | index($name) != null)
+      | ($lock.members // []) | group_by($a[.name] // .name)[]
+      | select(length == 1) | .[0] | .name as $name
+      | select($declared | map(select(. == ($a[$name] // $name))) | length == 1)
       | select(.target == (".eidolons/" + $name) or .target == ("./.eidolons/" + $name))
       | (.hosts_wired // [])[] as $wired
       | select(($host == "" or $host == $wired) and ($hosts | index($wired) != null))
@@ -283,8 +287,8 @@ if [[ "$ROUTING_MODE" == preview ]]; then
   ELIGIBLE_MEMBERS="$(jq -c '.eidolons | keys' <<< "$ROUTING_JSON")"
 else
   if [[ -f "$PROJECT_MANIFEST" && -f "$PROJECT_LOCK" ]]; then
-    INSTALLED_BY_HOST="$(_installed_route_members | jq -Rcn --argjson roster "$ROUTING_JSON" '
-      [inputs | split("\t") | select(.[1] as $name | $roster.eidolons | has($name))]
+    INSTALLED_BY_HOST="$(_installed_route_members | jq -Rcn --argjson roster "$ROUTING_JSON" --argjson a "$MEMBER_ALIASES" '
+      [inputs | split("\t") | .[1] |= ($a[.] // .) | select(.[1] as $name | $roster.eidolons | has($name))]
       | group_by(.[0])
       | map({key: .[0][0], value: (map(.[1]) | unique)})
       | from_entries')"
@@ -496,9 +500,9 @@ def escalation($name; $R):
     ($directives | match("(?:^|[;.!?\\n]|\\bthen\\s+)\\s*(?:" + $preamble + ")*" + $agent_token + "(?:\\s*[:,]|\\s*$)"; "g").captures[-1].string),
     ($addressed_clauses[] | select(test($addressee + "[: ]+\\s*" + $named_action))
       | match($addressee).captures[0].string)
-  ] | map(. as $name | select($members | index($name) != null)) | unique) as $named
+  ] | map(($aliases[.] // .) | . as $name | select($members | index($name) != null)) | unique) as $named
 | ([$addressed_clauses[] | if ([match($addressee).captures[0].string][0]) as $name
-    | $named | index($name) != null
+    | $named | index($aliases[$name // ""] // $name) != null
     then sub($addressee + "[: ]*\\s*(?:to\\s+)?"; "") else . end
     | select(length > 0)]) as $clauses
 | ($directives | test("\\b(plan|design|spec)\\s*(?:(?:,\\s*)?(?:(?:and|then)\\s+)|;\\s*)" + $write)) as $bare_plan_then_write
@@ -777,6 +781,7 @@ def escalation($name; $R):
 JQ
 
 ARTIFACT="$(printf '%s' "$ROUTING_JSON" | jq \
+  --argjson aliases "$MEMBER_ALIASES" \
   --arg prompt "$PROMPT_LC" --arg original "$PROMPT" \
   --argjson ctx "$CTX_JSON" \
   "$ROUTE_JQ")"

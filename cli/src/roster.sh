@@ -81,7 +81,7 @@ case "$VIEW" in
     # Fancy mode: JRPG-style character card. Plain mode: legacy text dump
     # (handled inside ui_card → _ui_card_plain to keep the substrings
     # tests assert on intact: Methodology:, Handoffs:, Security:, etc.).
-    ui_card "$NAME"
+    ui_card "$(jq -r .name <<<"$entry")"
     ;;
   methodology) echo "$entry" | jq '.methodology' ;;
   handoffs)    echo "$entry" | jq '.handoffs' ;;

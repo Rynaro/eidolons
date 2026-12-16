@@ -16,6 +16,7 @@ eidolons:
   - name: atlas
     display_name: ATLAS
     capability_class: scout
+    aliases: [locke]
     status: shipped
     methodology:
       name: ATLAS
@@ -38,6 +39,7 @@ eidolons:
           archive_sha256: 7e015397cc019dd6bc1a65fb7828a2f90b80cbd57f2290c6ae3631bc7cf01a4e
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.2.2:
@@ -47,6 +49,7 @@ eidolons:
           archive_sha256: 194d3ce1b90f18545a98639cf1f00073a04a01e4983ba3011d65386fbdd6db97
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.0:
@@ -56,6 +59,7 @@ eidolons:
           archive_sha256: 91407cb177f069ea66bbe77860b22f1bc8622a6ff515b8076683dc595c1781da
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.1:
@@ -65,6 +69,7 @@ eidolons:
           archive_sha256: cca8b6d697c4878e11473193b5470ff201405107137a73a69e895854897d78bd
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.2:
@@ -74,6 +79,7 @@ eidolons:
           archive_sha256: 2c369ae0a4fdbc120fe5a339ea8176be9f3225e2824770991d9ae0539d43fbfb
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.0:
@@ -83,6 +89,7 @@ eidolons:
           archive_sha256: 99a9b98d74c7d6a9677d735db69e6b38d0161a802cf74cfd8ecefab6007a9389
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.1:
@@ -92,6 +99,7 @@ eidolons:
           archive_sha256: 02f4a564996cbb1c735442aa4c343e20aeac6338b206bbec528ec30eea8546b9
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.2:
@@ -101,6 +109,7 @@ eidolons:
           archive_sha256: 3d3592fae4dd2ee453b8e51a8ec92443288e6af3c564a25be0b9e767d6acf0c9
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.3:
@@ -110,6 +119,7 @@ eidolons:
           archive_sha256: e636dae92b99f02ebd890cff9d456bed7f97e4812aa46d20208ca9cd3e3ff818
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.6.0:
@@ -119,6 +129,7 @@ eidolons:
           archive_sha256: b8586eae3480359009497f4493b46cd02912ae199bedaf1365650752cc85cc50
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.6.1:
@@ -128,6 +139,7 @@ eidolons:
           archive_sha256: 96c0dae2b5df8ba0c5654c17804a696c13daf7cbc739a8e0fbb224d50d8341e2
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.7.0:
@@ -137,6 +149,7 @@ eidolons:
           archive_sha256: 75e0bc45830117d6abc36d2a5518a5a42b2e0fbc3d00d5898d1b6c313b2c7b3f
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.7.1:
@@ -146,6 +159,7 @@ eidolons:
           archive_sha256: 5d36239c9ef73474c7f411f1fa4c597512cf88bb0bc70ca5aae65dd6722d9e7c
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.7.2:
@@ -155,6 +169,7 @@ eidolons:
           archive_sha256: e408c05e79940c1543d709fc3fcd4978511468ac62c8632d62a46bccd8fb0e67
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.8.0:
@@ -164,6 +179,7 @@ eidolons:
           archive_sha256: dbc353fbde816896176d4b12fe3d9c02c1d0c279633a3fb3c97cce44ddc61b6b
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.9.0:
@@ -173,6 +189,7 @@ eidolons:
           archive_sha256: 8d72d4b6c348dc422aae97158a691bcf06d64152b66650e56a959c2241f70622
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.9.1:
@@ -182,6 +199,7 @@ eidolons:
           archive_sha256: 07749d0e510cf16c73f7dc41fac168ae09e235285865f583e87d802b774db61d
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.10.0:
@@ -191,6 +209,7 @@ eidolons:
           archive_sha256: 9c40d23a666df2bfdbcaf81c371dacf30ea0be98424cd0f79f20f88c18678d6d
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.11.0:
@@ -200,6 +219,7 @@ eidolons:
           archive_sha256: be1a83d3fb87e3ae1df5ce6d2f0cdbd1ed57d67101069c2a71da7743c96a86b7
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.12.0:
@@ -209,6 +229,7 @@ eidolons:
           archive_sha256: c3bbceb4f4d579d0f07d67bb77fc37b7e94dae6518187540222cb1af14f32227
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.12.1:
@@ -218,6 +239,7 @@ eidolons:
           archive_sha256: 3672a449de54634c7e367f6a3908a52f4f6fe81406e8855519583c7f515f1dea
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.13.0:
@@ -227,6 +249,7 @@ eidolons:
           archive_sha256: 40da482639aedc157ac647863aaa3b04732a4e51afa56669e903c84c3dbc9686
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.14.0:
@@ -236,6 +259,7 @@ eidolons:
           archive_sha256: 17c08dfe6d2425cdd213de513346e994324d563c819688d3d94633426ee4216a
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/ATLAS
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
@@ -452,6 +476,7 @@ eidolons:
           archive_sha256: 9eda0dea75bbe8eb3b0819fd73cd5878d5ea51bbccfdee3b360e73315bc15769
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.2.0:
@@ -461,6 +486,7 @@ eidolons:
           archive_sha256: 92e6da879cc463f441372d1225ba0e4c7f9ca2e5f00fd6cc806afaf9b1279144
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.2.1:
@@ -470,6 +496,7 @@ eidolons:
           archive_sha256: 803df41914192dc28881b791380c5ad76814208f70d8a8f15221564dd0515950
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.2.2:
@@ -479,6 +506,7 @@ eidolons:
           archive_sha256: 8f8c5d81c1d7f163bfd91ca5a3fe6d43cc736a1f59bc6cc12517a7f7997173bf
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.2.3:
@@ -488,6 +516,7 @@ eidolons:
           archive_sha256: 17896cd19f5a838e8c085cb6aee1182cb7a541b3e15ced7818158b594cfa24e1
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.0:
@@ -497,6 +526,7 @@ eidolons:
           archive_sha256: 4a7acb4e9f11c83cb5761fa3ae5668998baf78827af838abe92fbe8ced4774ba
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.1:
@@ -506,6 +536,7 @@ eidolons:
           archive_sha256: 13934956af098da3fe7a579295c9d14f3329c3c8d3c7e6f8952e8b33f87359b9
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.0:
@@ -515,6 +546,7 @@ eidolons:
           archive_sha256: 62e39e89a53f8e23b18ab49efc0258ab5386458f8df716ea51f12c66e750e9fa
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.1:
@@ -524,6 +556,7 @@ eidolons:
           archive_sha256: 21db4b81701402d586e49d38dac24151cc5ce4b9a5c5f51dda41c82c8d1d6a00
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.2:
@@ -533,6 +566,7 @@ eidolons:
           archive_sha256: 272b8f6ebee1f5d1664fafa2780d9ef82bed89c95fd0a73dc2e8b088fc28f9a4
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.0:
@@ -542,6 +576,7 @@ eidolons:
           archive_sha256: 3fffe11b90f80c4c9fa7cec244acdc2a1ab01e5f85a148f671fd82f6cacff34f
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.6.0:
@@ -551,6 +586,7 @@ eidolons:
           archive_sha256: ce18d63ae59e172899caaae64d310b3523b789c28037cdf03b7dea8f0557a593
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.7.0:
@@ -560,6 +596,7 @@ eidolons:
           archive_sha256: 727455d0f98b1ebe43e64d57d9143f19a96a4a1c0a4a7efdb79647d6063f90e6
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.8.0:
@@ -569,6 +606,7 @@ eidolons:
           archive_sha256: 978807aa8b8c778326fa65350a023ce4716189d529a9309c0723499fbd34c61f
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.8.1:
@@ -578,6 +616,7 @@ eidolons:
           archive_sha256: dd43c68b4223a962b049e04cb405d9d0901c8be714c56845da2b8ea159f7ccec
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.9.0:
@@ -587,6 +626,7 @@ eidolons:
           archive_sha256: 74724b4dfea266aa56b216cf6251542afcfeb0b5efa489816a4ffa0e3e78b415
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.10.0:
@@ -596,6 +636,7 @@ eidolons:
           archive_sha256: 5efb187705a92e53448c21ef062da52c7e197697fd7719acb2190d95a066b351
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.11.0:
@@ -605,6 +646,7 @@ eidolons:
           archive_sha256: 543399376f98f18460b368752fa26094b2f167cc0ef009d221659eb315453bea
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/IDG
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
@@ -627,10 +669,11 @@ eidolons:
     references:
       - "research/papers/docagent.md"
       - "research/papers/correctbench.md"
-    aliases: [scribe] # transitional — accept old name, warn user
+    aliases: [orran, scribe]
   - name: forge
     display_name: FORGE
     capability_class: reasoner
+    aliases: [ignis]
     status: shipped
     methodology:
       name: FORGE
@@ -653,6 +696,7 @@ eidolons:
           archive_sha256: 050b3666082c155227b4eab0ddc6ff1d8e11d0c2b32ab3aafdd86cd25533c5d8
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.0:
@@ -662,6 +706,7 @@ eidolons:
           archive_sha256: fbf215ffb4911bae5c92cb5d027888bb7578bfa91297954af1d4f2eb20bdcb0d
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.1:
@@ -671,6 +716,7 @@ eidolons:
           archive_sha256: 78975ec7160033c47693dce84299bf96f0f935e646f40c656997d45bfdc6da4f
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.2:
@@ -680,6 +726,7 @@ eidolons:
           archive_sha256: dea4660f29d074d5c4a318af5ad507b6047e04083e58b297c7c481fa955b2eaf
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.3:
@@ -689,6 +736,7 @@ eidolons:
           archive_sha256: 40593af7828fef500d3be645362de94af87ede9fe80931047e90ebd1f1557471
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.0:
@@ -698,6 +746,7 @@ eidolons:
           archive_sha256: 6fba15b428a0b5b507015c14d03821666e554afb3fbe8aadab20b1e286a8fd60
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.1:
@@ -707,6 +756,7 @@ eidolons:
           archive_sha256: bf9f4bdaade9eb28d5125ffc4c097a124db7197764a494cf9bf102690aba4199
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.0:
@@ -716,6 +766,7 @@ eidolons:
           archive_sha256: fcabeb8dd7b977ce48880e1e2338de799ea87b322aa88ed2d2dfe3e9eca2b5ba
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.1:
@@ -725,6 +776,7 @@ eidolons:
           archive_sha256: e0b6c3c5c5105adb6b865f200a0a071d1d3f8d32b55310161966d19a17b56dba
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.2:
@@ -734,6 +786,7 @@ eidolons:
           archive_sha256: 26b7fc6bf411fbf2f2184c4e92a7f519ff00923268ffb8ecc00bf4290344cc8f
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.6.0:
@@ -743,6 +796,7 @@ eidolons:
           archive_sha256: 69673c8a69c3ea5725fef8039ffe8ff41ff4539199272881e9d434595d331840
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.7.0:
@@ -752,6 +806,7 @@ eidolons:
           archive_sha256: ced25d76f4732f3dbea18b73f1a88960a3c452911001b57bba69ef658d17c8d8
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.8.0:
@@ -761,6 +816,7 @@ eidolons:
           archive_sha256: e5396497c30b03d42ed64f567a1f36c35cba7b28c2cd1ac1d3169aa2a6ec6478
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.9.0:
@@ -770,6 +826,7 @@ eidolons:
           archive_sha256: 3732f213227d0a32a91467c0b81a964f864568ea139e337267792b7e909e0aec
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.9.1:
@@ -779,6 +836,7 @@ eidolons:
           archive_sha256: c054aaf512c631ba73c9543e1b53a3d65045ee24f42d36546799ce32058c3274
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.10.0:
@@ -788,6 +846,7 @@ eidolons:
           archive_sha256: 4b0467b24031f6105cc54a1e9dba19939f59bbbef25d83913b433f845fa863a0
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.11.0:
@@ -797,6 +856,7 @@ eidolons:
           archive_sha256: 36cf8f6bcb42dbe6cb5b2ce13aea95d85c4f0376b568454adaea099e3183f3a0
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/FORGE
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
@@ -820,6 +880,7 @@ eidolons:
   - name: vigil
     display_name: VIGIL
     capability_class: debugger
+    aliases: [nashu]
     status: shipped
     methodology:
       name: VIGIL
@@ -842,6 +903,7 @@ eidolons:
           archive_sha256: 4d96e4b21a01acfcbec2a262ab82c1c7ec70ef2841ef5ec3913db801dca96d23
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.1.0:
@@ -851,6 +913,7 @@ eidolons:
           archive_sha256: aef91b2496d1e6be6679913abe40cbad68087f1f3a073c9333011910e4511cfe
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.1.1:
@@ -860,6 +923,7 @@ eidolons:
           archive_sha256: 23959ca7054a60069bc94f6c97bed3856d406a1e3a56dfa8b75ac6f9cfbca6f6
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.1.2:
@@ -869,6 +933,7 @@ eidolons:
           archive_sha256: f00b8f8aa3648ab714ed036629ab52dbafea8243538ed390821e733c9607235b
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.1.3:
@@ -878,6 +943,7 @@ eidolons:
           archive_sha256: 7aace249768d10214b47a27f34f8afbc0cdb90e22f2c85676e9bfd2580474520
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.2.0:
@@ -887,6 +953,7 @@ eidolons:
           archive_sha256: ad607d8356006f92645593baeb4727d10ac6bac9f6645e929303ce0a60b25d33
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.2.1:
@@ -896,6 +963,7 @@ eidolons:
           archive_sha256: 9f65fec456ad0ee1e7287b0dbe6c24623bed11405883e5c4321cb7134e010fdc
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.0:
@@ -905,6 +973,7 @@ eidolons:
           archive_sha256: c94299c721171a842b48975b37413ab31f9c0b6c8c8b5a76f4380c1907871853
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.1:
@@ -914,6 +983,7 @@ eidolons:
           archive_sha256: 5f21b385a92c319e75779731f8507af39cf5e9648cbdbac36e14995616041709
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.3.2:
@@ -923,6 +993,7 @@ eidolons:
           archive_sha256: a6da80efb5afea1a2e56f91c221d6c5d3d2ef51bfffdd1c242d7f57d2dd69099
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.0:
@@ -932,6 +1003,7 @@ eidolons:
           archive_sha256: d6fc31d2408133e67ad0c5cba2ae506c9d5e8d30c61958299d1ddc44a00103bd
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.4.1:
@@ -941,6 +1013,7 @@ eidolons:
           archive_sha256: 0f232a30ea5da14a82e05924a17bbb8dde64df3c191ab2f78e5fd7aa31521080
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.5.0:
@@ -950,6 +1023,7 @@ eidolons:
           archive_sha256: 805bbe237daa188e6bb8eb68e39e325dbc255065803482ffccca6d3cd44a6ff9
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.6.0:
@@ -959,6 +1033,7 @@ eidolons:
           archive_sha256: 98f0f39e3493c1f2d1df1fa727df13a275ec15135060610e0d2b2779f0487cdb
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.6.1:
@@ -968,6 +1043,7 @@ eidolons:
           archive_sha256: 5b53305cac8a2c146d80587d9489e92915dfe991ad48758170a88d75868a741b
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.7.0:
@@ -977,6 +1053,7 @@ eidolons:
           archive_sha256: 5c7a9e267098f579569b7dad56f388d8530047fd16f8b322847fa0cec0e38103
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.8.0:
@@ -986,6 +1063,7 @@ eidolons:
           archive_sha256: 566647edc7c3b503e1db8862e6a9b02e465f5351969077576ce48b21836a7d5f
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
         1.9.0:
@@ -995,6 +1073,7 @@ eidolons:
           archive_sha256: b3cd030f71060c6e2ebf28587f12784793c66e734f1eea63726f7e47bb521b53
           manifest_sha256:
           provenance:
+            source_repo: Rynaro/VIGIL
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:

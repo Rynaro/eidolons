@@ -108,7 +108,11 @@ done
 case "$SUITE_SEL" in public|holdout|recall|all) ;; *) die "Invalid --suite '$SUITE_SEL' (want public|holdout|recall|all)" ;; esac
 
 [[ -f "$ROUTING_SUITE" ]] || die "Routing suite not found: $ROUTING_SUITE"
-SUITE_JSON="$(yaml_to_json "$ROUTING_SUITE")"
+# The installed benchmark can be older than the independently refreshed roster.
+# Only translate expected member IDs. Test prompts and grading stay untouched.
+SUITE_JSON="$(yaml_to_json "$ROUTING_SUITE" | jq --argjson names "$(member_aliases_json)" '
+  (.suites[][] | select(.expect | type == "object") | .expect.selected? | select(type == "array") | .[]) |=
+    (if type == "string" and . != "scribe" then $names[.] // . else . end)')"
 
 # ── --validate-suite: the harness's own task-validity self-test (R6-F07) ──────
 if [[ "$VALIDATE" == true ]]; then

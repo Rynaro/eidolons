@@ -320,13 +320,17 @@ MEMBERS_CSV="$(resolve_members | tr -d '\n' | xargs)"
 [[ -z "$MEMBERS_CSV" ]] && die "No members resolved. Aborting."
 IFS=',' read -ra MEMBERS_ARR <<< "$MEMBERS_CSV"
 (( ${#MEMBERS_ARR[@]} > 0 )) || die "No members resolved. Aborting."
-say "Members: ${MEMBERS_ARR[*]}"
-
-# Validate every member exists in the roster
-for m in "${MEMBERS_ARR[@]}"; do
-  m="$(echo "$m" | xargs)"  # trim
-  roster_get "$m" >/dev/null
+# Resolve aliases once and keep the order of first occurrence.
+requested_members=("${MEMBERS_ARR[@]}")
+MEMBERS_ARR=()
+seen_members=","
+for m in "${requested_members[@]}"; do
+  m="$(roster_get "$(echo "$m" | xargs)" | jq -er '.name')"
+  [[ "$seen_members" == *",$m,"* ]] && continue
+  seen_members="$seen_members$m,"
+  MEMBERS_ARR+=("$m")
 done
+say "Members: ${MEMBERS_ARR[*]}"
 
 # ─── Resolve hosts ────────────────────────────────────────────────────────
 # Policy: never silently apply auto-detection in interactive mode — the
