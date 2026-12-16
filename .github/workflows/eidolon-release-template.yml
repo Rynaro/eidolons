@@ -238,6 +238,12 @@ jobs:
         run: |
           set -euo pipefail
           eidolon_name="$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]' | sed 's/-delta$//')"
+          # EIIS v3 ships PERSONA.md. Supply the existing shim path only in
+          # this separate Docker workspace, after the source has been signed.
+          if [[ -f PERSONA.md && ! -e agent.md ]]; then
+            jq -e --arg id "$eidolon_name" '.name == $id and .entrypoints.persona == "PERSONA.md"' manifest.json >/dev/null
+            cp PERSONA.md agent.md
+          fi
           eidolon_version="${{ inputs.version }}"
           eidolon_repo="${GITHUB_REPOSITORY}"
           eidolon_revision="$(git rev-parse HEAD)"
