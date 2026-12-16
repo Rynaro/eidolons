@@ -270,7 +270,7 @@ EOF
   [ ! -f "$FAKE_INSTALL_LOG" ]
   grep -q '^model = "gpt-6.2-sol"$' .codex/agents/atlas.toml
   grep -q '^model_reasoning_effort = "medium"$' .codex/agents/atlas.toml
-  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/ramza.toml
+  grep -q '^model = "gpt-6.3-astra"$' .codex/agents/ramza.toml
   grep -q '^default_subagent_model = "gpt-6-luna"$' .codex/config.toml
   [ "$(yq '.members[] | select(.name == "atlas") | .model.hosts.codex.effective_model' eidolons.lock)" = "gpt-6.2-sol" ]
   [ "$(yq '.members[] | select(.name == "atlas") | .resolved' eidolons.lock)" = "github:Rynaro/ATLAS@test" ]
@@ -313,8 +313,8 @@ EOF
   export FAKE_INSTALL_REPLACE_DESCRIPTORS=true
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
-  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/ramza.toml
-  [ "$(yq '.members[] | select(.name == "ramza") | .model.hosts.codex.effective_model' eidolons.lock)" = "gpt-6.2-astra" ]
+  grep -q '^model = "gpt-6.3-astra"$' .codex/agents/ramza.toml
+  [ "$(yq '.members[] | select(.name == "ramza") | .model.hosts.codex.effective_model' eidolons.lock)" = "gpt-6.3-astra" ]
   [ "$(yq '.members[] | select(.name == "ramza") | .resolved' eidolons.lock)" = "github:Rynaro/Ramza@test" ]
 }
 

@@ -82,7 +82,7 @@ profiles:
     tiers:
       light:    gpt-6-luna
       standard: gpt-6.2-sol
-      deep:     gpt-6.2-astra
+      deep:     gpt-6.3-astra
     reasoning_effort:
       light:    low
       standard: medium
@@ -149,14 +149,14 @@ Optionally launch Claude Code with `claude --fallback-model opus,sonnet` for mod
 
 ### OpenAI profile
 
-The OpenAI profile uses Luna for light tasks, Sol for everyday coding, and Astra for deep reasoning. The model IDs and reasoning efforts below were checked against the Codex model catalog on **2026-11-23**.
+The OpenAI profile uses Luna for light tasks, Sol for everyday coding, and Astra for deep reasoning. The model IDs and reasoning efforts below were checked against the Codex model catalog on **2026-12-15**.
 
 | Eidolons | Tier | Model | Effort |
 |---|---|---|---|
 | IDG, Kupo | light | `gpt-6-luna` | low |
 | ATLAS, Gilgamesh, Vivi | standard | `gpt-6.2-sol` | medium |
-| FORGE, VIGIL | deep | `gpt-6.2-astra` | medium |
-| RAMZA | deep | `gpt-6.2-astra` | high |
+| FORGE, VIGIL | deep | `gpt-6.3-astra` | medium |
+| RAMZA | deep | `gpt-6.3-astra` | high |
 
 Terra 6.1 is available as a per-member model pin. For example, to use Terra for ATLAS on Codex, run `eidolons model use atlas@gpt-6.1-terra --host codex`.
 
@@ -201,7 +201,7 @@ Profiles:
     OpenAI GPT-6 Codex capability tiers
     applies to: codex
     light       standard    deep
-    gpt-6-luna gpt-6.2-sol gpt-6.2-astra
+    gpt-6-luna gpt-6.2-sol gpt-6.3-astra
 ```
 
 ### `eidolons model show [<eidolon>]`

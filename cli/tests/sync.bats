@@ -128,12 +128,12 @@ EOF
   grep -q '^model_reasoning_effort = "medium"$' .codex/agents/atlas.toml
   [ -f .codex/agents/ramza.toml ]
   grep -q '^# eidolons:managed model$' .codex/agents/ramza.toml
-  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/ramza.toml
+  grep -q '^model = "gpt-6.3-astra"$' .codex/agents/ramza.toml
   [ "$(yq eval '.members[] | select(.name == "atlas") | .model.effective_model' eidolons.lock)" = "gpt-6.2-sol" ]
   [ "$(yq eval '.members[] | select(.name == "atlas") | .model.tier' eidolons.lock)" = "standard" ]
   [ "$(yq eval '.members[] | select(.name == "atlas") | .model.profile' eidolons.lock)" = "openai" ]
   [ "$(yq eval '.members[] | select(.name == "atlas") | .model.source' eidolons.lock)" = "roster-tier" ]
-  [ "$(yq eval '.members[] | select(.name == "ramza") | .model.effective_model' eidolons.lock)" = "gpt-6.2-astra" ]
+  [ "$(yq eval '.members[] | select(.name == "ramza") | .model.effective_model' eidolons.lock)" = "gpt-6.3-astra" ]
   [ "$(stat -c '%a' eidolons.lock 2>/dev/null || stat -f '%Lp' eidolons.lock)" = "644" ]
 
   run eidolons doctor --deep

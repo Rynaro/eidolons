@@ -8,6 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.3.1] — 2026-12-15 — Astra 6.3 for Codex deep tasks
+
+### Changed
+
+- RAMZA, FORGE, and VIGIL now use Astra 6.3 (`gpt-6.3-astra`) by default on Codex. RAMZA keeps high reasoning effort, and FORGE and VIGIL keep medium effort. Explicit model pins and tier overrides still take precedence.
+- To refresh existing projects, run `eidolons upgrade --system` once, then run `eidolons sync` in each project.
+
 ## [5.3.0] — 2026-12-15 — Optional Esuna output filtering
 
 ### Added
