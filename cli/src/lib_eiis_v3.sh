@@ -11,19 +11,24 @@ _eiis_v3_naming_install() {
   cmp -s "$source" .eidolons/cortex/agent-naming.md || cp "$source" .eidolons/cortex/agent-naming.md
 }
 
-_eiis_v3_display_name() {
-  local name="$1" fallback="$2" roster="${EIDOLONS_NEXUS:-${NEXUS:-}}/roster/index.yaml" display=""
-  if command -v canonical_member >/dev/null; then name="$(canonical_member "$name")" || return 1; fi
-  if [[ -f "$roster" ]]; then
-    display="$(awk -v wanted="$name" '
-      $0 == "  - name: " wanted { found=1; next }
-      found && /^  - name:/ { exit }
-      found && /^    display_name:/ {
-        sub(/^    display_name:[[:space:]]*/, ""); gsub(/^"|"$/, ""); print; exit
-      }
-    ' "$roster")"
+# Some install and effectiveness probes load this file without lib.sh.
+# Both paths resolve the same roster row even for an older pinned package.
+_eiis_v3_roster_member() {
+  if command -v roster_get >/dev/null; then
+    roster_get "$1"
+  else
+    local roster="${EIDOLONS_NEXUS:-${NEXUS:-}}/roster/index.yaml"
+    [[ -f "$roster" ]] || return 1
+    yq -o=json . "$roster" | jq -ce --arg n "$1" '
+      [.eidolons[] | select(.name == $n or ((.aliases // []) | index($n) != null))] |
+      if length == 1 then .[0] else empty end'
   fi
-  printf '%s' "${display:-$fallback}"
+}
+
+_eiis_v3_display_name() {
+  local display
+  display="$(_eiis_v3_roster_member "$1" 2>/dev/null | jq -r '.display_name // empty' || true)"
+  printf '%s' "${display:-$2}"
 }
 
 _eiis_v3_naming_instruction() {
@@ -51,14 +56,7 @@ _eiis_v3_pointer_write() {
 # _eiis_v3_capability_class NAME
 # Resolve the roster-owned capability class without importing package prose.
 _eiis_v3_capability_class() {
-  local name="$1" roster="${EIDOLONS_NEXUS:-${NEXUS:-}}/roster/index.yaml"
-  if command -v canonical_member >/dev/null; then name="$(canonical_member "$name")" || return 1; fi
-  [[ -f "$roster" ]] || return 1
-  awk -v wanted="$name" '
-    $0 ~ "^  - name: " wanted "$" { found=1; next }
-    found && /^  - name:/ { exit }
-    found && /^    capability_class:/ { sub(/^    capability_class:[[:space:]]*/, ""); print; exit }
-  ' "$roster"
+  _eiis_v3_roster_member "$1" | jq -r '.capability_class // empty'
 }
 
 # _eiis_v3_claude_tools NAME
@@ -157,8 +155,7 @@ _eiis_v3_cursor_skill_adapter() {
 # Only former published package names get skill forwarding pointers.
 # CLI-only synonyms and pre-cutover aliases are not host registrations.
 _eiis_v3_skill_aliases() {
-  command -v roster_get >/dev/null || return 0
-  roster_get "$1" | jq -r --arg n "$1" '
+  _eiis_v3_roster_member "$1" | jq -r --arg n "$1" '
     select(.name == $n) | (.aliases // []) as $aliases |
     [.versions.releases[]?.provenance.source_repo | strings | split("/") | last |
       ascii_downcase | select(. as $old | $aliases | index($old) != null)] | unique[]'

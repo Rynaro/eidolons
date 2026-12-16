@@ -59,3 +59,21 @@ YAML
   run installed_member_name atlas
   [ "$status" -ne 0 ]
 }
+
+@test "pinned original catalogue still accepts the corresponding new member names" {
+  . "$EIDOLONS_ROOT/cli/src/lib.sh"
+  ROSTER_FILE="$BATS_TEST_TMPDIR/pre-transition.yaml"
+  cat > "$ROSTER_FILE" <<'YAML'
+eidolons:
+  - {name: atlas, source: {repo: Rynaro/ATLAS}}
+  - {name: idg, aliases: [scribe], source: {repo: Rynaro/IDG}}
+  - {name: forge, source: {repo: Rynaro/FORGE}}
+  - {name: vigil, source: {repo: Rynaro/VIGIL}}
+YAML
+  for pair in "atlas locke" "idg orran" "forge ignis" "vigil nashu"; do
+    read -r old new <<<"$pair"
+    [ "$(canonical_member "$new")" = "$old" ]
+    [ "$(roster_get "$new" | jq -r .name)" = "$old" ]
+  done
+  [ "$(canonical_member scribe)" = idg ]
+}
