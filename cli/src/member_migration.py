@@ -298,6 +298,25 @@ def frontmatter(path):
         ["yq", "--front-matter=extract", "-o=json", ".", path]))
 
 
+def check_codex_pins(stage, old, name):
+    original = Path(".codex/agents") / f"{old}.toml"
+    if not original.is_file():
+        return
+    candidate = stage / ".codex/agents" / f"{name}.toml"
+    try:
+        import tomllib
+    except ImportError:
+        raise ValueError("Codex model comparison requires Python 3.11+ (tomllib)") from None
+    content = original.read_text()
+    previous = tomllib.loads(content)
+    updated = tomllib.loads(candidate.read_text())
+    for key in ("model", "model_reasoning_effort"):
+        if key in previous:
+            check(previous[key] == updated.get(key) and
+                  re.search(rf"^# eidolons:managed {key}\n{key}\s*=", content, re.M),
+                  f"changed Codex {key} for {name}")
+
+
 def check_permissions(stage, locked, names, before):
     # In particular never let an old custom deny become a new allow
     # through the default OpenCode task merge.
@@ -310,6 +329,7 @@ def check_permissions(stage, locked, names, before):
                       f"changed OpenCode permissions for {name}")
     for name in names:
         old = locked.get(name, {}).get("name", name)
+        check_codex_pins(stage, old, name)
         for host, field in [(".claude", "tools"), (".cursor", "readonly")]:
             original = Path(host) / "agents" / f"{old}.md"
             candidate = stage / host / "agents" / f"{name}.md"
@@ -348,7 +368,7 @@ def commit(stage, paths):
             if (backup / path).exists() or (backup / path).is_symlink():
                 os.replace(backup / path, path)
         raise
-    print(f"Member rename complete. Originals saved in {backup}/", file=sys.stderr)
+    print(f"Member update complete. Originals saved in {backup}/", file=sys.stderr)
 
 
 def migrate(rows, work, dry, strict):

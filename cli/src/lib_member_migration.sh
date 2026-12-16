@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A member alias can refer to two different package layouts. Only stage a
-# migration when the selected release and project actually disagree.
+# migration when identities disagree or a peer upgrade must retain v3 pins.
 member_migration_plan() {
   local mode="$1" work="${2:-}" aliases manifest lock='{}' candidates name spec version native
   MEMBER_RENAME_PLAN=""
@@ -40,6 +40,13 @@ member_migration_plan() {
   done <<<"$candidates"
   if [[ "$changed" == true ]]; then
     MEMBER_RENAME_PLAN="$rows"
+  elif [[ "$mode" == upgrade && -n "$work" && -z "$rows" ]] &&
+       jq -e 'any(.members[]?; .install_receipt_sha256 != null)' <<<"$lock" >/dev/null; then
+    # Only peers are upgrading. The legacy upgrade writer drops v3 receipt
+    # fields from pinned members. Use the same targeted sync and lock merge.
+    while IFS=$'\t' read -r name version; do
+      MEMBER_RENAME_PLAN+="$name"$'\t'"$name"$'\t'"$version"$'\n'
+    done <<<"$work"
   fi
 }
 
