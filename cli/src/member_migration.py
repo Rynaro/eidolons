@@ -55,6 +55,51 @@ def adapter_paths(name, root=Path(".")):
             yield path.relative_to(root)
 
 
+def legacy_inventory(metadata):
+    # Historical installers used both project-relative and package-relative
+    # paths. These are lookup keys only. Never walk paths supplied by a receipt.
+    hashes = {}
+    for key, path_field, sha_field in [("files_written", "path", "sha256"),
+                                       ("files", "path", "sha256"),
+                                       ("skills", "vendor_path", "vendor_sha256")]:
+        for item in metadata.get(key, []):
+            if isinstance(item, dict) and item.get(path_field):
+                path = Path(item[path_field])
+                sha = item.get(sha_field)
+                check(hashes.setdefault(path, sha) == sha, f"conflicting hashes for {path}")
+    return hashes
+
+
+def idg_adapter_hashes(metadata, hashes):
+    # IDG 1.10 omitted two fixed agents and its Cursor/Copilot skill copies
+    # from files_written. Accept only the byte-exact outputs of that installer.
+    if metadata.get("eidolon") != "idg" or metadata["version"] != "1.10.0":
+        return
+    hosts = metadata.get("hosts_wired", [])
+    if "claude-code" in hosts:
+        hashes.setdefault(Path(".claude/agents/idg.md"),
+                          "802a8ce12b4eaca9d90734af70099f3ce38ca4b430c5db8ad3d16e189f8cf2af")
+    if "opencode" in hosts:
+        hashes.setdefault(Path(".opencode/agents/idg.md"),
+                          "1a42ff3edddf5f19643e5fc50e29adcada0d920b67b09eb233cad0287864793e")
+    for file in (BASE / "idg/skills").glob("*.md"):
+        if hashes.get(Path("skills") / file.name) != digest(file):
+            continue
+        header, _, body = file.read_text().partition("\n---\n")
+        desc = re.search(r"^description: (.+)$", header, re.MULTILINE)
+        if not desc or not body:
+            continue
+        description = f'description: "{desc.group(1)}"'
+        for host, path, fields in [
+            ("cursor", f".cursor/rules/idg-{file.stem}.mdc", f"{description}\nalwaysApply: false"),
+            ("copilot", f".github/instructions/idg-{file.stem}.instructions.md",
+             f'applyTo: "**"\n{description}'),
+        ]:
+            if host in hosts:
+                content = f"---\n{fields}\n---\n{body}"
+                hashes.setdefault(Path(path), hashlib.sha256(content.encode()).hexdigest())
+
+
 def verify_package(root, name, row):
     package = BASE / name
     directory = root / package
@@ -66,9 +111,23 @@ def verify_package(root, name, row):
         legacy = directory / "install.manifest.json"
         safe(legacy)
         check(legacy.is_file(), f"unrecognized package at {directory}")
+        if row.get("manifest_sha256"):
+            check(digest(legacy) == row["manifest_sha256"], f"modified manifest for {name}")
         metadata = json.loads(legacy.read_text())
-        check(metadata.get("name") == name and metadata.get("version") == row.get("version"),
+        ids = [metadata[key] for key in ("eidolon", "name") if key in metadata]
+        check(ids and all(value == name for value in ids) and
+              metadata.get("version") == row.get("version") and "package" not in metadata,
               f"legacy manifest mismatch for {name}")
+        target = Path(metadata.get("target", package))
+        check(target == package or (target.is_absolute() and target.resolve() == directory.resolve()),
+              f"legacy target mismatch for {name}")
+        hashes = legacy_inventory(metadata)
+        for file in directory.rglob("*"):
+            safe(file)
+            if file.is_file() and file != legacy:
+                relative = file.relative_to(directory)
+                expected = hashes.get(package / relative, hashes.get(relative))
+                check(expected == digest(file), f"unmanaged file or local edits in {file}")
         return metadata
 
     data = json.loads(receipt.read_text())
@@ -95,6 +154,19 @@ def owned_adapters(name, metadata, rename):
     recorded.update(Path(row["vendor_path"]) for row in metadata.get("skills", [])
                     if isinstance(row, dict) and "vendor_path" in row)
     paths = set(adapter_paths(name))
+    if "package" not in metadata:
+        hashes = legacy_inventory(metadata)
+        if name == "idg":
+            idg_adapter_hashes(metadata, hashes)
+        # EIIS 1.x also distributed skill copies under these host names.
+        for pattern in (f".cursor/rules/{name}-*.mdc",
+                        f".github/instructions/{name}-*.instructions.md"):
+            paths.update(p for p in Path(".").glob(pattern) if p in hashes)
+        for path in paths:
+            safe(path)
+            check(path.is_file() and hashes.get(path) == digest(path),
+                  f"unmanaged adapter or local edits in {path}")
+        return paths
     for old, new in rename.items():
         if new == name:
             paths.update(p for p in adapter_paths(old) if p.name == "SKILL.md" and p in recorded)
@@ -117,6 +189,29 @@ def owned_adapters(name, metadata, rename):
                                        "model:", "model =", "model_reasoning_effort =")) or not line,
                       f"local edits in {path}")
     return paths
+
+
+def retire_legacy_sections(stage, manifests):
+    # Historical installers also embedded dispatch instructions in shared
+    # documents. Remove only a recorded, unchanged block from the staged copy.
+    for name, metadata in manifests.items():
+        hashes = legacy_inventory(metadata)
+        block = re.compile(rb"^<!-- eidolon:" + name.encode() + rb" start -->\n.*?"
+                           rb"^<!-- eidolon:" + name.encode() + rb" end -->(?:\n|$)", re.M | re.S)
+        for path in (Path("AGENTS.md"), Path("CLAUDE.md"), Path(".github/copilot-instructions.md")):
+            target = stage / path
+            if path not in hashes or not target.is_file():
+                continue
+            original = path.read_bytes()
+            matches = list(block.finditer(original))
+            if not matches:
+                continue
+            match = matches[0]
+            check(len(matches) == 1 and hashes[path] in
+                  {hashlib.sha256(content).hexdigest() for content in
+                   (original, original[:match.end()], match.group())},
+                  f"local edits in {path} section for {name}")
+            target.write_bytes(target.read_bytes().replace(match.group(), b"", 1))
 
 
 def migrate_manifest(manifest, rename, repos):
@@ -281,7 +376,7 @@ def migrate(roster_path, rows, work, dry, strict):
         new = rename.get(row["name"], row["name"])
         check(new not in locked or row == locked[new], f"conflicting lock rows for {new}")
         locked[new] = row
-    retired, paths = set(), set()
+    retired, paths, legacy = set(), set(), {}
     for name in names:
         check(re.fullmatch("[a-z][a-z0-9-]*", name), f"invalid member name {name}")
         row = locked.get(name, {})
@@ -303,6 +398,8 @@ def migrate(roster_path, rows, work, dry, strict):
             paths.update(owned | {package})
             if old != name:
                 retired.update(owned)
+                if "files_written" in meta:
+                    legacy[old] = meta
         else:
             check(not list(adapter_paths(old)), f"unmanaged adapters for {old}")
     if dry == "true":
@@ -316,6 +413,7 @@ def migrate(roster_path, rows, work, dry, strict):
                 (stage / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, stage / path)
         modify(stage / MANIFEST, edits)
+        retire_legacy_sections(stage, legacy)
         update_wiring(stage, rename, retired)
         gates = json.loads((stage / OPEN).read_text()).get("agent", {}) if OPEN.exists() else {}
         for name in names:
