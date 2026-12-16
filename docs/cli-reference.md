@@ -117,13 +117,15 @@ eidolons list --json          # JSON
 
 Detailed roster inspection.
 
+Use `locke`, `orran`, `ignis` and `nashu` for new work. The old IDs `atlas`, `idg`, `forge` and `vigil` respectively still resolve to the same members. A pinned older release keeps its own package ID and installed path.
+
 ```
 eidolons roster                        # full team summary
-eidolons roster atlas                  # single member detail
-eidolons roster atlas --methodology    # just methodology
-eidolons roster atlas --handoffs       # handoff contracts
-eidolons roster atlas --references     # research references
-eidolons roster atlas --json           # raw JSON
+eidolons roster locke                  # single member detail
+eidolons roster locke --methodology    # just methodology
+eidolons roster locke --handoffs       # handoff contracts
+eidolons roster locke --references     # research references
+eidolons roster locke --json           # raw JSON
 ```
 
 ---
@@ -334,7 +336,7 @@ Writes shim scripts under `.eidolons/harness/hooks/` and merges hooks blocks int
 
 **Base tier (default):** writes `UserPromptSubmit.sh` + `SessionStart.sh` shims for claude-code and codex; `sessionStart` shim for copilot; `sessionStart` shim + `.cursor/hooks.json` for cursor. Merges a hooks block into `.claude/settings.json` (claude-code) and `.codex/hooks.json` (codex); merges Cursor `sessionStart` into `.cursor/hooks.json` (foreign hooks preserved). OpenCode receives no base shims (surfaces ride `eidolons sync` / plugin).
 
-Set `harness.hook_failure_policy` in `eidolons.yaml` to `fail-open` (default), `warn`, or `fail-closed`. On a routing-hook failure, fail-open records a local event without adding routing context, warn adds visible failure context, and fail-closed returns a blocking hook result. Under fail-closed, empty kernel output blocks any nonempty ordinary prompt; task-completion notifications remain exempt. `eidolons harness check` checks local registration and shim syntax; `eidolons harness check --smoke --host codex` also runs the local SessionStart and UserPromptSubmit shims against a fixed ATLAS prompt without calling a model. It cannot prove Codex invoked the hooks. Codex project hooks in `.codex/hooks.json` require project trust and approval of the exact hook hash through `/hooks`; see the [Codex hooks guide](https://learn.chatgpt.com/docs/hooks). `eidolons harness status` reports runtime qualification and observed hook execution as unknown until there is runtime evidence.
+Set `harness.hook_failure_policy` in `eidolons.yaml` to `fail-open` (default), `warn`, or `fail-closed`. On a routing-hook failure, fail-open records a local event without adding routing context, warn adds visible failure context, and fail-closed returns a blocking hook result. Under fail-closed, empty kernel output blocks any nonempty ordinary prompt; task-completion notifications remain exempt. `eidolons harness check` checks local registration and shim syntax; `eidolons harness check --smoke --host codex` also runs the local SessionStart and UserPromptSubmit shims against a fixed scout prompt without calling a model. It cannot prove Codex invoked the hooks. Codex project hooks in `.codex/hooks.json` require project trust and approval of the exact hook hash through `/hooks`; see the [Codex hooks guide](https://learn.chatgpt.com/docs/hooks). `eidolons harness status` reports runtime qualification and observed hook execution as unknown until there is runtime evidence.
 
 **Strict tier (`--strict`):** adds a `PreToolUse` shim layer on top of the base tier.
 
@@ -455,7 +457,7 @@ Read-only release integrity verification for installed members.
 
 ```
 eidolons verify
-eidolons verify atlas ramza
+eidolons verify locke ramza
 ```
 
 For releases with roster metadata, mismatched commits, Git trees, archive
@@ -471,7 +473,7 @@ re-derivation from their upstream-pinned releases.
 
 ```
 eidolons verify-release
-eidolons verify-release --eidolon atlas --eidolon ramza
+eidolons verify-release --eidolon locke --eidolon ramza
 eidolons verify-release --strict
 eidolons verify-release --no-fetch
 eidolons verify-release --json
@@ -508,7 +510,7 @@ eidolons verify-release --json
 | 1 | Hard error (no `eidolons.lock`, unknown `--eidolon`, cache miss with `--no-fetch`, installer failure). |
 | 2 | Unknown flag. |
 
-**`--json` schema:**
+**`--json` schema with a legacy pin to `atlas@1.7.1`**
 
 ```json
 {
@@ -621,7 +623,7 @@ All `--json` emissions share:
 }
 ```
 
-Validate mode:
+Validate mode with a legacy pin to `atlas@1.7.1`
 
 ```json
 {
@@ -664,13 +666,13 @@ Multiple missions per file are supported. The first `## Mission:` heading is the
 
 ```
 # Step 1: print the prompt
-eidolons canary atlas
+eidolons canary locke
 
 # Step 2: paste into your LLM (Claude Code, claude.ai, API, ...)
 # and save the response to a file
 
 # Step 3: validate
-eidolons canary atlas --validate /path/to/response.md
+eidolons canary locke --validate /path/to/response.md
 ```
 
 ### Notes
@@ -1029,14 +1031,14 @@ eidolons release <eidolon> <version> [OPTIONS]
 | 4 | Network/timeout — upstream tag never appeared, or intake PR never opened |
 | 5 | Dispatch failure — `gh workflow run` returned non-zero |
 
-**Examples.**
+**Example commands for a hypothetical patch after Locke 1.15.0**
 
 ```bash
-eidolons release atlas 1.4.0                         # interactive prompt
-eidolons release atlas 1.4.0 --yes                   # skip prompt
-eidolons release atlas 1.4.0 --check                 # dry-run
-eidolons release atlas 1.4.0 --resume                # tag already landed
-eidolons release atlas 1.4.0 --release-timeout=120   # short timeout
+eidolons release locke 1.15.1                         # interactive prompt
+eidolons release locke 1.15.1 --yes                   # skip prompt
+eidolons release locke 1.15.1 --check                 # dry-run
+eidolons release locke 1.15.1 --resume                # tag already landed
+eidolons release locke 1.15.1 --release-timeout=120   # short timeout
 ```
 
 **Companion automation.** Routine roster bumps that pass attestation
@@ -1143,13 +1145,13 @@ The nexus dispatcher adds no contract beyond "be a bash script that does what yo
 ### Example
 
 ```bash
-eidolons atlas --help                # list ATLAS subcommands
-eidolons atlas aci --help            # inspect the ACI command
+eidolons locke --help                # list Locke subcommands
+eidolons locke aci --help            # inspect the ACI command
 ```
 
-### `eidolons atlas aci` (opt-in, MCP wiring)
+### `eidolons locke aci` (opt-in, MCP wiring)
 
-See [`atlas-aci.md`](atlas-aci.md) for the `atlas-aci` MCP integration
+The previous `eidolons atlas aci` invocation selects the same scout. See [`atlas-aci.md`](atlas-aci.md) for the `atlas-aci` MCP integration
 command: prereqs, host coverage, exit codes, and the idempotency
 contract. The command is opt-in and never invoked by `init` / `sync`.
 

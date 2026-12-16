@@ -5,6 +5,7 @@ load helpers
 @test "roster: team view lists every Eidolon" {
   run eidolons roster
   [ "$status" -eq 0 ]
+  [[ "$output" =~ Locke ]]
   [[ "$output" =~ ATLAS ]]
   [[ "$output" =~ RAMZA ]]
   [[ "$output" =~ cycle: ]]
@@ -14,6 +15,7 @@ load helpers
 @test "roster atlas: single-member summary" {
   run eidolons roster atlas
   [ "$status" -eq 0 ]
+  [[ "$output" =~ Locke ]]
   [[ "$output" =~ ATLAS ]]
   [[ "$output" =~ Methodology: ]]
   [[ "$output" =~ Handoffs: ]]
@@ -42,7 +44,7 @@ load helpers
 @test "roster atlas --json: full entry as JSON" {
   run eidolons roster atlas --json
   [ "$status" -eq 0 ]
-  echo "$output" | jq -e '.name == "atlas"' >/dev/null
+  echo "$output" | jq -e '.name == "locke" and (.aliases | index("atlas") != null)' >/dev/null
   echo "$output" | jq -e '.source.repo' >/dev/null
 }
 
@@ -75,20 +77,12 @@ load helpers
 }
 
 # ─── G15: source.repo casing audit ────────────────────────────────────────
-# Static check: assert that roster/index.yaml source.repo values match the
-# GitHub canonical casing confirmed by the audit in spec §2.
-# Canonical values (verified 2026-05-04 via GitHub API / curl redirect):
-#   atlas  → Rynaro/ATLAS
-#   ramza → Rynaro/Ramza
-#   vivi  → Rynaro/Vivi
-#   idg    → Rynaro/IDG
-#   forge  → Rynaro/FORGE
-#   vigil  → Rynaro/VIGIL
+# Requests through old IDs must resolve to the canonical GitHub source.
 @test "roster source.repo casing matches GitHub canonical casing for all shipped Eidolons" {
   run eidolons roster atlas --json
   [ "$status" -eq 0 ]
   actual_atlas="$(echo "$output" | jq -r '.source.repo')"
-  [ "$actual_atlas" = "Rynaro/ATLAS" ]
+  [ "$actual_atlas" = "Rynaro/Locke" ]
 
   run eidolons roster ramza --json
   [ "$status" -eq 0 ]
@@ -103,15 +97,15 @@ load helpers
   run eidolons roster idg --json
   [ "$status" -eq 0 ]
   actual_idg="$(echo "$output" | jq -r '.source.repo')"
-  [ "$actual_idg" = "Rynaro/IDG" ]
+  [ "$actual_idg" = "Rynaro/Orran" ]
 
   run eidolons roster forge --json
   [ "$status" -eq 0 ]
   actual_forge="$(echo "$output" | jq -r '.source.repo')"
-  [ "$actual_forge" = "Rynaro/FORGE" ]
+  [ "$actual_forge" = "Rynaro/Ignis" ]
 
   run eidolons roster vigil --json
   [ "$status" -eq 0 ]
   actual_vigil="$(echo "$output" | jq -r '.source.repo')"
-  [ "$actual_vigil" = "Rynaro/VIGIL" ]
+  [ "$actual_vigil" = "Rynaro/Nashu" ]
 }

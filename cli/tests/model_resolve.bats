@@ -36,6 +36,7 @@ _init_resolve() {
   export PROFILES_JSON="$(_json_from_yaml "$PROFILES_FILE")"
   export ROUTING_JSON="$(_json_from_yaml "$ROUTING_FILE")"
   export CONSUMER_JSON='{}'
+  model_resolve_init
 }
 
 # ─── DEFAULTS ─────────────────────────────────────────────────────────────────
@@ -47,24 +48,27 @@ _init_resolve() {
   [ "$tier" = "deep" ]
 }
 
-@test "resolve: forge resolves to deep tier" {
+@test "resolve: ignis and forge resolve to deep tier" {
   _init_resolve
   local tier
-  tier="$(model_tier_for forge)"
+  tier="$(model_tier_for ignis)"
+  [ "$(model_tier_for forge)" = "$tier" ]
   [ "$tier" = "deep" ]
 }
 
-@test "resolve: vigil resolves to deep tier" {
+@test "resolve: nashu and vigil resolve to deep tier" {
   _init_resolve
   local tier
-  tier="$(model_tier_for vigil)"
+  tier="$(model_tier_for nashu)"
+  [ "$(model_tier_for vigil)" = "$tier" ]
   [ "$tier" = "deep" ]
 }
 
-@test "resolve: atlas resolves to standard tier" {
+@test "resolve: locke and atlas resolve to standard tier" {
   _init_resolve
   local tier
-  tier="$(model_tier_for atlas)"
+  tier="$(model_tier_for locke)"
+  [ "$(model_tier_for atlas)" = "$tier" ]
   [ "$tier" = "standard" ]
 }
 
@@ -75,10 +79,11 @@ _init_resolve() {
   [ "$tier" = "standard" ]
 }
 
-@test "resolve: idg resolves to light tier" {
+@test "resolve: orran and idg resolve to light tier" {
   _init_resolve
   local tier
-  tier="$(model_tier_for idg)"
+  tier="$(model_tier_for orran)"
+  [ "$(model_tier_for idg)" = "$tier" ]
   [ "$tier" = "light" ]
 }
 
@@ -95,9 +100,9 @@ _init_resolve() {
   export CONSUMER_JSON
   local pair id expected actual
   for pair in \
-    ramza:gpt-6.3-astra forge:gpt-6.3-astra vigil:gpt-6.3-astra \
-    atlas:gpt-6.2-sol vivi:gpt-6.2-sol gilgamesh:gpt-6.2-sol \
-    idg:gpt-6-luna kupo:gpt-6-luna; do
+    ramza:gpt-6.3-astra ignis:gpt-6.3-astra nashu:gpt-6.3-astra \
+    locke:gpt-6.2-sol vivi:gpt-6.2-sol gilgamesh:gpt-6.2-sol \
+    orran:gpt-6-luna kupo:gpt-6-luna; do
     id="${pair%%:*}"
     expected="${pair#*:}"
     actual="$(model_resolve_for "$id" | cut -f1)"
@@ -290,7 +295,7 @@ _init_resolve() {
 @test "resolve: OpenAI RAMZA uses high effort while other members keep tier effort" {
   _init_resolve
   local pair id expected
-  for pair in ramza:high forge:medium vigil:medium atlas:medium vivi:medium gilgamesh:medium idg:low kupo:low; do
+  for pair in ramza:high ignis:medium nashu:medium locke:medium vivi:medium gilgamesh:medium orran:low kupo:low; do
     id="${pair%%:*}"
     expected="${pair#*:}"
     run model_resolve_for_host "$id" codex

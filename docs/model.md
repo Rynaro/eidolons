@@ -34,14 +34,14 @@ The roster (`roster/routing.yaml`) assigns each Eidolon a **suggested tier**:
 
 | Eidolon | Suggested tier | Rationale |
 |---|---|---|
-| **IDG** | light | documentation scriber; low load; cheap to re-run |
+| **Orran** | light | documentation scriber; low load; cheap to re-run |
 | **Kupo** | light | PROPOSE-only micro-task executor; high throughput |
-| **ATLAS** | standard | read-only scout; bounded local reasoning |
+| **Locke** | standard | read-only scout; bounded local reasoning |
 | **RAMZA** | deep | default planner; mission-critical requirements and decision quality |
 | **Vivi** | standard | default coder; iterative implementation and verification |
 | **Gilgamesh** | standard | bounded fallback generalist; autonomous non-specialist work |
-| **FORGE** | deep | structured deliberation; multi-hypothesis stress-testing |
-| **VIGIL** | deep | root-cause graph search + counterfactual intervention |
+| **Ignis** | deep | structured deliberation; multi-hypothesis stress-testing |
+| **Nashu** | deep | root-cause graph search + counterfactual intervention |
 
 A new/unknown capability class defaults to **standard**.
 
@@ -114,9 +114,9 @@ The existing `anthropic` default and the explicit `anthropic-pro` profile both u
 
 | Tier | Eidolons | `anthropic` / `anthropic-pro` | `anthropic-max` |
 |---|---|---|---|
-| light | IDG, Kupo | `haiku` | `haiku` |
-| standard | ATLAS, Gilgamesh, Vivi | `sonnet` | `sonnet` |
-| deep | FORGE, RAMZA, VIGIL | `opus` | `fable` |
+| light | Orran, Kupo | `haiku` | `haiku` |
+| standard | Locke, Gilgamesh, Vivi | `sonnet` | `sonnet` |
+| deep | Ignis, RAMZA, Nashu | `opus` | `fable` |
 
 These are documented [Claude Code subagent aliases](https://code.claude.com/docs/en/sub-agents). Checked on **2026-10-05**, the Anthropic API aliases resolve `sonnet` to Sonnet 5.5, `opus` to Opus 5.5, and `fable` to Fable 5.1. Alias targets can change, and gateways or provider overrides can map them differently. Use a current Claude Code version: Sonnet 5.5 requires **2.1.284 or later**. See [Claude Code model configuration](https://code.claude.com/docs/en/model-config).
 
@@ -153,14 +153,14 @@ The OpenAI profile uses Luna for light tasks, Sol for everyday coding, and Astra
 
 | Eidolons | Tier | Model | Effort |
 |---|---|---|---|
-| IDG, Kupo | light | `gpt-6-luna` | low |
-| ATLAS, Gilgamesh, Vivi | standard | `gpt-6.2-sol` | medium |
-| FORGE, VIGIL | deep | `gpt-6.3-astra` | medium |
+| Orran, Kupo | light | `gpt-6-luna` | low |
+| Locke, Gilgamesh, Vivi | standard | `gpt-6.2-sol` | medium |
+| Ignis, Nashu | deep | `gpt-6.3-astra` | medium |
 | RAMZA | deep | `gpt-6.3-astra` | high |
 
-Terra 6.1 is available as a per-member model pin. For example, to use Terra for ATLAS on Codex, run `eidolons model use atlas@gpt-6.1-terra --host codex`.
+Terra 6.1 is available as a per-member model pin. For example, to use Terra for Locke on Codex, run `eidolons model use locke@gpt-6.1-terra --host codex`.
 
-Run `eidolons upgrade --yes` in each consuming project to refresh installed managed model and reasoning-effort settings and their lock provenance, even when all member package versions are current. A targeted command such as `eidolons upgrade atlas --yes` refreshes only the selected members; unrelated descriptors and their model provenance are preserved. Per-member model pins and per-tier calibration continue to take precedence; unnamed Codex children use the refreshed light model unless explicitly overridden.
+Run `eidolons upgrade --yes` in each consuming project to refresh installed managed model and reasoning-effort settings and their lock provenance, even when all member package versions are current. A targeted command such as `eidolons upgrade locke --yes` refreshes only the selected members; unrelated descriptors and their model provenance are preserved. Per-member model pins and per-tier calibration continue to take precedence; unnamed Codex children use the refreshed light model unless explicitly overridden.
 
 `eidolons upgrade --system` updates the nexus only; follow it with a project upgrade to refresh existing agents. `eidolons sync` also refreshes managed descriptors and lock provenance and recreates missing adapters. `--check` and `--dry-run` leave project model settings unchanged.
 
@@ -215,14 +215,14 @@ eidolons model show
 ```
 EIDOLON       TIER        PROFILE       SOURCE            EFFECTIVE MODEL
 ──────────────────────────────────────────────────────────────────────
-atlas         standard    anthropic     roster-tier       sonnet
-forge         deep        anthropic     roster-tier       opus
+locke         standard    anthropic     roster-tier       sonnet
+ignis         deep        anthropic     roster-tier       opus
 gilgamesh     standard    anthropic     roster-tier       sonnet
-idg           light       anthropic     roster-tier       haiku
+orran         light       anthropic     roster-tier       haiku
 kupo          light       anthropic     roster-tier       haiku
 ramza         deep        anthropic     roster-tier       opus
 vivi          standard    anthropic     roster-tier       sonnet
-vigil         deep        anthropic     roster-tier       opus
+nashu         deep        anthropic     roster-tier       opus
 ```
 
 ### `eidolons model use <eidolon>@<tier>`

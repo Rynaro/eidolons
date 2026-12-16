@@ -9,15 +9,15 @@ load helpers
 }
 
 @test "sync --dry-run: prints planned install actions without cloning" {
-  seed_manifest
+  seed_manifest locke
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
-  [[ "$output" =~ atlas ]]
+  [[ "$output" =~ locke ]]
   [[ "$output" =~ would ]]
 }
 
 @test "sync --dry-run: still writes the lock header" {
-  seed_manifest
+  seed_manifest locke
   run eidolons sync --dry-run
   [ -f eidolons.lock ]
   run cat eidolons.lock
@@ -31,7 +31,7 @@ load helpers
 }
 
 @test "sync: rejects unknown flag" {
-  seed_manifest
+  seed_manifest locke
   run eidolons sync --bogus
   [ "$status" -ne 0 ]
 }
@@ -47,9 +47,9 @@ hosts:
   wire: [codex]
   shared_dispatch: false
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
 }
 
@@ -68,9 +68,9 @@ hosts:
   wire: [codex]
   shared_dispatch: true
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
   - name: ramza
     version: "^1.0.0"
     source: github:Rynaro/Ramza
@@ -81,7 +81,7 @@ EOF
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
   # dry-run plans installs but should not fail before printing the plan.
-  [[ "$output" =~ atlas ]]
+  [[ "$output" =~ locke ]]
   [[ "$output" =~ ramza ]]
 }
 
@@ -108,9 +108,9 @@ hosts:
 models:
   profile: openai
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
   - name: ramza
     version: "^1.0.0"
     source: github:Rynaro/Ramza
@@ -118,33 +118,33 @@ EOF
 
   # Reproduce an upgrade of an existing one-member project: the old lock omits
   # the newly added ramza member. Wiring must use the final rebuilt lock.
-  seed_lock
+  seed_lock locke
 
   run eidolons sync --yes
   [ "$status" -eq 0 ]
-  [ -f .codex/agents/atlas.toml ]
-  grep -q '^# eidolons:managed model$' .codex/agents/atlas.toml
-  grep -q '^model = "gpt-6.2-sol"$' .codex/agents/atlas.toml
-  grep -q '^model_reasoning_effort = "medium"$' .codex/agents/atlas.toml
+  [ -f .codex/agents/locke.toml ]
+  grep -q '^# eidolons:managed model$' .codex/agents/locke.toml
+  grep -q '^model = "gpt-6.2-sol"$' .codex/agents/locke.toml
+  grep -q '^model_reasoning_effort = "medium"$' .codex/agents/locke.toml
   [ -f .codex/agents/ramza.toml ]
   grep -q '^# eidolons:managed model$' .codex/agents/ramza.toml
   grep -q '^model = "gpt-6.3-astra"$' .codex/agents/ramza.toml
-  [ "$(yq eval '.members[] | select(.name == "atlas") | .model.effective_model' eidolons.lock)" = "gpt-6.2-sol" ]
-  [ "$(yq eval '.members[] | select(.name == "atlas") | .model.tier' eidolons.lock)" = "standard" ]
-  [ "$(yq eval '.members[] | select(.name == "atlas") | .model.profile' eidolons.lock)" = "openai" ]
-  [ "$(yq eval '.members[] | select(.name == "atlas") | .model.source' eidolons.lock)" = "roster-tier" ]
+  [ "$(yq eval '.members[] | select(.name == "locke") | .model.effective_model' eidolons.lock)" = "gpt-6.2-sol" ]
+  [ "$(yq eval '.members[] | select(.name == "locke") | .model.tier' eidolons.lock)" = "standard" ]
+  [ "$(yq eval '.members[] | select(.name == "locke") | .model.profile' eidolons.lock)" = "openai" ]
+  [ "$(yq eval '.members[] | select(.name == "locke") | .model.source' eidolons.lock)" = "roster-tier" ]
   [ "$(yq eval '.members[] | select(.name == "ramza") | .model.effective_model' eidolons.lock)" = "gpt-6.3-astra" ]
   [ "$(stat -c '%a' eidolons.lock 2>/dev/null || stat -f '%Lp' eidolons.lock)" = "644" ]
 
   run eidolons doctor --deep
-  [[ "$output" =~ "D9 atlas (codex): model: matches lock (gpt-6.2-sol)" ]]
-  [[ ! "$output" =~ "D9 atlas (codex): managed model" ]]
+  [[ "$output" =~ "D9 locke (codex): model: matches lock (gpt-6.2-sol)" ]]
+  [[ ! "$output" =~ "D9 locke (codex): managed model" ]]
 }
 
 # ─── G11: fresh cache — no re-clone on sync ────────────────────────────────
 @test "sync re-uses fresh cache without re-cloning (no network call when cache valid)" {
   setup_fake_git_for_upgrade
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
 
   # First sync — populates the cache via fake-git clone.
   run eidolons sync --yes
@@ -169,21 +169,21 @@ EOF
 # ─── G12: auto-recover single-member cache drift without aborting preset ──
 @test "sync auto-recovers single-member cache drift without aborting full preset" {
   setup_fake_git_for_upgrade
-  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
+  seed_manifest_with locke=^1.0.0 ramza=^1.0.0
 
   # First sync — populates both caches.
   run eidolons sync --yes
   [ "$status" -eq 0 ]
 
-  # Corrupt the atlas cache: write a wrong FAKE_COMMIT so rev-parse returns
+  # Corrupt the locke cache: write a wrong FAKE_COMMIT so rev-parse returns
   # a different SHA than what the fresh clone would emit.
-  local atlas_cache
-  atlas_cache="$(ls -d "$EIDOLONS_HOME/cache/atlas@"* 2>/dev/null | head -1 || true)"
-  if [[ -n "$atlas_cache" && -d "$atlas_cache/.git" ]]; then
-    echo "stalestalestalestalestalestalestalestale" > "$atlas_cache/.git/FAKE_COMMIT"
+  local locke_cache
+  locke_cache="$(ls -d "$EIDOLONS_HOME/cache/locke@"* 2>/dev/null | head -1 || true)"
+  if [[ -n "$locke_cache" && -d "$locke_cache/.git" ]]; then
+    echo "stalestalestalestalestalestalestalestale" > "$locke_cache/.git/FAKE_COMMIT"
   fi
 
-  # Second sync — atlas must auto-recover (re-clone) while ramza stays cached.
+  # Second sync — locke must auto-recover (re-clone) while ramza stays cached.
   # Use --verbose so info/warn-tier cache messages are visible.
   run eidolons sync --yes --verbose
   [ "$status" -eq 0 ]
@@ -195,7 +195,7 @@ EOF
 
 @test "sync: writes manifest_sha256 + commit + tree + verification into lockfile" {
   setup_fake_git_for_upgrade
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
   run eidolons sync --yes
   [ "$status" -eq 0 ]
   # The fake installer writes a known install.manifest.json; sync must hash it
@@ -206,7 +206,7 @@ EOF
   # the lockfile root is the only un-indented `commit:` and is excluded.
   grep -E ' commit: "[0-9a-f]+"' eidolons.lock
   grep -E ' tree: "[0-9a-f]+"' eidolons.lock
-  # In compatibility mode (no roster releases entry) atlas is "legacy-warning".
+  # In compatibility mode (no roster releases entry) locke is "legacy-warning".
   grep -q 'verification: "legacy-warning"' eidolons.lock
 }
 
@@ -649,15 +649,15 @@ _run_sync_with_leakage_installer() {
   local extra_args="${1:-}"
   # First sync runs the default stub (which writes only manifest).
   run eidolons sync --yes
-  # The fake git's clone populated $EIDOLONS_HOME/cache/atlas@1.0.0/install.sh.
+  # The fake git's clone populated $EIDOLONS_HOME/cache/locke@1.0.0/install.sh.
   # Overwrite it with our leakage stub.
   local cache_install_sh
-  cache_install_sh="$(ls "$EIDOLONS_HOME/cache"/atlas@*/install.sh 2>/dev/null | head -1)"
+  cache_install_sh="$(ls "$EIDOLONS_HOME/cache"/locke@*/install.sh 2>/dev/null | head -1)"
   [[ -n "$cache_install_sh" ]] || return 1
   cp "$EIDOLONS_LEAKAGE_STUB" "$cache_install_sh"
   chmod +x "$cache_install_sh"
   # Remove the existing target so the installer re-creates it.
-  rm -rf ".eidolons/atlas"
+  rm -rf ".eidolons/locke"
   # Re-sync to invoke the leakage installer.
   # shellcheck disable=SC2086
   run eidolons sync --yes $extra_args
@@ -667,24 +667,24 @@ _run_sync_with_leakage_installer() {
 # free of cross-host leakage.
 @test "host prune end-to-end: eidolons sync removes vendor leakage when only claude-code is wired" {
   _setup_fake_git_leakage_installer
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
   _run_sync_with_leakage_installer
   [ "$status" -eq 0 ]
 
   # Leakage stub wrote CLAUDE.md, AGENTS.md, hosts/cursor.md,
   # hosts/copilot.md, .github/copilot-instructions.md. With hosts.wire=
   # [claude-code]: CLAUDE.md survives; the rest get pruned.
-  [ -f ".eidolons/atlas/CLAUDE.md" ]
-  [ ! -f ".eidolons/atlas/AGENTS.md" ]
-  [ ! -f ".eidolons/atlas/hosts/cursor.md" ]
-  [ ! -f ".eidolons/atlas/hosts/copilot.md" ]
-  [ ! -f ".eidolons/atlas/.github/copilot-instructions.md" ]
+  [ -f ".eidolons/locke/CLAUDE.md" ]
+  [ ! -f ".eidolons/locke/AGENTS.md" ]
+  [ ! -f ".eidolons/locke/hosts/cursor.md" ]
+  [ ! -f ".eidolons/locke/hosts/copilot.md" ]
+  [ ! -f ".eidolons/locke/.github/copilot-instructions.md" ]
 }
 
 # G-I2.2 end-to-end — --strict-hosts on a manifest with empty files[] fails.
 @test "strict hosts end-to-end: --strict-hosts fails when leakage installer omits host annotations" {
   _setup_fake_git_leakage_installer
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
   _run_sync_with_leakage_installer "--strict-hosts"
   [ "$status" -ne 0 ]
   [[ "$output" =~ "--strict-hosts" ]]
@@ -968,7 +968,7 @@ EOF
   # seed_manifest uses wire=[claude-code], no pointer_targets field → derived = CLAUDE.md.
   # No AGENTS.md on disk + no vendor markers → _compose_sources=./CLAUDE.md only.
   # R5-D8: hoisted_from is now truthful (derived from actual sources, not hardcoded).
-  seed_manifest
+  seed_manifest locke
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
   grep -qF "composition:" eidolons.lock
@@ -983,7 +983,7 @@ EOF
 
 # Legacy test name alias to not break existing references.
 @test "lockfile composition block" {
-  seed_manifest
+  seed_manifest locke
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
   grep -qF "composition:" eidolons.lock
@@ -1030,7 +1030,7 @@ SCRIPT
 # ─── G-R2B-1.2: eidolons.lock stamps real version (R2B-1) ────────────────
 
 @test "eidolons.lock stamps real version" {
-  seed_manifest
+  seed_manifest locke
   local nexus_ver
   nexus_ver="$(cat "$EIDOLONS_ROOT/VERSION")"
 
@@ -1048,7 +1048,7 @@ SCRIPT
 # ─── G-R2B-3: eidolons.lock mode 0644 after sync (R2B-3) ─────────────────
 
 @test "eidolons.lock mode 0644 after sync" {
-  seed_manifest
+  seed_manifest locke
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
   [ -f eidolons.lock ]
@@ -1174,7 +1174,7 @@ EOF
 
 # R3-3: pointer_targets derived from hosts.wire in sync --dry-run.
 @test "pointer_targets derived from hosts.wire in lockfile (R3)" {
-  seed_manifest
+  seed_manifest locke
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
   # The lockfile should have the hosts block.
@@ -1288,7 +1288,7 @@ EOF
 
 # R3-11: lockfile hosts block mirrors manifest.
 @test "lockfile hosts block present after sync --dry-run (R3 CG-7)" {
-  seed_manifest
+  seed_manifest locke
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
   grep -qF "hosts:" eidolons.lock
@@ -1308,19 +1308,19 @@ hosts:
   strict: false
   pointer_targets: [CLAUDE.md]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 YAML
 }
 
 # seed_agents_with_markers: write AGENTS.md with eidolon content markers (no dispatch-pointer).
 _seed_agents_with_markers() {
   cat > AGENTS.md <<'AGENTSMD'
-<!-- eidolon:atlas start -->
+<!-- eidolon:locke start -->
 ## Atlas
 Atlas content written by installer.
-<!-- eidolon:atlas end -->
+<!-- eidolon:locke end -->
 
 <!-- eidolon:spectra start -->
 ## Spectra
@@ -1365,9 +1365,9 @@ hosts:
   strict: false
   pointer_targets: [AGENTS.md]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 YAML
   _seed_agents_with_markers
 
@@ -1519,10 +1519,10 @@ AGENTSMD
 @test "universal marker-guard: CLAUDE.md with markers is added to _compose_sources (R5)" {
   # Plant CLAUDE.md with substantive eidolon markers.
   cat > CLAUDE.md <<'CLAUDEMD'
-<!-- eidolon:atlas start -->
-## ATLAS
+<!-- eidolon:locke start -->
+## Locke
 Atlas content in CLAUDE.md.
-<!-- eidolon:atlas end -->
+<!-- eidolon:locke end -->
 CLAUDEMD
 
   result="$(bash -c "
@@ -1592,10 +1592,10 @@ CLAUDEMD
 # R5-sync-3: universal marker-guard — GEMINI.md with markers included even when gemini unwired.
 @test "universal marker-guard: GEMINI.md with markers included even when gemini not in hosts.wire (R5)" {
   cat > GEMINI.md <<'GEMINIMD'
-<!-- eidolon:atlas start -->
-## ATLAS in GEMINI.md
+<!-- eidolon:locke start -->
+## Locke in GEMINI.md
 Atlas content in GEMINI.md.
-<!-- eidolon:atlas end -->
+<!-- eidolon:locke end -->
 GEMINIMD
 
   result="$(bash -c "
@@ -1636,15 +1636,15 @@ hosts:
   strict: false
   pointer_targets: [AGENTS.md]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 YAML
   # Plant CLAUDE.md with substantive markers to trigger universal guard.
   cat > CLAUDE.md <<'CLAUDEMD'
-<!-- eidolon:atlas start -->
+<!-- eidolon:locke start -->
 Atlas content in CLAUDE.md.
-<!-- eidolon:atlas end -->
+<!-- eidolon:locke end -->
 CLAUDEMD
 
   run eidolons sync --dry-run
@@ -1664,14 +1664,14 @@ version: 1
 hosts:
   wire: [claude-code]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 YAML
   cat > CLAUDE.md <<'CLAUDEMD'
-<!-- eidolon:atlas start -->
+<!-- eidolon:locke start -->
 Atlas content.
-<!-- eidolon:atlas end -->
+<!-- eidolon:locke end -->
 CLAUDEMD
 
   run eidolons sync --dry-run
@@ -1698,9 +1698,9 @@ hosts:
   wire: [cursor]
 pointer_targets: []
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 YAML
 }
 
@@ -1714,7 +1714,7 @@ _seed_cortex_for_sync() {
 
 | Eidolon | Role |
 |---------|------|
-| ATLAS   | scout |
+| Locke   | scout |
 
 ## Dispatch Protocol (always-loaded)
 
@@ -1843,7 +1843,7 @@ DRIVER
 
 @test "sync: opencode permission.task written for members with {*:deny, downstream:allow, kupo:allow}" {
   _seed_opencode_project
-  # RAMZA's downstream in roster: [vivi, idg] plus kupo.
+  # RAMZA's downstream in roster: [vivi, orran] plus kupo.
   _run_opencode_permission_stage
   [ -f "opencode.json" ]
   run bash -c "jq -e '.agent.ramza.permission.task[\"*\"] == \"deny\"' opencode.json"
@@ -2021,7 +2021,7 @@ alwaysApply: true
 
 @test "sync: --no-heal flag is accepted (does not error)" {
   setup_fake_git_for_upgrade
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
   run eidolons sync --yes --no-heal
   [ "$status" -eq 0 ]
 }
@@ -2037,16 +2037,16 @@ alwaysApply: true
 # --no-heal leaves it stale. (Mirrors sync.sh's `harness_install.sh
 # --refresh-shims-only ${_heal_flag}` invocation.)
 @test "sync refresh path: default heals stale matcher; --no-heal skips" {
-  seed_manifest
+  seed_manifest locke
   cat > eidolons.lock <<'EOF'
 generated_at: "2026-06-15T00:00:00Z"
 eidolons_cli_version: "1.0.0"
 nexus_commit: "test"
 members:
-  - name: atlas
+  - name: locke
     version: "1.0.0"
-    resolved: "github:Rynaro/ATLAS@test"
-    target: "./.eidolons/atlas"
+    resolved: "github:Rynaro/Locke@test"
+    target: "./.eidolons/locke"
     hosts_wired: ["claude-code"]
 harness:
   schema_version: 1
@@ -2080,16 +2080,16 @@ JSON
 # the pre-anchor relative form to the $CLAUDE_PROJECT_DIR-anchored form —
 # not just the matcher. --no-heal leaves the command untouched too.
 @test "sync refresh path: heal migrates the old-form command to the anchored form; --no-heal leaves it" {
-  seed_manifest
+  seed_manifest locke
   cat > eidolons.lock <<'EOF'
 generated_at: "2026-06-15T00:00:00Z"
 eidolons_cli_version: "1.0.0"
 nexus_commit: "test"
 members:
-  - name: atlas
+  - name: locke
     version: "1.0.0"
-    resolved: "github:Rynaro/ATLAS@test"
-    target: "./.eidolons/atlas"
+    resolved: "github:Rynaro/Locke@test"
+    target: "./.eidolons/locke"
     hosts_wired: ["claude-code"]
 harness:
   schema_version: 1
@@ -2137,7 +2137,7 @@ JSON
 # Both tests below drive `eidolons sync`, never harness_install.sh.
 
 _seed_lock_with_installer_blocks() {
-  seed_lock
+  seed_lock locke
   cat >> eidolons.lock <<'EOF'
 harness:
   schema_version: 1
@@ -2153,7 +2153,7 @@ EOF
 }
 
 @test "sync: preserves the installer-owned harness: and context: lock blocks" {
-  seed_manifest
+  seed_manifest locke
   _seed_lock_with_installer_blocks
 
   run eidolons sync --dry-run
@@ -2176,7 +2176,7 @@ EOF
 }
 
 @test "sync: reaches the harness shim-refresh block when the lock declares it" {
-  seed_manifest
+  seed_manifest locke
   _seed_lock_with_installer_blocks
 
   run eidolons sync --dry-run
@@ -2188,8 +2188,8 @@ EOF
 }
 
 @test "sync: no harness block in the lock leaves the refresh block untouched" {
-  seed_manifest
-  seed_lock
+  seed_manifest locke
+  seed_lock locke
 
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]

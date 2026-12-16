@@ -47,10 +47,10 @@ my-new-thing/
 ├── eidolons.yaml            # your team manifest
 ├── eidolons.lock            # resolved versions (commit this too)
 ├── .eidolons/               # installed members (hidden to avoid collisions)
-│   ├── atlas/
+│   ├── locke/
 │   ├── ramza/
 │   ├── vivi/
-│   └── idg/
+│   └── orran/
 ├── AGENTS.md                # open-standard entry for Copilot/Cursor/OpenCode
 ├── CLAUDE.md                # Claude Code entry
 ├── .github/
@@ -77,7 +77,7 @@ The CLI detects existing hosts (`.github/`, `CLAUDE.md`, `.cursor/`, `.opencode/
 
 ```bash
 cd ~/projects/some-app
-eidolons init --members atlas       # scout-only, read-only exploration
+eidolons init --members locke       # scout-only, read-only exploration
 # later:
 eidolons add ramza                # add the planner
 ```
@@ -116,10 +116,12 @@ Rule of thumb: if the CLI wrote it, commit it.
 Once installed, your AI coding host (Claude Code, Copilot, Cursor, etc.) auto-discovers the Eidolons via the dispatch files. In Claude Code you might open the chat and say:
 
 ```
-@atlas map the authentication flow in this repo
+@locke map the authentication flow in this repo
 ```
 
-ATLAS responds under its own methodology (`A→T→L→A→S`), bounded to read-only operations, and hands off to RAMZA or Vivi when the task shifts from exploration to planning or building.
+Locke responds under the ATLAS methodology (`A→T→L→A→S`), bounded to read-only operations, and hands off to RAMZA or Vivi when the task shifts from exploration to planning or building.
+
+Previous names remain valid in addressed requests. `ATLAS` selects Locke, `IDG` selects Orran, `FORGE` selects Ignis and `VIGIL` selects Nashu. A project pinned to an older release may still have `.eidolons/atlas/`. Keep that path and its receipt together.
 
 Each host has its own invocation conventions — see each Eidolon's `hosts/<host>.md` for specifics.
 
@@ -129,8 +131,8 @@ Each host has its own invocation conventions — see each Eidolon's `hosts/<host
 
 | Task | Command |
 |------|---------|
-| Add a member | `eidolons add forge` |
-| Remove a member | `eidolons remove forge` (v1.1) |
+| Add a member | `eidolons add ignis` |
+| Remove a member | `eidolons remove ignis` (v1.1) |
 | Update to latest within constraints | `eidolons sync` |
 | Force a roster data refresh | `eidolons nexus refresh` |
 | Inspect CLI vs roster channel split | `eidolons nexus status` |
@@ -139,7 +141,7 @@ Each host has its own invocation conventions — see each Eidolon's `hosts/<host
 | Fix broken install | `eidolons doctor --fix` |
 | See what's installed | `eidolons list` |
 | Browse available members | `eidolons list --available` |
-| See a member's details | `eidolons roster atlas` |
+| See a member's details | `eidolons roster locke` |
 
 ---
 

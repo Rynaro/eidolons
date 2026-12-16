@@ -28,13 +28,13 @@ mcps:
     description: "Stdio MCP server exposing structural codebase intelligence (graph + symbol index)."
     use_cases:
       - "Cross-language symbol search inside an MCP-capable host."
-      - "ATLAS subagent's per-project codegraph backend."
-    related_eidolons: [atlas]
-    grants_to_eidolons: [atlas, kupo, vivi]
+      - "Locke subagent's per-project codegraph backend."
+    related_eidolons: [locke]
+    grants_to_eidolons: [locke, kupo, vivi]
     exposes_tools:
       # Tool namespace is HYPHEN (mcp__atlas-aci__*) — it derives from the .mcp.json
       # server key "atlas-aci"; the host (Claude Code) exposes tools verbatim as
-      # mcp__atlas-aci__<tool>. ATLAS's commands/aci.sh already emits the hyphen form;
+      # mcp__atlas-aci__<tool>. Locke's commands/aci.sh already emits the hyphen form;
       # the generic grant driver injects THIS glob, so it must match the real tools or
       # the grant is inert (the underscore form mcp__atlas_aci__* matched nothing).
       glob: "mcp__atlas-aci__*"
@@ -412,8 +412,8 @@ mcps:
       - "Drive the lifecycle: propose -> right_size -> transition -> verify -> drift_check -> archive."
       - "Mechanical conformance (C1-C6 MUST + C7 EARS advisory); maker != checker + drift-before-archive enforced."
       - "Project-scope escalation assessment (advisory -> block for bigger projects)."
-    related_eidolons: [ramza, vivi, kupo, vigil, idg]
-    grants_to_eidolons: [vivi, kupo, vigil, idg]
+    related_eidolons: [ramza, vivi, kupo, nashu, orran]
+    grants_to_eidolons: [vivi, kupo, nashu, orran]
     wiring_mode: allowlist
     exposes_tools:
       glob: "mcp__tonberry__*"

@@ -23,14 +23,14 @@ load helpers
   run eidolons run --preview "diagnose the flaky test, plan the fix and implement it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.decision' <<< "$output")" = "chain" ]
-  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "vigil,ramza,vivi" ]
+  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "nashu,ramza,vivi" ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "diagnose-then-plan-then-fix" ]
 }
 
 @test "chains: scout+debugger+planner+coder selects scout-diagnose-plan-fix (no order-dependent tie)" {
   run eidolons run --preview "map the worker, diagnose the timeout, spec a fix and implement it" --json
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "atlas,vigil,ramza,vivi,idg" ]
+  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "locke,nashu,ramza,vivi,orran" ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-plan-fix" ]
 }
 
@@ -40,7 +40,7 @@ load helpers
   run eidolons run --preview "map the auth flow, diagnose why login fails, and fix it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-fix" ]
-  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "atlas,vigil,vivi,idg" ]
+  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "locke,nashu,vivi,orran" ]
 }
 
 @test "chains: scout+debugger+coder+scriber no longer returns a read-only pair" {
@@ -51,12 +51,12 @@ load helpers
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-fix" ]
   _sel="$(jq -r '.selected | join(",")' <<< "$output")"
-  [[ "$_sel" == *"vigil"* ]]   # diagnosis present
+  [[ "$_sel" == *"nashu"* ]]   # diagnosis present
   [[ "$_sel" == *"vivi"* ]]    # the fix they actually asked for
-  [[ "$_sel" == *"idg"* ]]     # docs step still there
+  [[ "$_sel" == *"orran"* ]]     # docs step still there
 }
 
-@test "chains: scout+debugger+reasoner+coder keeps the FORGE step, in order" {
+@test "chains: scout+debugger+reasoner+coder keeps the Ignis step, in order" {
   # Checker finding H1: scout-diagnose-fix took this combination over from
   # decide-then-implement and DROPPED forge — which scored 0.8, while the
   # hardcoded idg scored 0.0. Until this test existed, the fix was verified
@@ -68,14 +68,14 @@ load helpers
   run eidolons run --preview "audit the module, root cause the failure, decide between rollback or patch, then implement it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-decide-fix" ]
-  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "atlas,vigil,forge,vivi,idg" ]
+  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "locke,nashu,ignis,vivi,orran" ]
 }
 
-@test "chains: the five-class pipeline keeps FORGE and RAMZA, in order" {
+@test "chains: the five-class pipeline keeps Ignis and RAMZA, in order" {
   run eidolons run --preview "explore the worker, diagnose the timeout, weigh the options, spec the fix and implement it" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-decide-plan-fix" ]
-  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "atlas,vigil,forge,ramza,vivi,idg" ]
+  [ "$(jq -r '.selected | join(",")' <<< "$output")" = "locke,nashu,ignis,ramza,vivi,orran" ]
 }
 
 @test "chains: the widest pipeline does not drop the scriber step" {
@@ -86,7 +86,7 @@ load helpers
   run eidolons run --preview "explore the module, diagnose the timeout, spec the fix, implement it and document the change" --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.chain[0].template' <<< "$output")" = "scout-diagnose-plan-fix" ]
-  [[ "$(jq -r '.selected | join(",")' <<< "$output")" == *"idg"* ]]
+  [[ "$(jq -r '.selected | join(",")' <<< "$output")" == *"orran"* ]]
 }
 
 @test "chains: pre-existing 2-class and 3-class routes are unchanged" {
@@ -170,7 +170,7 @@ _actual_ambiguous_pairs() {
   local _root="$BATS_TEST_TMPDIR/duproot"
   mkdir -p "$_root/roster"
   yq -o=json '.' "$EIDOLONS_ROOT/roster/routing.yaml" \
-    | jq '.chains += [{name:"rival-plan-before-build", steps:["idg","kupo"],
+    | jq '.chains += [{name:"rival-plan-before-build", steps:["orran","kupo"],
                        requires_classes:["scout","planner","coder"]}]' \
     | yq -P '.' > "$_root/roster/routing.yaml"
 

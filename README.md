@@ -22,13 +22,13 @@
 <a href="#evidence-you-can-inspect">Evidence</a>
 </p>
 
-Eidolons installs named AI specialists into your projects and connects them to your coding host. ATLAS explores the code, RAMZA writes the plan, Vivi implements it, and IDG documents the result. Other members handle difficult diagnoses, trade-offs, and small repairs.
+Eidolons installs named AI specialists into your projects and connects them to your coding host. Locke explores the code, RAMZA writes the plan, Vivi implements it, and Orran documents the result. Other members handle difficult diagnoses, trade-offs, and small repairs.
 
 The **nexus** is this repository and its `eidolons` CLI: it installs the team, maintains versions, computes routes, and wires host integrations. Your coding host supplies the model and execution environment. Adapters are available for Claude Code, Codex, GitHub Copilot, Cursor, and OpenCode; their hook and enforcement capabilities differ. Use an installed, authenticated host to run the agents; the CLI does not include a model subscription.
 
 **v4 default shape:** one continuing maker, with specialist expertise loaded as methods when no separate boundary is needed. Spin a separate worker for isolation, independent review, distinct authority, or when you ask for a named specialist by name. More agents is not a performance claim.
 
-You can start with one scout and add members as the work grows. The names are inspired by Final Fantasy summons; each comes with its own methodology, role boundaries, and independently versioned repository.
+You can start with one scout and add members as the work grows. The names are inspired by Final Fantasy; each comes with its own methodology, role boundaries, and independently versioned repository.
 
 ## Start here
 
@@ -56,7 +56,7 @@ eidolons doctor
 eidolons harness check
 ```
 
-Choose your host when prompted. The `pipeline` preset installs ATLAS, RAMZA, Vivi, and IDG. The **harness** connects routing instructions to the host's supported hooks. Open a new host session after wiring.
+Choose your host when prompted. The `pipeline` preset installs Locke, RAMZA, Vivi, and Orran. The **harness** connects routing instructions to the host's supported hooks. Open a new host session after wiring.
 
 For a small, non-interactive trial, explicitly select your host:
 
@@ -67,13 +67,13 @@ eidolons init --preset minimal --hosts claude-code --non-interactive --no-mcp
 eidolons harness install
 ```
 
-Replace `claude-code` with your host identifier. `minimal` installs only ATLAS; `--no-mcp` skips the optional CRYSTALIUM setup offer.
+Replace `claude-code` with your host identifier. `minimal` installs only Locke; `--no-mcp` skips the optional CRYSTALIUM setup offer.
 
 ### 3. Ask for something concrete
 
 In your coding host's conversation:
 
-> ATLAS, map how authentication works in this repository. Cite the entry points, important dependencies, and existing tests. Keep this read-only.
+> Locke, map how authentication works in this repository. Cite the entry points, important dependencies, and existing tests. Keep this read-only.
 
 For a larger task:
 
@@ -104,28 +104,30 @@ Selected fields from the route:
 
 | Member | Bring them in when you need… |
 |---|---|
-| **[ATLAS](https://github.com/Rynaro/ATLAS)** · scout | A map of unfamiliar code, with evidence and references. |
+| **[Locke](https://github.com/Rynaro/Locke)** · scout | A map of unfamiliar code, with evidence and references. |
 | **[RAMZA](https://github.com/Rynaro/Ramza)** · default planner | A scoped specification, acceptance criteria, and a verification plan. |
 | **[Vivi](https://github.com/Rynaro/Vivi)** · default coder | Implementation through an edit, test, and repair loop. |
-| **[IDG](https://github.com/Rynaro/IDG)** · scriber | Documentation, an ADR, or a runbook that preserves decisions and uncertainty. |
-| **[FORGE](https://github.com/Rynaro/FORGE)** · reasoner | A decision between competing approaches, with explicit trade-offs. |
-| **[VIGIL](https://github.com/Rynaro/VIGIL)** · debugger | A reproducible diagnosis when a failure resists repair. |
+| **[Orran](https://github.com/Rynaro/Orran)** · scriber | Documentation, an ADR, or a runbook that preserves decisions and uncertainty. |
+| **[Ignis](https://github.com/Rynaro/Ignis)** · reasoner | A decision between competing approaches, with explicit trade-offs. |
+| **[Nashu](https://github.com/Rynaro/Nashu)** · debugger | A reproducible diagnosis when a failure resists repair. |
 | **[Kupo](https://github.com/Rynaro/Kupo)** · executor | A bounded micro-task and a checked patch proposal. |
 | **[Gilgamesh](https://github.com/Rynaro/Gilgamesh)** · generalist | A bounded, actionable task that has no matching specialist. |
+
+**Previous names still work.** Locke follows ATLAS, Orran follows IDG, Ignis follows FORGE and Nashu follows VIGIL. Each former name still addresses the same specialist in commands and prompts. For example, `eidolons roster atlas` and `eidolons roster locke` select the same scout. Pinned releases keep their original package identity.
 
 [CRYSTALIUM](https://github.com/Rynaro/crystalium) is the optional shared memory service, installed separately through the MCP catalogue.
 
 | Starting point | Preset | Members |
 |---|---|---|
-| Understand a repository | `minimal` | ATLAS |
-| Deliver a scoped feature | `pipeline` | ATLAS, RAMZA, Vivi, IDG |
+| Understand a repository | `minimal` | Locke |
+| Deliver a scoped feature | `pipeline` | Locke, RAMZA, Vivi, Orran |
 | Plan and implement | `plan-and-build` | RAMZA, Vivi |
-| Add diagnosis and decision support | `full` | Pipeline + FORGE, VIGIL, Kupo, Gilgamesh |
+| Add diagnosis and decision support | `full` | Pipeline + Ignis, Nashu, Kupo, Gilgamesh |
 
 ```bash
 eidolons list --presets
-eidolons add vigil,forge
-eidolons roster vigil
+eidolons add nashu,ignis
+eidolons roster nashu
 ```
 
 The [roster](roster/index.yaml) defines members, releases, and presets. `full` includes RAMZA for planning and Vivi for implementation. Existing installations can use the [migration guide](MIGRATION.md).
@@ -140,13 +142,13 @@ Use the phases the task needs:
 
 | Phase | Expected handoff |
 |---|---|
-| **Explore — ATLAS** | Relevant files, call paths, tests, and unresolved questions. |
-| **Decide or plan — FORGE / RAMZA** | Chosen approach, scope, acceptance criteria, and exclusions. |
+| **Explore — Locke** | Relevant files, call paths, tests, and unresolved questions. |
+| **Decide or plan — Ignis / RAMZA** | Chosen approach, scope, acceptance criteria, and exclusions. |
 | **Build — Vivi** | A reviewable diff and recorded test results. |
-| **Check — a separate reviewer; VIGIL for failures** | Findings tied to the diff and acceptance criteria. |
-| **Document — IDG** | Updated usage, decisions, and operational notes. |
+| **Check — a separate reviewer; Nashu for failures** | Findings tied to the diff and acceptance criteria. |
+| **Document — Orran** | Updated usage, decisions, and operational notes. |
 
-Prefer **one maker** through build unless you need a real boundary. Ask for a separate specialist when you want independent review (“ATLAS, inspect this diff only”) or isolation (“FORGE as consultant, then return a bounded recommendation”). Keep diagnosis and implementation separate when you want review first: “Diagnose this failure and propose a fix; stop before implementation.”
+Prefer **one maker** through build unless you need a real boundary. Ask for a separate specialist when you want independent review (“Locke, inspect this diff only”) or isolation (“Ignis as consultant, then return a bounded recommendation”). Keep diagnosis and implementation separate when you want review first: “Diagnose this failure and propose a fix; stop before implementation.”
 
 The router uses deterministic rules from [`roster/routing.yaml`](roster/routing.yaml), without model calls. A selected chain can still be wrong or unavailable in your project. Inspect `selected`, `clarification_request`, and assumptions; confirm the host actually used the intended members.
 
@@ -187,7 +189,7 @@ eidolons run "scan, reason, plan and implement" --json
 eidolons context checkpoint create --payload task-state.json --run-id queue-repair --json
 ```
 
-The audit routes to ATLAS with read access. The second prompt selects ATLAS → FORGE → RAMZA → Vivi → IDG, keeping the requested reasoning phase and the template’s documentation step. Inspect `route_contract.authorized_operations` before delegating. The host must enforce permissions. Payloads and receipts live under `.eidolons/`.
+The audit routes to Locke with read access. The second prompt selects Locke → Ignis → RAMZA → Vivi → Orran, keeping the requested reasoning phase and the template’s documentation step. Inspect `route_contract.authorized_operations` before delegating. The host must enforce permissions. Payloads and receipts live under `.eidolons/`.
 
 <details>
 <summary><strong>Experimental interfaces: ledger, capsules, recall, policy, and ACP</strong></summary>

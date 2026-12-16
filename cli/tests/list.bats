@@ -5,11 +5,11 @@ load helpers
 @test "list --available: prints every roster Eidolon" {
   run eidolons list --available
   [ "$status" -eq 0 ]
-  [[ "$output" =~ atlas ]]
+  [[ "$output" =~ locke ]]
   [[ "$output" =~ ramza ]]
   [[ "$output" =~ vivi ]]
-  [[ "$output" =~ idg ]]
-  [[ "$output" =~ forge ]]
+  [[ "$output" =~ orran ]]
+  [[ "$output" =~ ignis ]]
   [[ "$output" =~ NAME ]]
   [[ "$output" =~ METHODOLOGY ]]
 }
@@ -17,7 +17,7 @@ load helpers
 @test "list -a: short flag for --available" {
   run eidolons list -a
   [ "$status" -eq 0 ]
-  [[ "$output" =~ atlas ]]
+  [[ "$output" =~ locke ]]
 }
 
 @test "list --presets: enumerates every preset" {
@@ -43,7 +43,7 @@ load helpers
   # Default mode is "installed" but falls back to "available" when cwd lacks eidolons.yaml.
   run eidolons list
   [ "$status" -eq 0 ]
-  [[ "$output" =~ atlas ]]
+  [[ "$output" =~ locke ]]
 }
 
 @test "list --installed: errors explicitly when flag forced without manifest" {

@@ -227,9 +227,9 @@ hosts:
   strict: false
   pointer_targets: []
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 YAML
 
   run eidolons sync --dry-run

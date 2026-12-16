@@ -6,65 +6,22 @@ add_atlas_release_metadata() {
   local version="$1" commit="$2" tree="$3"
   local archive_sha="${4:-}" manifest_sha="${5:-}"
   mkdir -p custom-nexus/roster
-  cp "$EIDOLONS_ROOT/roster/index.yaml" custom-nexus/roster/index.yaml
-  python3 - "$version" "$commit" "$tree" "$archive_sha" "$manifest_sha" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-version, commit, tree, archive_sha, manifest_sha = sys.argv[1:6]
-path = Path("custom-nexus/roster/index.yaml")
-text = path.read_text()
-
-# Anchor: atlas's versions block. The shape is:
-#     versions:
-#       latest: "X.Y.Z"
-#       pins:
-#         stable: "X.Y.Z"
-# The X.Y.Z values track whatever is currently the published latest in the
-# real roster; we match the shape via regex so the helper survives roster
-# bumps without manual updates. After this anchor, the roster already
-# contains a `releases:` block under atlas; we strip it (and any other
-# existing 6-space-indented siblings of `pins:`) before inserting our
-# test-only fixture, otherwise YAML emits two `releases:` keys at the same
-# level and the second-load-wins rule overrides our fixture.
-anchor_re = re.compile(
-    r'^    versions:\n'
-    r'      latest: "\d+\.\d+\.\d+"\n'
-    r'      pins:\n'
-    r'        stable: "\d+\.\d+\.\d+"\n',
-    re.MULTILINE,
-)
-match = anchor_re.search(text)
-if match is None:
-    raise SystemExit("verify.bats helper: atlas versions anchor not found in roster")
-versions_anchor = match.group(0)
-
-# Capture from the end of the anchor up to (but not including) the next
-# 4-space-indented sibling key under atlas (e.g. `    install:` or
-# `    handoffs:`). Anything in that range is currently a child of
-# `versions:` — we drop it, then rebuild with only `pins:` + the test's
-# `releases:`.
-end_of_anchor = text.index(versions_anchor) + len(versions_anchor)
-next_sibling = re.search(r"^    [a-z_]+:\s*$", text[end_of_anchor:], re.MULTILINE)
-stop = end_of_anchor + next_sibling.start() if next_sibling else len(text)
-
-archive_value = f'"{archive_sha}"' if archive_sha else 'null'
-manifest_value = f'"{manifest_sha}"' if manifest_sha else 'null'
-new_releases = f'''      releases:
-        "{version}":
-          tag: "v{version}"
-          commit: "{commit}"
-          tree: "{tree}"
-          archive_sha256: {archive_value}
-          manifest_sha256: {manifest_value}
-          provenance:
-            github_attestation: false
+  # Install an original ATLAS release under the scout's current registry entry.
+  # Select by identity so ordering, YAML quoting and version bumps are immaterial.
+  yq -o=json '.' "$EIDOLONS_ROOT/roster/index.yaml" |
+    jq -e --arg version "$version" --arg commit "$commit" --arg tree "$tree" \
+      --arg archive "$archive_sha" --arg manifest "$manifest_sha" '
+      (.eidolons[] | select(.name == "locke") | .versions.releases) = {
+        ($version): {
+          tag: ("v" + $version), commit: $commit, tree: $tree,
+          archive_sha256: (if $archive == "" then null else $archive end),
+          manifest_sha256: (if $manifest == "" then null else $manifest end),
+          provenance: {
+            source_repo: "Rynaro/ATLAS", github_attestation: false,
             workflow: ".github/workflows/release.yml"
-'''
-text = text[:end_of_anchor] + new_releases + text[stop:]
-path.write_text(text)
-PY
+          }
+        }
+      }' | yq -P '.' > custom-nexus/roster/index.yaml
   export EIDOLONS_NEXUS="$PWD/custom-nexus"
 }
 
@@ -134,9 +91,12 @@ sha256_of() {
   tree="abc1234567890abcdef1234567890abcdef12345"
   add_atlas_release_metadata "1.0.0" "$commit" "$tree"
   write_lock_with_integrity "1.0.0" "$commit" "$tree"
-  run eidolons verify atlas
-  [ "$status" -eq 0 ]
-  [[ "$output" =~ "atlas@1.0.0 verified" ]]
+  local member
+  for member in atlas locke; do
+    run eidolons verify "$member"
+    [ "$status" -eq 0 ]
+    [[ "$output" =~ "atlas@1.0.0 verified" ]]
+  done
 }
 
 @test "verify: commit mismatch fails" {
@@ -162,7 +122,7 @@ sha256_of() {
   run eidolons sync --yes
   [ "$status" -ne 0 ]
   [[ "$output" =~ "commit mismatch" ]]
-  [ ! -f "$FAKE_INSTALL_LOG" ] || ! grep -q atlas "$FAKE_INSTALL_LOG"
+  [ ! -f "$FAKE_INSTALL_LOG" ] || ! grep -Eq "atlas|locke" "$FAKE_INSTALL_LOG"
 }
 
 # ─── Negative-path coverage (Story 5.L) ───────────────────────────────────

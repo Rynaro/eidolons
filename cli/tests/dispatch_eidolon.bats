@@ -49,27 +49,6 @@ EOF
   [[ "$output" =~ fit\ ran:\ --some-flag\ value ]]
 }
 
-@test "dispatch_eidolon: unknown subcommand for known eidolon errors actionably" {
-  mkdir -p ".eidolons/atlas/commands"
-  cat > ".eidolons/atlas/commands/fit.sh" <<'EOF'
-#!/usr/bin/env bash
-echo "ok"
-EOF
-  chmod +x ".eidolons/atlas/commands/fit.sh"
-
-  run eidolons atlas not-a-subcommand
-  [ "$status" -ne 0 ]
-  [[ "$output" =~ no\ subcommand ]]
-  [[ "$output" =~ --help ]]
-}
-
-@test "dispatch_eidolon: catch-all does not shadow core commands" {
-  # 'init' must still route to init.sh, not to a per-eidolon lookup.
-  run eidolons init --help
-  [ "$status" -eq 0 ]
-  [[ "$output" =~ Usage:\ eidolons\ init ]]
-}
-
 @test "dispatch_eidolon: both scout spellings select a single standalone package" {
   local package requested
   for package in atlas locke; do
@@ -90,4 +69,25 @@ EOF
     [ "$status" -ne 0 ]
     [[ "$output" == *"Ambiguous standalone installations"* ]]
   done
+}
+
+@test "dispatch_eidolon: unknown subcommand for known eidolon errors actionably" {
+  mkdir -p ".eidolons/atlas/commands"
+  cat > ".eidolons/atlas/commands/fit.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "ok"
+EOF
+  chmod +x ".eidolons/atlas/commands/fit.sh"
+
+  run eidolons atlas not-a-subcommand
+  [ "$status" -ne 0 ]
+  [[ "$output" =~ no\ subcommand ]]
+  [[ "$output" =~ --help ]]
+}
+
+@test "dispatch_eidolon: catch-all does not shadow core commands" {
+  # 'init' must still route to init.sh, not to a per-eidolon lookup.
+  run eidolons init --help
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ Usage:\ eidolons\ init ]]
 }

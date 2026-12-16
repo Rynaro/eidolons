@@ -107,7 +107,7 @@ eval_compliance_sabotage() {
   diff "$EIDOLONS_ROOT/EIDOLONS.md" "$arm_b/.eidolons/cortex/EIDOLONS.md" >/dev/null
 
   # (b) Both arms have canonical installed packages and matching discovery adapters.
-  for name in atlas ramza vivi idg forge vigil kupo; do
+  for name in locke ramza vivi orran ignis nashu kupo; do
     [ -s "$arm_a/.eidolons/${name}/PERSONA.md" ]
     [ -s "$arm_a/.eidolons/${name}/SPEC.md" ]
     [ -s "$arm_b/.eidolons/${name}/PERSONA.md" ]

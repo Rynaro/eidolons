@@ -43,32 +43,14 @@ teardown() {
   cd "$EIDOLONS_ROOT"
 }
 
-# Write a minimal valid eidolons.yaml into $PWD.
+# Default to the existing legacy pin. New installations can use
+# seed_manifest locke and seed_lock locke with the same fixture versions.
 seed_manifest() {
-  cat > eidolons.yaml <<'EOF'
-version: 1
-hosts:
-  wire: [claude-code]
-members:
-  - name: atlas
-    version: "^1.0.0"
-    source: github:Rynaro/ATLAS
-EOF
+  seed_manifest_with "${1:-atlas}=^1.0.0"
 }
 
-# Write a minimal valid eidolons.lock into $PWD (requires seed_manifest first).
 seed_lock() {
-  cat > eidolons.lock <<'EOF'
-generated_at: "2026-04-21T00:00:00Z"
-eidolons_cli_version: "1.0.0"
-nexus_commit: "test"
-members:
-  - name: atlas
-    version: "1.0.0"
-    resolved: "github:Rynaro/ATLAS@test"
-    target: "./.eidolons/atlas"
-    hosts_wired: ["claude-code"]
-EOF
+  seed_lock_with_versions "${1:-atlas}=1.0.0"
 }
 
 # Seed a per-Eidolon install manifest so doctor's per-member check passes.
@@ -101,6 +83,10 @@ seed_manifest_with() {
       constraint="${p#*=}"
       case "$name" in
         atlas)   repo="github:Rynaro/ATLAS" ;;
+        locke)   repo="github:Rynaro/Locke" ;;
+        orran)   repo="github:Rynaro/Orran" ;;
+        ignis)   repo="github:Rynaro/Ignis" ;;
+        nashu)   repo="github:Rynaro/Nashu" ;;
         spectra) repo="github:Rynaro/SPECTRA" ;;
         apivr)   repo="github:Rynaro/APIVR-Delta" ;;
         ramza)   repo="github:Rynaro/Ramza" ;;
@@ -133,6 +119,10 @@ seed_lock_with_versions() {
       version="${p#*=}"
       case "$name" in
         atlas)   repo="Rynaro/ATLAS" ;;
+        locke)   repo="Rynaro/Locke" ;;
+        orran)   repo="Rynaro/Orran" ;;
+        ignis)   repo="Rynaro/Ignis" ;;
+        nashu)   repo="Rynaro/Nashu" ;;
         spectra) repo="Rynaro/SPECTRA" ;;
         apivr)   repo="Rynaro/APIVR-Delta" ;;
         ramza)   repo="Rynaro/Ramza" ;;

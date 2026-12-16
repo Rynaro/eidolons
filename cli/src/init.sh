@@ -517,7 +517,7 @@ say "Writing $PROJECT_MANIFEST"
   echo ""
   echo "# Optional documentation of the intended pipeline:"
   echo "# composition:"
-  echo "#   pipeline: [atlas, ramza, vivi, idg]"
+  echo "#   pipeline: [locke, ramza, vivi, orran]"
 } > "$PROJECT_MANIFEST"
 
 ok "$PROJECT_MANIFEST written"

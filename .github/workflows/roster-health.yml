@@ -156,7 +156,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        eidolon: [atlas, ramza, vivi, idg, forge, vigil, kupo, gilgamesh]
+        eidolon: [locke, ramza, vivi, orran, ignis, nashu, kupo, gilgamesh]
     steps:
       - uses: actions/checkout@v4
 
@@ -404,54 +404,44 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Read the pinned ECL tag from composition-drift.yml
+      - name: Read the pinned ECL revision from composition-drift.yml
         id: pin
         run: |
           set -euo pipefail
-          tag="$(grep -oE 'ECL_PINNED_TAG:[[:space:]]*v[0-9]+\.[0-9]+\.[0-9]+' \
-            .github/workflows/composition-drift.yml | awk '{print $2}')"
-          [[ -n "$tag" ]] || { echo "::error::could not read ECL_PINNED_TAG from composition-drift.yml"; exit 1; }
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Pinned ECL tag: $tag"
+          ref="$(awk '$1 == "ECL_PINNED_REF:" {print $2}' .github/workflows/composition-drift.yml)"
+          [[ "$ref" =~ ^([0-9a-f]{40}|v[0-9]+[.][0-9]+[.][0-9]+)$ ]] || exit 1
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
-      - name: Verify the pinned tag still exists upstream
-        run: |
-          set -euo pipefail
-          tag="${{ steps.pin.outputs.tag }}"
-          if ! git ls-remote --tags https://github.com/Rynaro/eidolons-ecl "refs/tags/${tag}" \
-              | grep -q "refs/tags/${tag}"; then
-            echo "::error::pinned ECL tag ${tag} no longer resolves on Rynaro/eidolons-ecl (moved or deleted)."
-            exit 1
-          fi
-          echo "::notice::ECL pin ${tag} is reachable upstream."
-
-      - name: Clone eidolons-ecl at the pinned tag
-        run: |
-          git clone --depth 1 --branch "${{ steps.pin.outputs.tag }}" \
-            https://github.com/Rynaro/eidolons-ecl /tmp/ecl
+      - name: Verify the pinned ECL revision is reachable
+        uses: actions/checkout@v4
+        with:
+          repository: Rynaro/eidolons-ecl
+          ref: ${{ steps.pin.outputs.ref }}
+          path: pinned-ecl
+          persist-credentials: false
 
       - name: Install eidolons-ecl-sdk from the pinned source
-        run: pip install --quiet /tmp/ecl/reference-sdk/py
+        run: pip install --quiet pinned-ecl/reference-sdk/py
 
       - name: Verify local template matches the pinned ecl template
         run: |
           diff -u \
-            /tmp/ecl/reference-sdk/py/src/eidolons_ecl/compose_gen/templates/composition.md.j2 \
+            pinned-ecl/reference-sdk/py/src/eidolons_ecl/compose_gen/templates/composition.md.j2 \
             methodology/composition.md.j2 \
             || {
-              echo "::error::methodology/composition.md.j2 drifted from pinned eidolons-ecl@${{ steps.pin.outputs.tag }}."
+              echo "::error::methodology/composition.md.j2 drifted from pinned eidolons-ecl@${{ steps.pin.outputs.ref }}."
               exit 1
             }
 
       - name: Regenerate and diff the wire reference against the pinned contracts
         run: |
           eidolons-ecl compose-gen \
-            --contracts /tmp/ecl/contracts \
+            --contracts pinned-ecl/contracts \
             --template methodology/composition.md.j2 \
             --out /tmp/regen.md
           diff -u methodology/ecl-composition.md /tmp/regen.md \
             || {
-              echo "::error::methodology/ecl-composition.md drifted from the regenerated output for pinned tag ${{ steps.pin.outputs.tag }}."
+              echo "::error::methodology/ecl-composition.md drifted from the regenerated output for pinned revision ${{ steps.pin.outputs.ref }}."
               exit 1
             }
-          echo "::notice::ecl-composition.md matches eidolons-ecl@${{ steps.pin.outputs.tag }} (pin verified)."
+          echo "::notice::ecl-composition.md matches eidolons-ecl@${{ steps.pin.outputs.ref }} (pin verified)."

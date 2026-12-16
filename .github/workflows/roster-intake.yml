@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       eidolon:
-        description: Roster member name, e.g. atlas
+        description: Roster member name, e.g. locke
         required: true
         type: string
       version:

@@ -15,7 +15,7 @@ eidolons roster — show detailed information about the Eidolons team
 
 Usage: eidolons roster [NAME] [OPTIONS]
 
-  NAME              Eidolon name (e.g. atlas). If omitted, shows the full team.
+  NAME              Eidolon name (e.g. locke). If omitted, shows the full team.
 
 Options:
   --methodology     Show methodology details only

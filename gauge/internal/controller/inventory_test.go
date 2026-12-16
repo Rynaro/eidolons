@@ -71,7 +71,7 @@ func TestV410T01(t *testing.T) {
 		t.Fatalf("unexpected package/slice: %+v", inv)
 	}
 	for _, id := range contract.RequiredSpecialists {
-		c, ok := componentByID(inv, id)
+		c, ok := inv.Component(id)
 		if !ok || c.Kind != contract.ComponentKindSpecialist {
 			t.Fatalf("missing specialist %s", id)
 		}
@@ -81,13 +81,13 @@ func TestV410T01(t *testing.T) {
 		}
 	}
 	for _, id := range contract.RequiredContracts {
-		c, ok := componentByID(inv, id)
+		c, ok := inv.Component(id)
 		if !ok || c.Kind != contract.ComponentKindContract {
 			t.Fatalf("missing contract %s", id)
 		}
 	}
 	for _, id := range contract.RequiredSupportComponents {
-		if _, ok := componentByID(inv, id); !ok {
+		if _, ok := inv.Component(id); !ok {
 			t.Fatalf("missing support component %s", id)
 		}
 	}
@@ -214,13 +214,39 @@ func TestV410T07(t *testing.T) {
 
 type okCoverage struct{ seen bool }
 
-func componentByID(inv contract.ConsolidationInventory, id string) (contract.ConsolidationComponent, bool) {
-	for _, c := range inv.Components {
-		if c.ID == id {
-			return c, true
+func TestV410InventoryAliases(t *testing.T) {
+	inv := loadInventory(t)
+	for _, pair := range [][2]string{{"atlas", "locke"}, {"idg", "orran"}, {"forge", "ignis"}, {"vigil", "nashu"}} {
+		old, current := pair[0], pair[1]
+		original, ok := inv.Component(current)
+		if !ok || original.ID != old {
+			t.Fatalf("historical %s entry unavailable under %s", old, current)
+		}
+		for i := range inv.Components {
+			if inv.Components[i].ID == old {
+				inv.Components[i].ID = current
+			}
+		}
+		// With each replacement, validate mixed inventories and the final
+		// all-current spelling without rewriting the pinned source records.
+		parsed, err := contract.ParseConsolidationInventory(mustMarshal(t, inv))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := parsed.Component(old)
+		if !ok || got.ID != current || got.SourceRepo != original.SourceRepo || got.PinnedVersion != original.PinnedVersion {
+			t.Fatalf("lookup of %s lost inventory evidence: %+v", old, got)
+		}
+		parsed.Components = append(parsed.Components, original)
+		if err := parsed.Validate(); err == nil {
+			t.Fatalf("accepted duplicate inventory entries for %s and %s", old, current)
 		}
 	}
-	return contract.ConsolidationComponent{}, false
+	for _, id := range []string{"ATLAS", "scribe", "reasoner", "atlas-method@1.0.0"} {
+		if _, ok := inv.Component(id); ok {
+			t.Fatalf("unexpected component alias %q", id)
+		}
+	}
 }
 
 func withDeferred(inv contract.ConsolidationInventory, deferred []string) contract.ConsolidationInventory {

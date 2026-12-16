@@ -91,7 +91,7 @@ Commands:
                    chain [--out DIR | --verify DIR]  qualify the released RAMZA → Vivi chain
   sandbox <sub>  Bounded, delegated edit-run-test loop (adapter, not an engine):
                    check / run / loop  — delegates isolation (--via) + edits
-                   (--fix-hook); diff-not-apply; VIGIL hand-off on cap-out
+                   (--fix-hook); diff-not-apply; Nashu hand-off on cap-out
                    replay <out_dir>    read-only render of a completed loop's
                    artifacts; SHA-256 integrity verify; pass^k report; no re-exec
   doctor         Health-check installed Eidolons and host wiring
@@ -169,7 +169,7 @@ Commands:
                  Run 'eidolons canary --help' for modes.
   upgrade        Upgrade pinned Eidolon versions (or 'upgrade self' to upgrade the CLI)
   release        One-touch Eidolon release + Roster Intake (maintainer-only)
-  <eidolon> <sub>  Run a per-Eidolon subcommand (e.g. 'eidolons atlas aci').
+  <eidolon> <sub>  Run a per-Eidolon subcommand (e.g. 'eidolons locke aci').
                  Each Eidolon exposes its own subcommands via
                  .eidolons/<eidolon>/commands/*.sh after install.
                  Run 'eidolons <eidolon> --help' to list available ones.

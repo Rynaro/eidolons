@@ -1559,3 +1559,25 @@ EOF
   # Warning emitted.
   [[ "$output" =~ "no tools: line" ]] || [[ "$output" =~ "skipping allowlist injection" ]]
 }
+
+@test "catalogue: current grants address one installed adapter for either generation" {
+  . "$EIDOLONS_ROOT/cli/src/lib.sh"
+  . "$EIDOLONS_ROOT/cli/src/lib_mcp.sh"
+  . "$EIDOLONS_ROOT/cli/src/lib_mcp_wiring.sh"
+  mkdir -p .claude/agents
+  for id in atlas locke idg orran vigil nashu forge ignis kupo vivi; do
+    printf '%s\n' "name: $id" > ".claude/agents/$id.md"
+  done
+  for ids in 'locke orran nashu ignis' 'atlas idg vigil forge'; do
+    read -r scout scriber debugger reasoner <<<"$ids"
+    seed_manifest_with "$scout=^1.0.0" "$scriber=^1.0.0" "$debugger=^1.0.0" "$reasoner=^1.0.0" kupo=^1.0.0 vivi=^1.0.0
+    [ "$(mcp_wiring_grant_targets atlas-aci | cut -f2 | sort)" = \
+      "$(printf '.claude/agents/%s.md\n' "$scout" kupo vivi | sort)" ]
+    [ "$(mcp_wiring_grant_targets tonberry | cut -f2 | sort)" = \
+      "$(printf '.claude/agents/%s.md\n' "$scriber" "$debugger" kupo vivi | sort)" ]
+    [ -z "$(mcp_wiring_grant_targets junction)" ]
+    yq -i '.mcp_wiring.exclude.tonberry=["idg","nashu"]' eidolons.yaml
+    [ "$(mcp_wiring_grant_targets tonberry | cut -f2 | sort)" = \
+      "$(printf '.claude/agents/%s.md\n' kupo vivi | sort)" ]
+  done
+}

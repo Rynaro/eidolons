@@ -13,10 +13,10 @@ integrity:
   enforcement: strict # all shipped Eidolons publish release metadata; mismatches are fatal
 # ─── Roster ────────────────────────────────────────────────────────────────────
 eidolons:
-  - name: atlas
-    display_name: ATLAS
+  - name: locke
+    display_name: Locke
     capability_class: scout
-    aliases: [locke]
+    aliases: [atlas]
     status: shipped
     methodology:
       name: ATLAS
@@ -25,7 +25,7 @@ eidolons:
       summary: "Read-only codebase intelligence. Structural mapping, bounded probes, evidence-anchored findings."
     source:
       type: github
-      repo: Rynaro/ATLAS
+      repo: Rynaro/Locke
       default_ref: main
     versions:
       latest: "1.14.0"
@@ -263,12 +263,12 @@ eidolons:
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
-      target_default: "./.eidolons/atlas"
+      target_default: "./.eidolons/locke"
       standalone: true
     handoffs:
       upstream: []
-      downstream: [ramza, vivi, idg]
-      lateral: [forge, vigil]
+      downstream: [ramza, vivi, orran]
+      lateral: [ignis, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -332,9 +332,9 @@ eidolons:
       target_default: "./.eidolons/ramza"
       standalone: true
     handoffs:
-      upstream: [atlas]
-      downstream: [vivi, idg]
-      lateral: [forge, vigil]
+      upstream: [locke]
+      downstream: [vivi, orran]
+      lateral: [ignis, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -435,9 +435,9 @@ eidolons:
       target_default: "./.eidolons/vivi"
       standalone: true
     handoffs:
-      upstream: [atlas, ramza]
-      downstream: [idg]
-      lateral: [forge, vigil]
+      upstream: [locke, ramza]
+      downstream: [orran]
+      lateral: [ignis, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -451,8 +451,8 @@ eidolons:
     references:
       - "DESIGN-RATIONALE.md (succession decisions D1-D7)"
       - ".spectra/research/apivr-overhaul-digest.md"
-  - name: idg
-    display_name: IDG
+  - name: orran
+    display_name: Orran
     capability_class: scriber
     status: shipped
     methodology:
@@ -462,7 +462,7 @@ eidolons:
       summary: "Documentation synthesis. Structured markers, CHT verification, provenance-first."
     source:
       type: github
-      repo: Rynaro/IDG
+      repo: Rynaro/Orran
       default_ref: main
     versions:
       latest: "1.11.0"
@@ -650,12 +650,12 @@ eidolons:
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
-      target_default: "./.eidolons/idg"
+      target_default: "./.eidolons/orran"
       standalone: true
     handoffs:
-      upstream: [vivi, ramza, atlas]
+      upstream: [vivi, ramza, locke]
       downstream: []
-      lateral: [forge, vigil]
+      lateral: [ignis, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -669,11 +669,11 @@ eidolons:
     references:
       - "research/papers/docagent.md"
       - "research/papers/correctbench.md"
-    aliases: [orran, scribe]
-  - name: forge
-    display_name: FORGE
+    aliases: [idg, scribe]
+  - name: ignis
+    display_name: Ignis
     capability_class: reasoner
-    aliases: [ignis]
+    aliases: [forge]
     status: shipped
     methodology:
       name: FORGE
@@ -682,7 +682,7 @@ eidolons:
       summary: "Deep reasoning for ambiguity, trade-offs, counterfactuals, novel problems."
     source:
       type: github
-      repo: Rynaro/FORGE
+      repo: Rynaro/Ignis
       default_ref: main
     versions:
       latest: "1.11.0"
@@ -860,12 +860,12 @@ eidolons:
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
-      target_default: "./.eidolons/forge"
+      target_default: "./.eidolons/ignis"
       standalone: true
     handoffs:
       upstream: [] # lateral consultant — called by any member
       downstream: []
-      lateral: [atlas, ramza, vivi, idg, vigil]
+      lateral: [locke, ramza, vivi, orran, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -877,10 +877,10 @@ eidolons:
       writes_repo: false
       persists: []
     references: []
-  - name: vigil
-    display_name: VIGIL
+  - name: nashu
+    display_name: Nashu
     capability_class: debugger
-    aliases: [nashu]
+    aliases: [vigil]
     status: shipped
     methodology:
       name: VIGIL
@@ -889,7 +889,7 @@ eidolons:
       summary: "Forensic root-cause attribution. Reproduction-gated, counterfactual-verified, dependency-graph-ranked."
     source:
       type: github
-      repo: Rynaro/VIGIL
+      repo: Rynaro/Nashu
       default_ref: main
     versions:
       latest: "1.9.0"
@@ -1077,12 +1077,12 @@ eidolons:
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
-      target_default: "./.eidolons/vigil"
+      target_default: "./.eidolons/nashu"
       standalone: true
     handoffs:
       upstream: [] # lateral specialist — invoked via coder escalation (Vivi), user, or orchestrator
       downstream: []
-      lateral: [atlas, ramza, vivi, idg, forge]
+      lateral: [locke, ramza, vivi, orran, ignis]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -1325,8 +1325,8 @@ eidolons:
     handoffs:
       # Bidirectional shared substrate: every roster Eidolon both writes handoff
       # artifacts into CRYSTALIUM and recalls them from it.
-      upstream: [atlas, ramza, vivi, idg, forge, vigil]
-      downstream: [atlas, ramza, vivi, idg, forge, vigil]
+      upstream: [locke, ramza, vivi, orran, ignis, nashu]
+      downstream: [locke, ramza, vivi, orran, ignis, nashu]
     working_set_tokens:
       entry: 944
       target: 3500
@@ -1424,7 +1424,7 @@ eidolons:
       target_default: "./.eidolons/kupo"
       standalone: true
     handoffs:
-      upstream: [ramza, vigil, forge, vivi, atlas] # the Eidolons that may FLAG a micro-task for the orchestrator to dispatch (orchestrator-brokered; no subagent spawn)
+      upstream: [ramza, nashu, ignis, vivi, locke] # the Eidolons that may FLAG a micro-task for the orchestrator to dispatch (orchestrator-brokered; no subagent spawn)
       downstream: [] # pure worker — replies only to the orchestrator that dispatched it
       lateral: []
     comm:
@@ -1499,7 +1499,7 @@ eidolons:
     handoffs:
       upstream: [orchestrator] # inbound typed mission-contract only (R-006)
       downstream: [] # worker-never-router — delegation is PROPOSEd upward, never dispatched (HC8, R-007)
-      lateral: [forge]
+      lateral: [ignis]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -2182,22 +2182,22 @@ nexus:
 presets:
   minimal:
     description: "Solo scout. For read-only exploration of unfamiliar codebases."
-    members: [atlas]
+    members: [locke]
   pipeline:
     description: "Full pipeline. Scout → Plan → Build → Chronicle."
-    members: [atlas, ramza, vivi, idg]
+    members: [locke, ramza, vivi, orran]
   plan-and-build:
     description: "Skip scouting and documentation. Plan and implement only."
     members: [ramza, vivi]
   full:
-    description: "The default crew — pipeline plus lateral specialists (FORGE, VIGIL), the Kupo executor, and the Gilgamesh fallthrough generalist."
-    members: [atlas, ramza, vivi, idg, forge, vigil, kupo, gilgamesh]
+    description: "The default crew — pipeline plus lateral specialists (Ignis, Nashu), the Kupo executor, and the Gilgamesh fallthrough generalist."
+    members: [locke, ramza, vivi, orran, ignis, nashu, kupo, gilgamesh]
   research:
     description: "Scout + chronicle. For understanding and documenting, not changing."
-    members: [atlas, idg]
+    members: [locke, orran]
   diagnostics:
     description: "Debug-focused bundle. Implementation + forensic attribution."
-    members: [vivi, vigil, forge]
+    members: [vivi, nashu, ignis]
   errands:
     description: "Pipeline plus the low-effort executor — delegate quick localized micro-tasks to Kupo (in_construction until eval-gated)."
-    members: [atlas, ramza, vivi, kupo]
+    members: [locke, ramza, vivi, kupo]

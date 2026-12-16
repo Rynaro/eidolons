@@ -39,9 +39,9 @@ Each Eidolon has exactly one capability class. Boundaries are **enforced in the 
 |---------|------|---------|
 | Vivi | Implement features | Plan from scratch, design architecture |
 | RAMZA | Plan and specify | Implement code, modify files |
-| IDG | Synthesize docs from provided context | Retrieve, analyze code, research |
-| ATLAS | Read-only exploration | Write, edit, commit, deploy |
-| FORGE | Deep reasoning | Retrieve, implement, synthesize prose |
+| Orran | Synthesize docs from provided context | Retrieve, analyze code, research |
+| Locke | Read-only exploration | Write, edit, commit, deploy |
+| Ignis | Deep reasoning | Retrieve, implement, synthesize prose |
 
 If an Eidolon starts absorbing adjacent concerns: **split it or hand off**. Roster bloat dilutes the team.
 
@@ -51,7 +51,7 @@ If an Eidolon starts absorbing adjacent concerns: **split it or hand off**. Rost
 
 Where possible, invariants are **enforced by the harness**, not by asking the model politely.
 
-**Exemplar:** ATLAS's read-only guarantee. The MCP server (`atlas-aci`) exposes exactly seven read-only tools — no `edit_file`, no `write_file`, no `shell_exec`. A prompt-level instruction asking the model "please don't write" is advisory. A tool surface that doesn't expose write primitives is mechanical.
+**Exemplar:** Locke's read-only guarantee. The MCP server (`atlas-aci`) exposes exactly seven read-only tools — no `edit_file`, no `write_file`, no `shell_exec`. A prompt-level instruction asking the model "please don't write" is advisory. A tool surface that doesn't expose write primitives is mechanical.
 
 Every Eidolon must name its mechanical invariants explicitly:
 
@@ -83,8 +83,8 @@ The nexus aggregates this evidence base in [`../research/`](../research/) — pa
 
 Unbounded Reflexion loops degrade output quality on open-ended tasks (CorrectBench 2025). Every Eidolon has:
 
-- **A fixed verification gate.** CHT for IDG (Completeness, Helpfulness, Truthfulness). mechanical criteria checks for RAMZA. Structured checklists, not freeform reflection.
-- **A bounded revision budget.** 1 pass for prose (IDG), up to 3 for code (Vivi).
+- **A fixed verification gate.** CHT for Orran (Completeness, Helpfulness, Truthfulness). mechanical criteria checks for RAMZA. Structured checklists, not freeform reflection.
+- **A bounded revision budget.** 1 pass for prose (Orran), up to 3 for code (Vivi).
 - **An explicit escalation path.** When the gate fails after the budget is exhausted, the Eidolon *surfaces the failure* — it does not loop forever.
 
 No unbounded reflection. No "try again until it works." Fixed gate, bounded budget, explicit escalation.
@@ -97,11 +97,11 @@ For research-grade outputs, claims are **citations, not assertions**.
 
 | Eidolon | Anchor format |
 |---------|---------------|
-| **IDG** | Cites source artifacts for every factual statement; `[GAP]`, `[DISPUTED]` surface problems |
-| **ATLAS** | `path:line_start-line_end` + confidence tier (`H \| M \| L`) |
+| **Orran** | Cites source artifacts for every factual statement; `[GAP]`, `[DISPUTED]` surface problems |
+| **Locke** | `path:line_start-line_end` + confidence tier (`H \| M \| L`) |
 | **RAMZA** | Pattern matches, rejected alternatives, validation gates |
 | **Vivi** | Test anchors, lint output, trace evidence — no speculation |
-| **FORGE** (planned) | Reasoning chains, assumptions, decision factors |
+| **Ignis** (planned) | Reasoning chains, assumptions, decision factors |
 
 An unanchored claim is an invalid claim.
 

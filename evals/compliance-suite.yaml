@@ -22,12 +22,12 @@ tasks:
   - id: C-001
     class: scout
     prompt: "map the authentication flow in the codebase"
-    expected_dispatch: [atlas]
+    expected_dispatch: [locke]
 
   - id: C-002
     class: scout
     prompt: "trace who calls the main router function"
-    expected_dispatch: [atlas]
+    expected_dispatch: [locke]
 
   # ── PLANNER ────────────────────────────────────────────────────────────────
   - id: C-003
@@ -55,24 +55,24 @@ tasks:
   - id: C-007
     class: scriber
     prompt: "document the authentication module as an ADR"
-    expected_dispatch: [idg]
+    expected_dispatch: [orran]
 
   - id: C-008
     class: scriber
     prompt: "write a runbook for the deployment process"
-    expected_dispatch: [idg]
+    expected_dispatch: [orran]
 
   # ── REASONER ───────────────────────────────────────────────────────────────
   - id: C-009
     class: reasoner
     prompt: "which approach should we use, optimistic or pessimistic locking?"
-    expected_dispatch: [forge]
+    expected_dispatch: [ignis]
 
   # ── DEBUGGER ───────────────────────────────────────────────────────────────
   - id: C-010
     class: debugger
     prompt: "got a stack trace, still failing after retry"
-    expected_dispatch: [vigil]
+    expected_dispatch: [nashu]
 
   # ── EXECUTOR ───────────────────────────────────────────────────────────────
   - id: C-011
@@ -113,4 +113,4 @@ tasks:
   - id: C-017
     class: scriber
     prompt: "Document the plan cache behavior in docs/cache.md"
-    expected_dispatch: [idg]
+    expected_dispatch: [orran]

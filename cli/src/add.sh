@@ -28,9 +28,9 @@ Options:
   -h, --help            Show this help
 
 Examples:
-  eidolons add atlas
+  eidolons add locke
   eidolons add ramza vivi --version stable
-  eidolons add forge --version ^0.1.0
+  eidolons add ignis --version ^0.1.0
 EOF
 }
 

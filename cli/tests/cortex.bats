@@ -51,7 +51,7 @@ restore_cortex_source() {
 # ─── test: cortex mirrored by sync --dry-run preview ─────────────────────
 
 @test "cortex: sync --dry-run mentions cortex mirror" {
-  seed_manifest
+  seed_manifest vivi
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" =~ "dry-run" ]]
@@ -114,12 +114,12 @@ restore_cortex_source() {
   # Point at the real checkout's EIDOLONS.md (restored path).
   REAL_CORTEX="$EIDOLONS_ROOT/EIDOLONS.md"
   [ -f "$REAL_CORTEX" ]
-  grep -q 'ATLAS' "$REAL_CORTEX"
+  grep -q '^| Locke | scout' "$REAL_CORTEX"
   grep -q '^| RAMZA | planner' "$REAL_CORTEX"
   grep -q '^| Vivi | coder' "$REAL_CORTEX"
-  grep -q 'IDG' "$REAL_CORTEX"
-  grep -q 'FORGE' "$REAL_CORTEX"
-  grep -q 'VIGIL' "$REAL_CORTEX"
+  grep -q '^| Orran | scriber' "$REAL_CORTEX"
+  grep -q '^| Ignis | reasoner' "$REAL_CORTEX"
+  grep -q '^| Nashu | debugger' "$REAL_CORTEX"
 }
 
 @test "cortex: EIDOLONS.md has cortex marker bounds" {
@@ -223,7 +223,7 @@ EOF
   # The cortex marker is "eidolon:cortex"; per-Eidolon markers use the
   # Eidolon name (atlas, ramza, vivi, idg, forge, vigil). They are
   # distinct, and eidolons remove depends on this.
-  ! grep -q 'eidolon:atlas\|eidolon:ramza\|eidolon:vivi\|eidolon:idg\|eidolon:forge\|eidolon:vigil' "$REAL_CORTEX"
+  ! grep -q 'eidolon:locke\|eidolon:orran\|eidolon:ignis\|eidolon:nashu\|eidolon:atlas\|eidolon:ramza\|eidolon:vivi\|eidolon:idg\|eidolon:forge\|eidolon:vigil' "$REAL_CORTEX"
 }
 
 @test "cortex: deep companion files exist under methodology/cortex/" {
@@ -252,9 +252,9 @@ hosts:
   wire: [claude-code]
   shared_dispatch: true
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
 }
 
@@ -266,9 +266,9 @@ hosts:
   wire: [claude-code]
   shared_dispatch: false
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
 }
 
@@ -387,7 +387,7 @@ invoke_cortex_injection() {
   grep -q '<!-- eidolon:cortex start -->' "CLAUDE.md"
 
   # Also set up a minimal .eidolons/cortex dir and eidolons.yaml with
-  # one member so remove treats atlas as the last member.
+  # one member so remove treats locke as the last member.
   mkdir -p ".eidolons/cortex"
   touch ".eidolons/cortex/EIDOLONS.md"
   cat > eidolons.yaml <<'EOF'
@@ -396,9 +396,9 @@ hosts:
   wire: [claude-code]
   shared_dispatch: true
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
 
   # Removal delegates final lock regeneration to sync, whose fixture outcome
@@ -418,9 +418,9 @@ hosts:
   wire: [claude-code]
   shared_dispatch: true
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
 
   run eidolons remove atlas
@@ -432,16 +432,16 @@ EOF
   invoke_cortex_injection "true"
   grep -q '<!-- eidolon:cortex start -->' "CLAUDE.md"
 
-  # Manifest has two members — atlas is NOT the last.
+  # Manifest has two members — locke is NOT the last.
   cat > eidolons.yaml <<'EOF'
 version: 1
 hosts:
   wire: [claude-code]
   shared_dispatch: true
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
   - name: ramza
     version: "^1.0.0"
     source: github:Rynaro/Ramza

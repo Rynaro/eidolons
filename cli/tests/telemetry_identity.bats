@@ -162,8 +162,8 @@ setup() {
     echo "FAIL: expected dispatch decision, got '$decision'" >&2
     return 1
   }
-  [ "$selected" = "atlas" ] || {
-    echo "FAIL: expected atlas selection, got '$selected'" >&2
+  [ "$selected" = "locke" ] || {
+    echo "FAIL: expected locke selection, got '$selected'" >&2
     return 1
   }
   [ "$tier" = "standard" ] || {

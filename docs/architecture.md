@@ -22,10 +22,10 @@
          │ each Eidolon repo declares conformance (EIIS_VERSION file)
          │
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Layer 2 — EIDOLONS (5 × individual repos)                           │
+│ Layer 2 — EIDOLONS (8 × individual repos)                           │
 │                                                                      │
-│   Rynaro/ATLAS    Rynaro/Ramza   Rynaro/Vivi               │
-│   Rynaro/IDG      Rynaro/FORGE     ...                              │
+│   Rynaro/Locke    Rynaro/Ramza   Rynaro/Vivi   Rynaro/Orran         │
+│   Rynaro/Ignis    Rynaro/Nashu   Rynaro/Kupo   Rynaro/Gilgamesh     │
 │                                                                      │
 │   Each is:                                                          │
 │   - EIIS-conformant                                                 │
@@ -77,7 +77,7 @@ What `eidolons init --preset pipeline` actually does in a brownfield project:
 
 ```
 1. Read roster/index.yaml from $EIDOLONS_HOME/nexus/
-   └─ Resolve "pipeline" preset → [atlas, ramza, vivi, idg]
+   └─ Resolve "pipeline" preset → [locke, ramza, vivi, orran]
 
 2. Detect hosts in cwd
    └─ Finds: .github/, CLAUDE.md, .cursor/, AGENTS.md, .codex/
@@ -88,7 +88,7 @@ What `eidolons init --preset pipeline` actually does in a brownfield project:
 3. Write eidolons.yaml with:
    - version: 1
    - hosts.wire: [claude-code, copilot, codex, cursor]
-   - members: [atlas@^1.0.0, ramza@^1.1.0, vivi@^1.4.0, idg@^1.1.0]
+   - members: [locke@^1.15.0, ramza@^1.1.0, vivi@^1.4.0, orran@^1.12.0]
 
 4. For each member:
    a. Fetch repo to ~/.eidolons/cache/<n>@<version>/
@@ -117,20 +117,22 @@ What `eidolons init --preset pipeline` actually does in a brownfield project:
 
 **Critical property — idempotency.** Re-running `sync` after the initial install produces an identical result unless the roster or manifest changes. Each per-Eidolon `install.sh` must also be idempotent; this is enforced by EIIS.
 
-**Critical property — composability.** Multiple Eidolons all writing to the same `AGENTS.md` must coexist. Each one appends a named section bounded by markers like `<!-- eidolon:atlas start -->` / `<!-- eidolon:atlas end -->` so the nexus (or `eidolons remove`) can find and remove its own section later.
+**Critical property — composability.** Multiple Eidolons all writing to the same `AGENTS.md` must coexist. Each one appends a named section bounded by markers like `<!-- eidolon:locke start -->` / `<!-- eidolon:locke end -->` so the nexus (or `eidolons remove`) can find and remove its own section later.
 
 ---
 
 ## Update flow — maintainer to consumer
 
+Example of a routine patch following Locke 1.15.0
+
 ```
 maintainer                       upstream Eidolon repo            this nexus                       consumer project
 ──────────                       ─────────────────────            ──────────                       ────────────────
-$ eidolons release atlas 1.4.0   ──[gh workflow run             ──[gh workflow run               (waits)
-                                    Release ATLAS]──>              Roster Intake                  
+$ eidolons release locke 1.15.1   ──[gh workflow run             ──[gh workflow run               (waits)
+                                    Release Locke]──>              Roster Intake
                                                                     after tag visible]──>          
-                                  Release ATLAS workflow            Roster Intake workflow         
-                                  ─ tags v1.4.0                     ─ verifies attestation         
+                                  Release Locke workflow            Roster Intake workflow
+                                  ─ tags v1.15.1                     ─ verifies attestation
                                   ─ signs attestation               ─ updates roster + CHANGELOG   
                                   ─ publishes GH release            ─ opens PR (auto-merge if not  
                                                                        first-shipped)              
@@ -138,8 +140,8 @@ $ eidolons release atlas 1.4.0   ──[gh workflow run             ──[gh wo
                                                                     checks pass                    
                                                                                                    $ eidolons doctor
                                                                                                    → "Pending upgrades:
-                                                                                                       atlas 1.3.0 → 1.4.0"
-                                                                                                   $ eidolons upgrade atlas
+                                                                                                       locke 1.15.0 → 1.15.1"
+                                                                                                   $ eidolons upgrade locke
                                                                                                    → applies the new pin.
 ```
 
@@ -151,9 +153,9 @@ The two `docker run`-style invocations on either side preserve layer separation:
 
 ## Why not a monorepo
 
-Every Eidolon currently has its own public repo (atlas, RAMZA, vivi, idg, forge). A monorepo would:
+Every Eidolon currently has its own public repo (Locke, RAMZA, Vivi, Orran, Ignis, Nashu, Kupo and Gilgamesh). A monorepo would:
 
-- ✗ Break existing `git subtree` installs that consumers already use for ATLAS
+- ✗ Break existing `git subtree` installs that consumers already use for Locke
 - ✗ Couple release cadence across five distinct products
 - ✗ Inflate CI time (every commit triggers every Eidolon's test suite)
 - ✗ Make external contribution harder (contributors have to clone everything)
@@ -229,7 +231,7 @@ user-facing reference.
 
 `eidolons telemetry` is the cross-run, store-backed, audited-spend layer. It sits alongside `eidolons trace` (the per-thread, stateless ECL reader) — `trace` reads self-reported per-thread token estimates, `telemetry` captures the real API `usage` block from the Claude Code session transcript at `Stop` time. Capture is opt-in: `eidolons telemetry enable` (or `init --with-telemetry`) writes a zero-logic Stop shim to `.eidolons/harness/hooks/claude-code-Stop.sh` and registers it in `.claude/settings.json`, mirroring the UPS/SessionStart shim pattern. Rows are appended to a day-partitioned JSONL store under `$EIDOLONS_HOME/telemetry/<project-slug>/<YYYY-MM-DD>.jsonl`. Every row and every report carries an explicit `source` tag (`audited` for CC transcript rows, `estimated` for proxy stubs) — the two are never blended. `telemetry rollup` and `telemetry report` compute spend by repo/branch/model/Eidolon/tier (M1), reconciliation delta vs ECL self-report (M2), and standard-vs-TRANCE tier split (M3), all in tokens (dollar pricing is a P2 deliverable via `roster/pricing.yaml`). `telemetry disable` removes only the Stop shim entry; sibling hooks (UPS/SessionStart/PreToolUse) are untouched.
 
-ATLAS's `commands/aci.sh` reuses the image when the pinned digest is already
+Locke's `commands/aci.sh` reuses the image when the pinned digest is already
 loaded (skipping the `docker build`); the `index` `docker run` writes to a
 writable bind mount, distinct from the `--read-only` `serve` invocation
 rendered into `.mcp.json`.

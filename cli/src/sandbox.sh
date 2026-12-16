@@ -65,7 +65,7 @@ run     Run a test command through the delegated sandbox; capture pass/fail.
 loop    Bounded edit-run-test loop: run tests -> on fail call --fix-hook (the
         host's LLM/edit step) -> retry, capped at --max-attempts (default 3).
         Emits a candidate diff for review (NEVER commits/merges). On cap-out,
-        emits a mandatory VIGIL repair-failed-report and exits 3.
+        emits a mandatory Nashu repair-failed-report and exits 3.
 replay  READ-ONLY render of a completed loop's artifacts. Reads loop.json from
         <out_dir> (required), renders final state / per-attempt summary / pass^k
         non-determinism report, and verifies SHA-256 journal integrity against
@@ -154,7 +154,7 @@ apply   Deterministically apply an Eidolon's EMITTED edit-proposal (search/repla
 
 The nexus DELEGATES isolation (--via) and the edit step (--fix-hook); it owns only
 the bounded control flow, diff-not-apply discipline, the anti-reward-hacking gates,
-and the VIGIL escalation.
+and the Nashu escalation.
 EOF
 }
 
@@ -1109,7 +1109,7 @@ case "$SUB" in
         judge-rejected)           _reason="the external --judge-hook REJECTED the candidate diff (suspected non-fix / evaluator-gaming) — BLOCKED" ;;
       esac
       {
-        echo "# repair-failed-report → VIGIL (forensic-then-fix)"
+        echo "# repair-failed-report → Nashu (VIGIL, forensic-then-fix)"
         echo ""
         echo "- outcome: $final"
         echo "- reason: $_reason"
@@ -1128,7 +1128,7 @@ case "$SUB" in
         cat "$OUT_DIR/last-output.txt" 2>/dev/null || true
         echo '```'
         echo ""
-        echo "→ Hand off to VIGIL: reproduction-gated, counterfactual-verified root-cause attribution."
+        echo "→ Hand off to Nashu: reproduction-gated, counterfactual-verified root-cause attribution."
         echo "  $_reason."
       } > "$vigil_handoff"
     fi
@@ -1185,7 +1185,7 @@ case "$SUB" in
       printf '%s' "$attempts" | jq -r '.[] | "  attempt \(.attempt): \(if .passed then "PASS" else "FAIL" end)\(if .flaky then " (FLAKY)" else "" end) [\(.phase)] (\(.duration_s)s)"'
       [[ -n "$diff_path" ]] && printf '  candidate diff (NOT applied): %s\n' "$diff_path"
       if [[ "$final" == "passed" ]]; then ok "tests pass — review the candidate diff and apply it yourself (diff-not-apply)"
-      else warn "cap reached — VIGIL hand-off written: $vigil_handoff"; fi
+      else warn "cap reached — Nashu hand-off written: $vigil_handoff"; fi
     fi
     [[ "$final" == "passed" ]] && exit 0 || exit 3
     ;;
@@ -1336,7 +1336,7 @@ case "$SUB" in
         printf '  candidate diff (NOT applied): %s\n' "$_rp_candidate_diff"
       fi
       if [[ -n "$_rp_vigil_handoff" && "$_rp_vigil_handoff" != "null" ]]; then
-        printf '  vigil handoff: %s\n' "$_rp_vigil_handoff"
+        printf '  nashu handoff: %s\n' "$_rp_vigil_handoff"
       fi
       if [[ -f "$REPLAY_OUT_DIR/feedback.json" ]]; then
         printf '  feedback:      %s/feedback.json\n' "$REPLAY_OUT_DIR"
