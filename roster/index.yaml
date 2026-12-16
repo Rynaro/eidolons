@@ -1118,10 +1118,19 @@ eidolons:
       # nexus eidolon-release-template.yml. See .github/workflows/roster-intake.yml.
       signer_workflow: .github/workflows/release.yml
     versions:
-      latest: "2.5.1"
+      latest: "2.5.2"
       pins:
-        stable: "2.5.1"
+        stable: "2.5.2"
       releases:
+        2.5.2:
+          tag: v2.5.2
+          commit: 3da602706eb7683f14d5ee4ff058f143983a5436
+          tree: 1bb923b2b98ecc5efbfef40adab5e00b9bb7765e
+          archive_sha256: 0c3fbe271ff1ae79b7eb85ecc67a436af9cbb3aed2a93ef7cd23bff09ec5c4e9
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
         2.5.1:
           tag: v2.5.1
           commit: 775123fec4a7c1be627a6f638fbb845a49a80283
