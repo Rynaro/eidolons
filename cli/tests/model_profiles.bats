@@ -154,7 +154,7 @@ _profiles_json() {
   local json="$output"
   [ "$(printf '%s' "$json" | jq -r '.profiles.openai.tiers.light')" = "gpt-6-luna" ]
   [ "$(printf '%s' "$json" | jq -r '.profiles.openai.tiers.standard')" = "gpt-6.2-sol" ]
-  [ "$(printf '%s' "$json" | jq -r '.profiles.openai.tiers.deep')" = "gpt-6.2-astra" ]
+  [ "$(printf '%s' "$json" | jq -r '.profiles.openai.tiers.deep')" = "gpt-6.3-astra" ]
 }
 
 @test "model-profiles: all eight routable Eidolons have the designated capability tier" {

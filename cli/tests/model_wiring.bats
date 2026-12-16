@@ -358,7 +358,7 @@ EOF
   setup_codex_project
   run bash -c ". '$EIDOLONS_ROOT/cli/src/lib.sh'; . '$EIDOLONS_ROOT/cli/src/lib_model_resolve.sh'; . '$EIDOLONS_ROOT/cli/src/lib_model_wiring.sh'; model_resolve_init; model_wiring_apply_for_member ramza 0"
   [ "$status" -eq 0 ]
-  grep -q '^model = "gpt-6.2-astra"$' .codex/agents/ramza.toml
+  grep -q '^model = "gpt-6.3-astra"$' .codex/agents/ramza.toml
 }
 
 @test "model wiring: explicit Codex model pin is applied despite default profile" {

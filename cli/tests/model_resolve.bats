@@ -89,13 +89,13 @@ _init_resolve() {
   [ "$tier" = "light" ]
 }
 
-@test "resolve: all ten current Eidolons map to Luna, Sol, or Astra under openai" {
+@test "resolve: all current Eidolons map to Luna, Sol, or Astra under openai" {
   _init_resolve
   CONSUMER_JSON='{"models":{"profile":"openai"}}'
   export CONSUMER_JSON
   local pair id expected actual
   for pair in \
-    ramza:gpt-6.2-astra forge:gpt-6.2-astra vigil:gpt-6.2-astra \
+    ramza:gpt-6.3-astra forge:gpt-6.3-astra vigil:gpt-6.3-astra \
     atlas:gpt-6.2-sol vivi:gpt-6.2-sol gilgamesh:gpt-6.2-sol \
     idg:gpt-6-luna kupo:gpt-6-luna; do
     id="${pair%%:*}"
