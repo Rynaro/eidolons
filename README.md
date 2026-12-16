@@ -223,9 +223,9 @@ The harness is advisory by default. Its optional `eidolons harness install --str
 
 When atlas-aci is configured, incremental code-graph refresh is **on by default**. Set `harness.atlas_sync.enabled: false` in `eidolons.yaml` to disable it.
 
-### Keep long command output manageable
+### Trim command output with [Esuna](https://github.com/Rynaro/esuna)
 
-[Esuna](https://github.com/Rynaro/esuna) is an optional local CLI for filtering test logs, searches and Git output before they enter an agent’s context. It preserves the command’s exit status. When a preview includes a `raw:` path, use `esuna recall` with that path to recover omitted lines.
+Esuna is an optional local CLI that shortens test logs, search results and Git output before they reach your agent. It preserves exit codes. Use `esuna recall` with the `raw:` path to recover omitted lines.
 
 ```bash
 eidolons esuna install --dry-run   # inspect the pinned Cargo command
@@ -233,9 +233,7 @@ eidolons esuna install             # skip if esuna is already on PATH
 eidolons esuna run git status
 ```
 
-Automatic wrapping is a separate opt-in. Preview one project hook with `eidolons esuna enable --host claude-code --dry-run`. Claude Code, Codex, Cursor and OpenCode have adapters. Codex rewrites can approve the rewritten command. Review [hook setup, local storage and removal](docs/cli-reference.md#eidolons-esuna) before enabling one.
-
-If a Codex sandbox blocks writes to your home directory, Esuna can return the entire output. Preview `eidolons esuna enable --host codex --workspace-storage --dry-run` to see how to keep history and raw output in a [private project directory](docs/cli-reference.md#codex-workspace-storage).
+[Optional hooks](docs/cli-reference.md#eidolons-esuna) automate filtering in Claude Code, Codex, Cursor and OpenCode. Codex hooks can approve rewritten commands. If the sandbox blocks writes to your home directory, see [Codex workspace storage](docs/cli-reference.md#codex-workspace-storage).
 
 ### Allocate models by role
 
