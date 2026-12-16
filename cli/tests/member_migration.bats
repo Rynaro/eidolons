@@ -207,3 +207,58 @@ STUB
   cmp before.yaml eidolons.yaml
   [ ! -f "$FAKE_CLONE_LOG" ]
 }
+
+@test "rename: a Codex model or effort change aborts before replacing a pinned package" {
+  cutover
+  mv .eidolons/atlas before-v3
+  seed_v3 atlas 1.0.0
+  seed_v3 locke 1.1.0
+  yq -i '(.eidolons[] | select(.name == "locke")).versions.releases =
+    {"1.0.0":{"provenance":{"source_repo":"Rynaro/ATLAS"}},
+     "1.1.0":{"provenance":{"source_repo":"Rynaro/Locke"}}}' "$EIDOLONS_NEXUS/roster/index.yaml"
+  yq -i '.hosts.wire=["codex"] | .members[0].version="=1.0.0" |
+    .models.hosts.codex.members.atlas.reasoning_effort="high"' eidolons.yaml
+  run eidolons sync --non-interactive
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  yq -i '.members[0].version="^1.0.0"' eidolons.yaml
+  cp eidolons.lock before.lock
+  cp .codex/agents/atlas.toml original.toml
+  local key
+  for key in model model_reasoning_effort; do
+    sed "s/^${key} = .*/${key} = \"local-override\"/" original.toml > .codex/agents/atlas.toml
+    run eidolons upgrade locke --project --non-interactive --yes
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"changed Codex $key for locke"* ]] || { echo "$output"; false; }
+    grep -q local-override .codex/agents/atlas.toml
+    cmp before.lock eidolons.lock
+    [ ! -e .eidolons/locke ]
+  done
+  cp original.toml .codex/agents/atlas.toml
+  run eidolons upgrade locke --project --non-interactive --yes
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -Fxq 'model = "project-model"' .codex/agents/locke.toml
+  grep -Fxq 'model_reasoning_effort = "high"' .codex/agents/locke.toml
+}
+
+@test "rename: upgrading a v3 peer keeps every field of the untouched historical pin" {
+  cutover
+  mv .eidolons/atlas before-v3
+  seed_v3 atlas 1.0.0
+  seed_v3 vivi 1.0.0
+  seed_v3 vivi 1.1.0
+  yq -i '(.eidolons[] | select(.name == "locke")).versions.releases =
+    {"1.0.0":{"provenance":{"source_repo":"Rynaro/ATLAS"}}} |
+    (.eidolons[] | select(.name == "vivi")).versions.latest="1.1.0"' "$EIDOLONS_NEXUS/roster/index.yaml"
+  seed_manifest_with atlas==1.0.0 vivi==1.0.0
+  run eidolons sync --non-interactive
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  old="$(yq -o=json '.members[0]' eidolons.lock | jq -Sc .)"
+  yq -i '.members[1].version="^1.0.0"' eidolons.yaml
+  run eidolons upgrade vivi --project --non-interactive --yes
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(yq -o=json '.members[0]' eidolons.lock | jq -Sc .)" = "$old" ]
+  [ "$(yq '.members[1].version' eidolons.lock)" = 1.1.0 ]
+  [ "$(yq '.members[1].install_receipt_sha256' eidolons.lock)" = "$(shasum -a 256 .eidolons/vivi/install.receipt.json | awk '{print $1}')" ]
+  [ -f .eidolons/atlas/install.receipt.json ]
+  [ ! -e .eidolons/locke ]
+}
