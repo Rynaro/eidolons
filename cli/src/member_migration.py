@@ -310,14 +310,16 @@ def check_permissions(stage, locked, names, before):
                       f"changed OpenCode permissions for {name}")
     for name in names:
         old = locked.get(name, {}).get("name", name)
-        if not (BASE / old / "install.receipt.json").exists():
-            continue
         for host, field in [(".claude", "tools"), (".cursor", "readonly")]:
             original = Path(host) / "agents" / f"{old}.md"
             candidate = stage / host / "agents" / f"{name}.md"
             if original.exists() and candidate.exists():
-                check(frontmatter(original).get(field) == frontmatter(candidate).get(field),
-                      f"changed {field} for {name}")
+                previous, updated = frontmatter(original), frontmatter(candidate)
+                check(previous.get(field) == updated.get(field), f"changed {field} for {name}")
+                # Older installers may hard-code a model without a management
+                # marker. A rename must not change that selection on upgrade.
+                if previous.get("model") and old != name:
+                    check(previous["model"] == updated.get("model"), f"changed model for {name}")
 
 
 def commit(stage, paths):
@@ -349,11 +351,11 @@ def commit(stage, paths):
     print(f"Member rename complete. Originals saved in {backup}/", file=sys.stderr)
 
 
-def migrate(roster_path, rows, work, dry, strict):
+def migrate(rows, work, dry, strict):
     for path in [BASE, *FILES]:
         safe(path)
     manifest, lock = yaml(MANIFEST), yaml(LOCK)
-    roster = yaml(Path(roster_path))
+    roster = json.load(sys.stdin)
     entries = {n: row for row in roster["eidolons"] for n in [row["name"], *row.get("aliases", [])]}
     rename, repos, versions, logical = {}, {}, {}, {}
     for line in rows.splitlines():

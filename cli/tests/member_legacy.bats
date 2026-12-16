@@ -104,3 +104,50 @@ else:
     raise AssertionError("modified host copy would be discarded")
 PY
 }
+
+@test "rename: a frozen catalogue resolves the new spelling through the same aliases as sync" {
+  setup_fake_git_for_upgrade
+  local roster="$EIDOLONS_NEXUS/roster"
+  cp "$EIDOLONS_ROOT/roster/"{host-capabilities.json,routing.yaml,model-profiles.yaml} "$roster/"
+  yq -i '(.eidolons[] | select(.name == "atlas" or .name == "locke")) |=
+    (del(.aliases) | .name = "atlas" | .source.repo = "Rynaro/ATLAS" |
+     .versions.latest = "1.1.0" | .versions.pins.stable = "1.1.0")' "$roster/index.yaml"
+  cp "$roster/index.yaml" frozen.yaml
+  seed_manifest_with locke=^1.0.0
+  run eidolons sync --non-interactive
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(yq '.members[0].name' eidolons.lock)" = atlas ]
+  [ "$(yq '.members[0].version' eidolons.lock)" = 1.1.0 ]
+  [ "$(yq '.members[0].source' eidolons.yaml)" = github:Rynaro/ATLAS ]
+  [ -f .eidolons/atlas/install.manifest.json ]
+  [ ! -e .eidolons/locke ]
+  cmp frozen.yaml "$roster/index.yaml"
+}
+
+@test "rename: a legacy tool or model difference leaves the project intact" {
+  seed_legacy_scout
+  local rule
+  for rule in 'tools: [Read, Glob]' 'model: legacy-user-model'; do
+    RULE="$rule" python3 - <<'PY'
+from pathlib import Path
+import hashlib, json, os
+file = Path(".claude/agents/atlas.md")
+file.write_text("---\nname: atlas\n" + os.environ["RULE"] + "\n---\n")
+manifest = Path(".eidolons/atlas/install.manifest.json")
+data = json.loads(manifest.read_text())
+for row in data["files_written"]:
+    if Path(row["path"]) == file:
+        row["sha256"] = hashlib.sha256(file.read_bytes()).hexdigest()
+manifest.write_text(json.dumps(data))
+PY
+    SHA="$(shasum -a 256 .eidolons/atlas/install.manifest.json | awk '{print $1}')" \
+      yq -i '.members[0].manifest_sha256=strenv(SHA)' eidolons.lock
+    cp eidolons.lock original.lock
+    run eidolons upgrade --project --yes
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"changed ${rule%%:*} for locke"* ]] || { echo "$output"; false; }
+    cmp eidolons.lock original.lock
+    grep -Fxq "$rule" .claude/agents/atlas.md
+    [ ! -e .eidolons/locke ]
+  done
+}
