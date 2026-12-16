@@ -48,6 +48,9 @@ member_migration_apply() {
   command -v python3 >/dev/null || die "python3 is needed to stage a member rename."
   # Re-use the real sync generators in isolation. The staging program owns
   # rollback and handles dry-run without touching either manifest or lock.
-  exec python3 "$SELF_DIR/member_migration.py" "$ROSTER_FILE" "$MEMBER_RENAME_PLAN" \
-    "${1:-}" "$DRY_RUN" "${STRICT_HOSTS_CLI:-}"
+  # Match the resolver's aliases, including those for pre-transition rosters.
+  local catalogue
+  catalogue="$(member_catalogue_json)" || die "Could not load the member catalogue"
+  exec python3 "$SELF_DIR/member_migration.py" "$MEMBER_RENAME_PLAN" \
+    "${1:-}" "$DRY_RUN" "${STRICT_HOSTS_CLI:-}" <<<"$catalogue"
 }

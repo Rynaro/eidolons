@@ -1590,7 +1590,7 @@ resolve_version_constraint() {
   # a missing entry returns empty rather than aborting via exit 1. This is
   # Bash 3.2 + set -e safe: no subshell exit propagation from die().
   local entry candidates best _v
-  entry="$(yaml_to_json "$ROSTER_FILE" 2>/dev/null \
+  entry="$(member_catalogue_json 2>/dev/null \
     | jq --arg n "$name" '.eidolons[] | select(.name == $n or ((.aliases // []) | index($n) != null))' \
     2>/dev/null || true)"
   if [[ -z "$entry" || "$entry" == "null" ]]; then
