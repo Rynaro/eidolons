@@ -200,7 +200,7 @@ info "· workflow: ${EIDOLON_REPO}/.github/workflows/${RELEASE_WF} exists"
 if [[ "$CHECK" == "true" ]]; then
   echo ""
   ok "Plan validated. Re-run without --check to execute."
-  echo "  Would dispatch: gh workflow run 'Release ${EIDOLON_DISPLAY}' -R ${EIDOLON_REPO} -f version=${VERSION_ARG}"
+  echo "  Would dispatch: gh workflow run '${RELEASE_WF}' -R ${EIDOLON_REPO} -f version=${VERSION_ARG}"
   echo "  Then dispatch:  gh workflow run 'Roster Intake' -R Rynaro/eidolons -f eidolon=${EIDOLON_NAME} -f version=${VERSION_ARG}"
   exit 0
 fi
@@ -235,7 +235,7 @@ else
   # ─── Dispatch Release workflow ────────────────────────────────────────
   say "Dispatching Release ${EIDOLON_DISPLAY}  (${EIDOLON_REPO}, version=${VERSION_ARG})"
   _dispatch_rc=0
-  gh workflow run "Release ${EIDOLON_DISPLAY}" -R "${EIDOLON_REPO}" -f "version=${VERSION_ARG}" 2>/dev/null \
+  gh workflow run "$RELEASE_WF" -R "${EIDOLON_REPO}" -f "version=${VERSION_ARG}" 2>/dev/null \
     || _dispatch_rc=$?
   if [[ "$_dispatch_rc" -ne 0 ]]; then
     echo "✗ Failed to dispatch 'Release ${EIDOLON_DISPLAY}' in ${EIDOLON_REPO} (gh exit ${_dispatch_rc})." >&2
@@ -245,7 +245,7 @@ else
 
   # Capture run ID for the Actions URL (best-effort; failure is non-fatal).
   _run_id=""
-  _run_id="$(release_workflow_run_id "${EIDOLON_REPO}" "Release ${EIDOLON_DISPLAY}" 2>/dev/null || true)"
+  _run_id="$(release_workflow_run_id "${EIDOLON_REPO}" "$RELEASE_WF" 2>/dev/null || true)"
   if [[ -n "$_run_id" ]]; then
     ok "Release run started — https://github.com/${EIDOLON_REPO}/actions/runs/${_run_id}"
   else
@@ -270,7 +270,7 @@ with_timeout "$RELEASE_TIMEOUT" _poll_tag || _tag_rc=$?
 
 if [[ "$_tag_rc" -eq 124 ]]; then
   # Timeout (with_timeout returns 124 on kill).
-  _run_id_t="$(release_workflow_run_id "${EIDOLON_REPO}" "Release ${EIDOLON_DISPLAY}" 2>/dev/null || true)"
+  _run_id_t="$(release_workflow_run_id "${EIDOLON_REPO}" "$RELEASE_WF" 2>/dev/null || true)"
   echo "✗ Tag ${TAG} did not appear within ${RELEASE_TIMEOUT}s." >&2
   if [[ -n "$_run_id_t" ]]; then
     echo "  Release run id ${_run_id_t} — check its log:" >&2

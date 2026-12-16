@@ -8,6 +8,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.4.0] — 2026-12-16 — Member name compatibility
+
+### Added
+
+- The CLI accepts Locke (ATLAS), Orran (IDG), Ignis (FORGE) and Nashu (VIGIL) as names for the same four members. This release keeps the existing defaults. Each installed release retains its own package identity and archive prefix.
+- Before following the renamed catalogue, upgrade the CLI or [pin the previous roster](MIGRATION.md#four-member-names). The methodologies, handoff rules, models and tool permissions stay the same.
+
 ## [5.3.1] — 2026-12-15 — Astra 6.3 for Codex deep tasks
 
 ### Changed

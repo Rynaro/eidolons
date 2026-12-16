@@ -40,7 +40,18 @@ EIDOLON="${1:-}"
 shift
 
 # Validate the Eidolon exists in the roster before we go any further.
-roster_get "$EIDOLON" >/dev/null
+entry="$(roster_get "$EIDOLON")"
+EIDOLON="$(installed_member_name "$EIDOLON")"
+# Standalone member installers predate the project manifest and lock.
+if [[ ! -f "$PROJECT_LOCK" && ! -f "$PROJECT_MANIFEST" ]]; then
+  found=""
+  while IFS= read -r slug; do
+    [[ "$slug" =~ ^[a-z][a-z0-9-]*$ && -d ".eidolons/$slug/commands" ]] || continue
+    [[ -z "$found" ]] || die "Ambiguous standalone installations: $found and $slug"
+    found="$slug"
+  done < <(jq -r '.name, (.aliases[]? | select(. != "scribe"))' <<<"$entry")
+  EIDOLON="${found:-$EIDOLON}"
+fi
 
 # ─── Resolve the commands/ directory ──────────────────────────────────────
 # Prefer the installed target in the user's project (cwd-relative). Fall
@@ -53,9 +64,10 @@ fi
 CACHED_COMMANDS=""
 # Look up the roster version to find the cache. Don't fail here if cache
 # is missing — only error if no source of commands is found.
-version="$(roster_get "$EIDOLON" | jq -r '.versions.latest // empty')"
+version="$(lock_member_version "$EIDOLON")"
+[[ -n "$version" ]] || version="$(roster_get "$EIDOLON" | jq -r '.versions.latest // empty')"
 if [[ -z "$INSTALLED_COMMANDS" && -n "$version" ]]; then
-  _candidate="$CACHE_DIR/${EIDOLON}@${version}/commands"
+  _candidate="$CACHE_DIR/$(release_member_name "$EIDOLON" "$version")@${version}/commands"
   [[ -d "$_candidate" ]] && CACHED_COMMANDS="$_candidate"
 fi
 

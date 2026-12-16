@@ -1,5 +1,31 @@
 # Migration guide
 
+## Four member names
+
+| Member | Previous ID | Current ID | Methodology |
+| --- | --- | --- | --- |
+| Locke | `atlas` | `locke` | ATLAS |
+| Orran | `idg` | `orran` | IDG |
+| Ignis | `forge` | `ignis` | FORGE |
+| Nashu | `vigil` | `nashu` | VIGIL |
+
+Use CLI **5.4.0 or newer** before following a roster with the new IDs. Once available, run `eidolons upgrade self` and check `eidolons --version`. The compatibility release accepts both names with the transition roster. Existing exact pins keep their original package names, receipts and installation paths. Use the normal project upgrade process when you want a newer package. Avoid adding a second member or renaming installed directories by hand.
+
+Older CLI installations can refresh their roster independently of the CLI. To defer the transition, save the existing refresh setting and pin the installed catalogue before it changes. For a standard installation run
+
+```sh
+cache="${EIDOLONS_HOME:-$HOME/.eidolons}/nexus"
+ref=7877f158dd95a6005c2e04bc91f2c4d2ffd3f177
+git -C "$cache" fetch --depth 1 origin "$ref" &&
+  test "$(git -C "$cache" rev-parse FETCH_HEAD)" = "$ref" &&
+  { test ! -f "$cache/.roster_ref" || cp -n "$cache/.roster_ref" "$cache/.roster_ref.before-rename"; } &&
+  printf '%s\n' "$ref" > "$cache/.roster_ref" &&
+  git -C "$cache" checkout FETCH_HEAD -- roster EIDOLONS.md methodology/cortex &&
+  git -C "$cache" diff --exit-code "$ref" -- roster EIDOLONS.md methodology/cortex
+```
+
+This restores the managed catalogue files in the installation cache. Save any local changes to those files first. For a custom `EIDOLONS_NEXUS` checkout choose the same revision there. After upgrading the CLI, restore your previous `.roster_ref` setting to resume refreshes. Keep projects with retired members pinned until a targeted migration has been verified.
+
 ## Retiring SPECTRA and APIVR-Δ
 
 RAMZA is the planner and Vivi is the coder. Projects already using the canonical members can continue with their existing pins. For a project with a retired member, review its local changes and run the applicable removal from the project root.

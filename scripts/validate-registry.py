@@ -115,7 +115,25 @@ def validate(root, publish, release_records):
             section = row.get(parent)
             if not isinstance(section, dict) or any(section.get(f) is None for f in fields):
                 raise Invalid(f"{name}: missing required {parent} fields")
+    used = set(rows)
     for name, row in rows.items():
+        aliases = row.get('aliases', [])
+        if not isinstance(aliases, list):
+            raise Invalid(f"{name}: expected a list of member aliases")
+        for alias in aliases:
+            if not isinstance(alias, str) or not re.fullmatch('[a-z][a-z0-9-]*', alias) or alias in used:
+                raise Invalid(f"{name}: invalid or ambiguous member alias {alias}")
+            used.add(alias)
+        # Published tar prefixes are case-sensitive. Only this member's
+        # current source or one of its original release sources is valid.
+        for version, record in row.get('versions', {}).get('releases', {}).items():
+            if not isinstance(record, dict):
+                continue
+            original = (record.get('provenance') or {}).get('source_repo')
+            if original is None or original == row.get('source', {}).get('repo'):
+                continue
+            if original not in {f'Rynaro/{alias.upper()}' for alias in aliases if alias != 'scribe'}:
+                raise Invalid(f"{name}@{version}: unexpected publication source {original}")
         if name != 'nexus' and row.get('status') != 'shipped':
             continue
         versions = row.get('versions', {})

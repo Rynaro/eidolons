@@ -408,6 +408,7 @@ parse_criterion() {
 resolve_member_cache() {
   local name="$1"
   local version
+  name="$(installed_member_name "$name")"
   version="$(lock_member_version "$name")"
 
   if [[ -z "$version" ]]; then
@@ -1174,12 +1175,13 @@ run_prompt_mode() {
   fi
 
   # Check name is in roster (for unknown name detection)
-  if ! roster_list_names 2>/dev/null | grep -Fxq "$name"; then
+  if ! (roster_get "$name") >/dev/null 2>&1; then
     printf 'canary: %s is not a known Eidolon.\n' "$name" >&2
     exit 2
   fi
 
   local version
+  name="$(installed_member_name "$name")"
   version="$(lock_member_version "$name")"
   if [[ -z "$version" ]]; then
     printf 'canary: %s is not in eidolons.lock. Run '"'"'eidolons add %s'"'"'.\n' "$name" "$name" >&2
@@ -1283,12 +1285,13 @@ run_validate_mode() {
     exit 2
   fi
 
-  if ! roster_list_names 2>/dev/null | grep -Fxq "$name"; then
+  if ! (roster_get "$name") >/dev/null 2>&1; then
     printf 'canary: %s is not a known Eidolon.\n' "$name" >&2
     exit 2
   fi
 
   local version
+  name="$(installed_member_name "$name")"
   version="$(lock_member_version "$name")"
   if [[ -z "$version" ]]; then
     printf 'canary: %s is not in eidolons.lock. Run '"'"'eidolons add %s'"'"'.\n' "$name" "$name" >&2

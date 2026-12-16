@@ -177,6 +177,7 @@ jobs:
                   "archive_sha256": os.environ["archive_sha"],
                   "manifest_sha256": manifest_sha,
                   "provenance": {
+                      "source_repo": entry["source"]["repo"],
                       "github_attestation": True,
                       "workflow": os.environ["workflow"],
                   },

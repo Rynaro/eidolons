@@ -16,6 +16,7 @@ set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$SELF_DIR/lib.sh"
+. "$SELF_DIR/lib_member_migration.sh"
 # shellcheck disable=SC1091
 . "$SELF_DIR/lib_model_resolve.sh"
 # shellcheck disable=SC1091
@@ -378,6 +379,11 @@ upgrade_install_member() {
 
   say "Upgrading $name → $target_version"
 
+  if [[ "$DRY_RUN" == true ]]; then
+    info "  [dry-run] would fetch and install $name@$target_version"
+    return 0
+  fi
+
   # Invalidate stale caches for this member (any version directory).
   if [[ -d "$CACHE_DIR" ]]; then
     local d
@@ -385,11 +391,6 @@ upgrade_install_member() {
       [[ -d "$d" ]] || continue
       rm -rf "$d"
     done
-  fi
-
-  if [[ "$DRY_RUN" == true ]]; then
-    info "  [dry-run] would fetch and install $name@$target_version"
-    return 0
   fi
 
   clone_dir="$(fetch_eidolon "$name" "$target_version")" || {
@@ -636,6 +637,8 @@ if [[ -z "$WORK" ]]; then
   # Continue below to reconcile the selected installed adapters and provenance.
 fi
 
+member_migration_plan upgrade "$WORK" || die "Could not resolve member release identities"
+
 # Confirmation.
 if [[ -n "$WORK" && "$YES" != true && "$NON_INTERACTIVE" != true ]]; then
   echo ""
@@ -643,6 +646,8 @@ if [[ -n "$WORK" && "$YES" != true && "$NON_INTERACTIVE" != true ]]; then
     die "Upgrade aborted by user."
   fi
 fi
+
+member_migration_apply "$WORK"
 
 # Compute hosts wiring + effective dispatch (mirrors sync.sh §codex override).
 MANIFEST_JSON="$(yaml_to_json "$PROJECT_MANIFEST")"

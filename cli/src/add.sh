@@ -62,11 +62,14 @@ require_no_retired_eidolons || exit 1
 _manifest_tmp="$(mktemp "${PROJECT_MANIFEST}.XXXXXX")"
 cp "$PROJECT_MANIFEST" "$_manifest_tmp"
 for name in "${NAMES[@]}"; do
-  if yq -r '.members[].name' "$_manifest_tmp" | grep -Fxq "$name"; then
+  entry="$(roster_get "$name")"
+  name="$(jq -r .name <<<"$entry")"
+  if yaml_to_json "$_manifest_tmp" | jq -e --argjson e "$entry" '
+    any(.members[]?; .name as $n | $n == $e.name or (($e.aliases // []) | index($n) != null))
+  ' >/dev/null; then
     info "$name already in eidolons.yaml — skipping manifest update"
     continue
   fi
-  entry="$(roster_get "$name")"
   latest="$(echo "$entry" | jq -r '.versions.latest')"
   repo="$(echo "$entry" | jq -r '.source.repo')"
   spec="${VERSION_SPEC:-^$latest}"

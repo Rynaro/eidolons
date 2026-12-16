@@ -373,7 +373,7 @@ case "$cmd" in
   *)
     # Catch-all: if $cmd matches a roster Eidolon name, delegate to the
     # per-Eidolon subcommand dispatcher. Otherwise, unknown command.
-    if bash -c ". '$CLI_LIB' && roster_list_names" 2>/dev/null | grep -Fxq "$cmd"; then
+    if bash -c '. "$1"; roster_get "$2"' _ "$CLI_LIB" "$cmd" >/dev/null 2>&1; then
       exec bash "$CLI_SRC/dispatch_eidolon.sh" "$cmd" "$@"
     fi
     if bash -c '. "$1"; retired_eidolon_replacement "$2"' _ "$CLI_LIB" "$cmd" >/dev/null; then

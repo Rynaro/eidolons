@@ -141,6 +141,62 @@ roster_list_names() {
   yaml_to_json "$ROSTER_FILE" | jq -r '.eidolons[].name'
 }
 
+# A cache pinned before the compatibility release lacks the new aliases.
+# Restrict this fallback to the original four upstream packages. An updated
+# registry always supplies its own primary IDs and aliases.
+member_catalogue_json() {
+  yaml_to_json "$ROSTER_FILE" | jq -c '
+    {"Rynaro/ATLAS":["atlas","locke"],"Rynaro/IDG":["idg","orran"],
+     "Rynaro/FORGE":["forge","ignis"],"Rynaro/VIGIL":["vigil","nashu"]} as $legacy
+    | .eidolons |= map(
+        $legacy[.source.repo // ""] as $pair
+        | if $pair != null and .name == $pair[0] and
+             ((.aliases // []) - ["scribe"] | length) == 0
+          then .aliases = [$pair[1]] + (.aliases // []) else . end)'
+}
+
+# Project files and package receipts retain the identifier of the release
+# that produced them. Resolve names for comparison without rewriting evidence.
+member_aliases_json() {
+  [[ -f "$ROSTER_FILE" ]] || { echo '{}'; return; }
+  member_catalogue_json | jq -ce '
+    [.eidolons[] as $e | ($e.name, $e.aliases[]?) | {key: ., value: $e.name}]
+    | if length != (unique_by(.key) | length) then error("ambiguous Eidolon alias")
+      else from_entries end'
+}
+
+canonical_member() {
+  member_aliases_json | jq -r --arg n "$1" '.[$n] // $n'
+}
+
+# Prefer the spelling of the installed package over the requested spelling.
+# An alias must never let us select arbitrarily between two installations.
+installed_member_name() {
+  local aliases file matches
+  aliases="$(member_aliases_json)" || return 1
+  for file in "$PROJECT_LOCK" "$PROJECT_MANIFEST"; do
+    [[ -f "$file" ]] || continue
+    matches="$(yaml_to_json "$file" | jq -r --arg n "$1" --argjson a "$aliases" '
+      [.members[]?.name | select(($a[.] // .) == ($a[$n] // $n))] | unique
+      | if length > 1 then error("conflicting installed names for " + $n)
+        else .[0] // empty end')" || return 1
+    if [[ -n "$matches" ]]; then printf '%s\n' "$matches"; return; fi
+  done
+  jq -r --arg n "$1" '.[$n] // $n' <<<"$aliases"
+}
+
+# A historical release has its own immutable package slug and tar prefix.
+# Only a roster-declared spelling may be used to locate the package.
+release_member_name() {
+  roster_get "$1" | jq -er --arg v "$2" '
+    . as $e | .versions.releases[$v].provenance.source_repo as $original
+    | if $original == null or $original == .source.repo then .name else
+        ($original | split("/") | last | ascii_downcase) as $id
+        | if $id == .name or ((.aliases // []) | index($id) != null) then $id
+          else error("invalid publication identity for " + $e.name) end
+      end'
+}
+
 # These names are migration inputs only. Keep the historical package identities
 # distinct from the newly installed successors and their release provenance.
 retired_eidolon_replacement() {
@@ -154,8 +210,9 @@ retired_eidolon_replacement() {
 roster_get() {
   local name="$1"
   local result
-  result="$(yaml_to_json "$ROSTER_FILE" \
-    | jq --arg n "$name" '.eidolons[] | select(.name == $n or ((.aliases // []) | index($n) != null))')"
+  result="$(member_catalogue_json \
+    | jq --arg n "$name" '[.eidolons[] | select(.name == $n or ((.aliases // []) | index($n) != null))]
+        | if length > 1 then error("ambiguous Eidolon alias: " + $n) else .[0] // empty end')" || return 1
   if [[ -z "$result" || "$result" == "null" ]]; then
     local replacement
     if replacement="$(retired_eidolon_replacement "$name")"; then
@@ -200,7 +257,7 @@ project_slug() {
 eidolon_prompt_sha() {
   local _ename="$1"
   local _result
-  _result="$(yaml_to_json "$ROSTER_FILE" 2>/dev/null \
+  _result="$(member_catalogue_json 2>/dev/null \
     | jq -r --arg n "$_ename" \
         '.eidolons[] | select(.name == $n or ((.aliases // []) | index($n) != null)) | .versions.latest // "null"' \
         2>/dev/null \
@@ -432,7 +489,8 @@ _verify_release_integrity_internal() {
 
   if [[ -n "$expected_archive" ]]; then
     local source_repo prefix
-    source_repo="$(roster_get "$name" | jq -r '.source.repo // empty')"
+    source_repo="$(jq -r '.provenance.source_repo // empty' <<<"$meta")"
+    [[ -n "$source_repo" ]] || source_repo="$(roster_get "$name" | jq -r '.source.repo // empty')"
     [[ -n "$source_repo" ]] || die "$name@$version cannot resolve source.repo for archive verification"
     prefix="$(release_archive_prefix "$source_repo" "$version")"
     actual_archive="$(git_archive_sha256 "$clone_dir" "$prefix" || echo "")"
@@ -608,6 +666,7 @@ fetch_eidolon() {
     ref="v$version"
   fi
 
+  name="$(release_member_name "$name" "$version")" || return 1
   local clone_dir="$CACHE_DIR/${name}@${version}"
   if [[ ! -d "$clone_dir/.git" ]]; then
     say "Fetching $name@$version from github.com/$repo"
@@ -2273,7 +2332,7 @@ collect_member_upgrade_rows() {
     name="$(echo "$mline" | jq -r '.name')"
     constraint="$(echo "$mline" | jq -r '.version')"
     if [[ -n "$target_canon" ]]; then
-      if ! printf '%s\n' "$target_canon" | grep -Fxq "$name"; then
+      if ! printf '%s\n' "$target_canon" | grep -Fxq "$(canonical_member "$name")"; then
         continue
       fi
     fi
