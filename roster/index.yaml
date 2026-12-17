@@ -7,7 +7,7 @@
 # Versioning: bump `registry_version` on any breaking change to this file's shape.
 
 registry_version: "1.1"
-updated_at: "2026-12-09T00:53:26Z"
+updated_at: "2026-12-17T00:02:12Z"
 eiis_required: "3.0.0"
 integrity:
   enforcement: strict # all shipped Eidolons publish release metadata; mismatches are fatal
@@ -28,10 +28,20 @@ eidolons:
       repo: Rynaro/Locke
       default_ref: main
     versions:
-      latest: "1.14.0"
+      latest: "1.15.0"
       pins:
-        stable: "1.14.0"
+        stable: "1.15.0"
       releases:
+        1.15.0:
+          tag: v1.15.0
+          commit: b066653b0d21935b09d225953ac94ccf35b447fd
+          tree: b2292714a37cab9316025391409c61f7ecea203f
+          archive_sha256: af8f15e50cdf7f4c7b3497e486b155aef2a7796db6d70820d7a6344e54dfc6c7
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Locke
         1.3.0:
           tag: v1.3.0
           commit: 7d9f3acf1f5f40684b9735bee467eb76027319d3
@@ -297,10 +307,20 @@ eidolons:
       repo: Rynaro/Ramza
       default_ref: main
     versions:
-      latest: "1.1.0"
+      latest: "1.2.0"
       pins:
-        stable: "1.1.0"
+        stable: "1.2.0"
       releases:
+        1.2.0:
+          tag: v1.2.0
+          commit: 616868641f0b758f0989b330fd2a995080559f2b
+          tree: bc04136280fb39a4ad5da4f126b4002c3723336b
+          archive_sha256: f8be7129bd70adea3fc3b0a475f3ffe0fa2a575811f8ed1344490ed4332b04af
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Ramza
         1.0.0:
           tag: v1.0.0
           commit: fd7dd0dd3ec5cf8eff386ff8f6e7cfbf18daf461
@@ -364,10 +384,20 @@ eidolons:
       repo: Rynaro/Vivi
       default_ref: main
     versions:
-      latest: "1.4.0"
+      latest: "1.5.0"
       pins:
-        stable: "1.4.0"
+        stable: "1.5.0"
       releases:
+        1.5.0:
+          tag: v1.5.0
+          commit: 9c234d489cd2edf9701255094fa090487febfd9b
+          tree: 4688a68c764c8e820d874e9b92384b472bcb4ffa
+          archive_sha256: 17242dc0a25337ccec79f39a3549a06996e93968921bedea4fb08defb7e584dd
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Vivi
         1.0.0:
           tag: v1.0.0
           commit: a355f17561200cc9aa1a224a7343903d8ae3d285
@@ -465,10 +495,20 @@ eidolons:
       repo: Rynaro/Orran
       default_ref: main
     versions:
-      latest: "1.11.0"
+      latest: "1.12.0"
       pins:
-        stable: "1.11.0"
+        stable: "1.12.0"
       releases:
+        1.12.0:
+          tag: v1.12.0
+          commit: 66240a69e447a2db91e3475ee43361f0ea609aa7
+          tree: 0564f90cf0d42fdf22078d4500615e90a5e9cfdf
+          archive_sha256: cfb06e2d41dd7cc276784fa76e5feba8e61b5aea2a49ef8efde93536e6958a2d
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Orran
         1.1.5:
           tag: v1.1.5
           commit: f426b952f5c63927c9c6529ed616b9ddfb729932
@@ -685,10 +725,20 @@ eidolons:
       repo: Rynaro/Ignis
       default_ref: main
     versions:
-      latest: "1.11.0"
+      latest: "1.12.0"
       pins:
-        stable: "1.11.0"
+        stable: "1.12.0"
       releases:
+        1.12.0:
+          tag: v1.12.0
+          commit: 77ee178859b9be301807853274b7dba51cb886a8
+          tree: bc83878f2fa98fee4a282d4a54448d7e425734ec
+          archive_sha256: dc7906d0ec617e55af511c7d540269ab62f67a7bb2f8323388ea39410a592f32
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Ignis
         1.2.1:
           tag: v1.2.1
           commit: bcd2720a5cc2d42e86c1d3738fa627d1fad28ce9
@@ -892,10 +942,20 @@ eidolons:
       repo: Rynaro/Nashu
       default_ref: main
     versions:
-      latest: "1.9.0"
+      latest: "1.10.0"
       pins:
-        stable: "1.9.0"
+        stable: "1.10.0"
       releases:
+        1.10.0:
+          tag: v1.10.0
+          commit: 0d688a274aae796682de3f07b3b55478f9284c14
+          tree: 14e66ad8e0d24fb1159add028b05da4db9cb7bc1
+          archive_sha256: c3a011b7eb48f75531ec1f71f020d22d1efa7bb1bc03de69b3db13a99e31162a
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Nashu
         1.0.3:
           tag: v1.0.3
           commit: fa1c4d0cec5ad53065e0334ec9e1e733d9dab4c7
@@ -1353,10 +1413,20 @@ eidolons:
       repo: Rynaro/Kupo
       default_ref: main
     versions:
-      latest: "1.4.0"
+      latest: "1.5.0"
       pins:
-        stable: "1.4.0"
+        stable: "1.5.0"
       releases: # Roster Intake populates each release's attested metadata; in_construction skips strict CI conformance only
+        1.5.0:
+          tag: v1.5.0
+          commit: 723e4ad8328aa1ff477048a6065ed4ac3b95e8b8
+          tree: b02a0133f1d2eee8af1fd105bf6a214df340e1a3
+          archive_sha256: deb8678f8acf79d3cc26c183a8dddc51e0664f607459507a764d1d2a0717500a
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Kupo
         0.1.0:
           tag: v0.1.0
           commit: 1cad991e35ff793f5f3ba89a71b3bd72601a2666
@@ -1462,10 +1532,20 @@ eidolons:
       repo: Rynaro/Gilgamesh
       default_ref: main
     versions:
-      latest: "1.1.0"
+      latest: "1.2.0"
       pins:
-        stable: "1.1.0"
+        stable: "1.2.0"
       releases:
+        1.2.0:
+          tag: v1.2.0
+          commit: b57e405288c579a1a6fce049cf46297169549a61
+          tree: d0fb81432d250e6d58b0222e76492de46c5b35f5
+          archive_sha256: b945a8f9a9174112d3bc77d460235a24b503eca237a622d0da05c40b58994376
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Gilgamesh
         0.2.0:
           tag: v0.2.0
           commit: 1e75254b4dd0303f02015177c2439f04c6f566ce

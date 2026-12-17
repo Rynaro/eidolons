@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.5.0] — 2026-12-16 — Four new member names
+
+### Changed
+
+- New installations use Locke (`locke`), Orran (`orran`), Ignis (`ignis`) and Nashu (`nashu`). ATLAS, IDG, FORGE and VIGIL remain valid ways to address the same members and remain the names of their methodologies.
+- Existing exact pins keep their original packages and release evidence. The [migration guide](MIGRATION.md#four-member-names) explains how to keep an older catalogue or move an installation with its model settings, tools and permissions intact.
+- The catalogue includes Junction 0.4.1, Crystalium 2.5.2 and Tonberry 0.5.4 for compatibility with both sets of names.
+
 ## [5.4.0] — 2026-12-16 — Member name compatibility
 
 ### Added
