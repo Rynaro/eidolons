@@ -92,7 +92,7 @@ revision of the table needs. The table is revisable only through ESL.
 
 **Lateral signals** (orchestrator-evaluated, not the kernel — they need chain
 context): repeat-failure ≥ 3 on one step → the `failed-attempt-recovery` chain
-(VIGIL) with a **fresh** context, not a compacted one; independent subtask →
+(Nashu) with a **fresh** context, not a compacted one; independent subtask →
 subagent isolation (existing TRANCE/Kupo dispatch).
 
 ---

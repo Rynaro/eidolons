@@ -7,16 +7,16 @@
 # Versioning: bump `registry_version` on any breaking change to this file's shape.
 
 registry_version: "1.1"
-updated_at: "2026-12-09T00:53:26Z"
+updated_at: "2026-12-17T00:02:12Z"
 eiis_required: "3.0.0"
 integrity:
   enforcement: strict # all shipped Eidolons publish release metadata; mismatches are fatal
 # ─── Roster ────────────────────────────────────────────────────────────────────
 eidolons:
-  - name: atlas
-    display_name: ATLAS
+  - name: locke
+    display_name: Locke
     capability_class: scout
-    aliases: [locke]
+    aliases: [atlas]
     status: shipped
     methodology:
       name: ATLAS
@@ -25,13 +25,23 @@ eidolons:
       summary: "Read-only codebase intelligence. Structural mapping, bounded probes, evidence-anchored findings."
     source:
       type: github
-      repo: Rynaro/ATLAS
+      repo: Rynaro/Locke
       default_ref: main
     versions:
-      latest: "1.14.0"
+      latest: "1.15.0"
       pins:
-        stable: "1.14.0"
+        stable: "1.15.0"
       releases:
+        1.15.0:
+          tag: v1.15.0
+          commit: b066653b0d21935b09d225953ac94ccf35b447fd
+          tree: b2292714a37cab9316025391409c61f7ecea203f
+          archive_sha256: af8f15e50cdf7f4c7b3497e486b155aef2a7796db6d70820d7a6344e54dfc6c7
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Locke
         1.3.0:
           tag: v1.3.0
           commit: 7d9f3acf1f5f40684b9735bee467eb76027319d3
@@ -263,12 +273,12 @@ eidolons:
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
-      target_default: "./.eidolons/atlas"
+      target_default: "./.eidolons/locke"
       standalone: true
     handoffs:
       upstream: []
-      downstream: [ramza, vivi, idg]
-      lateral: [forge, vigil]
+      downstream: [ramza, vivi, orran]
+      lateral: [ignis, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -297,10 +307,20 @@ eidolons:
       repo: Rynaro/Ramza
       default_ref: main
     versions:
-      latest: "1.1.0"
+      latest: "1.2.0"
       pins:
-        stable: "1.1.0"
+        stable: "1.2.0"
       releases:
+        1.2.0:
+          tag: v1.2.0
+          commit: 616868641f0b758f0989b330fd2a995080559f2b
+          tree: bc04136280fb39a4ad5da4f126b4002c3723336b
+          archive_sha256: f8be7129bd70adea3fc3b0a475f3ffe0fa2a575811f8ed1344490ed4332b04af
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Ramza
         1.0.0:
           tag: v1.0.0
           commit: fd7dd0dd3ec5cf8eff386ff8f6e7cfbf18daf461
@@ -332,9 +352,9 @@ eidolons:
       target_default: "./.eidolons/ramza"
       standalone: true
     handoffs:
-      upstream: [atlas]
-      downstream: [vivi, idg]
-      lateral: [forge, vigil]
+      upstream: [locke]
+      downstream: [vivi, orran]
+      lateral: [ignis, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -364,10 +384,20 @@ eidolons:
       repo: Rynaro/Vivi
       default_ref: main
     versions:
-      latest: "1.4.0"
+      latest: "1.5.0"
       pins:
-        stable: "1.4.0"
+        stable: "1.5.0"
       releases:
+        1.5.0:
+          tag: v1.5.0
+          commit: 9c234d489cd2edf9701255094fa090487febfd9b
+          tree: 4688a68c764c8e820d874e9b92384b472bcb4ffa
+          archive_sha256: 17242dc0a25337ccec79f39a3549a06996e93968921bedea4fb08defb7e584dd
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Vivi
         1.0.0:
           tag: v1.0.0
           commit: a355f17561200cc9aa1a224a7343903d8ae3d285
@@ -435,9 +465,9 @@ eidolons:
       target_default: "./.eidolons/vivi"
       standalone: true
     handoffs:
-      upstream: [atlas, ramza]
-      downstream: [idg]
-      lateral: [forge, vigil]
+      upstream: [locke, ramza]
+      downstream: [orran]
+      lateral: [ignis, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -451,8 +481,8 @@ eidolons:
     references:
       - "DESIGN-RATIONALE.md (succession decisions D1-D7)"
       - ".spectra/research/apivr-overhaul-digest.md"
-  - name: idg
-    display_name: IDG
+  - name: orran
+    display_name: Orran
     capability_class: scriber
     status: shipped
     methodology:
@@ -462,13 +492,23 @@ eidolons:
       summary: "Documentation synthesis. Structured markers, CHT verification, provenance-first."
     source:
       type: github
-      repo: Rynaro/IDG
+      repo: Rynaro/Orran
       default_ref: main
     versions:
-      latest: "1.11.0"
+      latest: "1.12.0"
       pins:
-        stable: "1.11.0"
+        stable: "1.12.0"
       releases:
+        1.12.0:
+          tag: v1.12.0
+          commit: 66240a69e447a2db91e3475ee43361f0ea609aa7
+          tree: 0564f90cf0d42fdf22078d4500615e90a5e9cfdf
+          archive_sha256: cfb06e2d41dd7cc276784fa76e5feba8e61b5aea2a49ef8efde93536e6958a2d
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Orran
         1.1.5:
           tag: v1.1.5
           commit: f426b952f5c63927c9c6529ed616b9ddfb729932
@@ -650,12 +690,12 @@ eidolons:
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
-      target_default: "./.eidolons/idg"
+      target_default: "./.eidolons/orran"
       standalone: true
     handoffs:
-      upstream: [vivi, ramza, atlas]
+      upstream: [vivi, ramza, locke]
       downstream: []
-      lateral: [forge, vigil]
+      lateral: [ignis, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -669,11 +709,11 @@ eidolons:
     references:
       - "research/papers/docagent.md"
       - "research/papers/correctbench.md"
-    aliases: [orran, scribe]
-  - name: forge
-    display_name: FORGE
+    aliases: [idg, scribe]
+  - name: ignis
+    display_name: Ignis
     capability_class: reasoner
-    aliases: [ignis]
+    aliases: [forge]
     status: shipped
     methodology:
       name: FORGE
@@ -682,13 +722,23 @@ eidolons:
       summary: "Deep reasoning for ambiguity, trade-offs, counterfactuals, novel problems."
     source:
       type: github
-      repo: Rynaro/FORGE
+      repo: Rynaro/Ignis
       default_ref: main
     versions:
-      latest: "1.11.0"
+      latest: "1.12.0"
       pins:
-        stable: "1.11.0"
+        stable: "1.12.0"
       releases:
+        1.12.0:
+          tag: v1.12.0
+          commit: 77ee178859b9be301807853274b7dba51cb886a8
+          tree: bc83878f2fa98fee4a282d4a54448d7e425734ec
+          archive_sha256: dc7906d0ec617e55af511c7d540269ab62f67a7bb2f8323388ea39410a592f32
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Ignis
         1.2.1:
           tag: v1.2.1
           commit: bcd2720a5cc2d42e86c1d3738fa627d1fad28ce9
@@ -860,12 +910,12 @@ eidolons:
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
-      target_default: "./.eidolons/forge"
+      target_default: "./.eidolons/ignis"
       standalone: true
     handoffs:
       upstream: [] # lateral consultant — called by any member
       downstream: []
-      lateral: [atlas, ramza, vivi, idg, vigil]
+      lateral: [locke, ramza, vivi, orran, nashu]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -877,10 +927,10 @@ eidolons:
       writes_repo: false
       persists: []
     references: []
-  - name: vigil
-    display_name: VIGIL
+  - name: nashu
+    display_name: Nashu
     capability_class: debugger
-    aliases: [nashu]
+    aliases: [vigil]
     status: shipped
     methodology:
       name: VIGIL
@@ -889,13 +939,23 @@ eidolons:
       summary: "Forensic root-cause attribution. Reproduction-gated, counterfactual-verified, dependency-graph-ranked."
     source:
       type: github
-      repo: Rynaro/VIGIL
+      repo: Rynaro/Nashu
       default_ref: main
     versions:
-      latest: "1.9.0"
+      latest: "1.10.0"
       pins:
-        stable: "1.9.0"
+        stable: "1.10.0"
       releases:
+        1.10.0:
+          tag: v1.10.0
+          commit: 0d688a274aae796682de3f07b3b55478f9284c14
+          tree: 14e66ad8e0d24fb1159add028b05da4db9cb7bc1
+          archive_sha256: c3a011b7eb48f75531ec1f71f020d22d1efa7bb1bc03de69b3db13a99e31162a
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Nashu
         1.0.3:
           tag: v1.0.3
           commit: fa1c4d0cec5ad53065e0334ec9e1e733d9dab4c7
@@ -1077,12 +1137,12 @@ eidolons:
             github_attestation: true
             workflow: .github/workflows/release.yml
     install:
-      target_default: "./.eidolons/vigil"
+      target_default: "./.eidolons/nashu"
       standalone: true
     handoffs:
       upstream: [] # lateral specialist — invoked via coder escalation (Vivi), user, or orchestrator
       downstream: []
-      lateral: [atlas, ramza, vivi, idg, forge]
+      lateral: [locke, ramza, vivi, orran, ignis]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -1118,10 +1178,19 @@ eidolons:
       # nexus eidolon-release-template.yml. See .github/workflows/roster-intake.yml.
       signer_workflow: .github/workflows/release.yml
     versions:
-      latest: "2.5.1"
+      latest: "2.5.2"
       pins:
-        stable: "2.5.1"
+        stable: "2.5.2"
       releases:
+        2.5.2:
+          tag: v2.5.2
+          commit: 3da602706eb7683f14d5ee4ff058f143983a5436
+          tree: 1bb923b2b98ecc5efbfef40adab5e00b9bb7765e
+          archive_sha256: 0c3fbe271ff1ae79b7eb85ecc67a436af9cbb3aed2a93ef7cd23bff09ec5c4e9
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
         2.5.1:
           tag: v2.5.1
           commit: 775123fec4a7c1be627a6f638fbb845a49a80283
@@ -1325,8 +1394,8 @@ eidolons:
     handoffs:
       # Bidirectional shared substrate: every roster Eidolon both writes handoff
       # artifacts into CRYSTALIUM and recalls them from it.
-      upstream: [atlas, ramza, vivi, idg, forge, vigil]
-      downstream: [atlas, ramza, vivi, idg, forge, vigil]
+      upstream: [locke, ramza, vivi, orran, ignis, nashu]
+      downstream: [locke, ramza, vivi, orran, ignis, nashu]
     working_set_tokens:
       entry: 944
       target: 3500
@@ -1344,10 +1413,20 @@ eidolons:
       repo: Rynaro/Kupo
       default_ref: main
     versions:
-      latest: "1.4.0"
+      latest: "1.5.0"
       pins:
-        stable: "1.4.0"
+        stable: "1.5.0"
       releases: # Roster Intake populates each release's attested metadata; in_construction skips strict CI conformance only
+        1.5.0:
+          tag: v1.5.0
+          commit: 723e4ad8328aa1ff477048a6065ed4ac3b95e8b8
+          tree: b02a0133f1d2eee8af1fd105bf6a214df340e1a3
+          archive_sha256: deb8678f8acf79d3cc26c183a8dddc51e0664f607459507a764d1d2a0717500a
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Kupo
         0.1.0:
           tag: v0.1.0
           commit: 1cad991e35ff793f5f3ba89a71b3bd72601a2666
@@ -1424,7 +1503,7 @@ eidolons:
       target_default: "./.eidolons/kupo"
       standalone: true
     handoffs:
-      upstream: [ramza, vigil, forge, vivi, atlas] # the Eidolons that may FLAG a micro-task for the orchestrator to dispatch (orchestrator-brokered; no subagent spawn)
+      upstream: [ramza, nashu, ignis, vivi, locke] # the Eidolons that may FLAG a micro-task for the orchestrator to dispatch (orchestrator-brokered; no subagent spawn)
       downstream: [] # pure worker — replies only to the orchestrator that dispatched it
       lateral: []
     comm:
@@ -1453,10 +1532,20 @@ eidolons:
       repo: Rynaro/Gilgamesh
       default_ref: main
     versions:
-      latest: "1.1.0"
+      latest: "1.2.0"
       pins:
-        stable: "1.1.0"
+        stable: "1.2.0"
       releases:
+        1.2.0:
+          tag: v1.2.0
+          commit: b57e405288c579a1a6fce049cf46297169549a61
+          tree: d0fb81432d250e6d58b0222e76492de46c5b35f5
+          archive_sha256: b945a8f9a9174112d3bc77d460235a24b503eca237a622d0da05c40b58994376
+          manifest_sha256: null
+          provenance:
+            github_attestation: true
+            workflow: .github/workflows/release.yml
+            source_repo: Rynaro/Gilgamesh
         0.2.0:
           tag: v0.2.0
           commit: 1e75254b4dd0303f02015177c2439f04c6f566ce
@@ -1499,7 +1588,7 @@ eidolons:
     handoffs:
       upstream: [orchestrator] # inbound typed mission-contract only (R-006)
       downstream: [] # worker-never-router — delegation is PROPOSEd upward, never dispatched (HC8, R-007)
-      lateral: [forge]
+      lateral: [ignis]
     comm:
       envelope_version: "2.0"
     working_set_tokens:
@@ -2188,22 +2277,22 @@ nexus:
 presets:
   minimal:
     description: "Solo scout. For read-only exploration of unfamiliar codebases."
-    members: [atlas]
+    members: [locke]
   pipeline:
     description: "Full pipeline. Scout → Plan → Build → Chronicle."
-    members: [atlas, ramza, vivi, idg]
+    members: [locke, ramza, vivi, orran]
   plan-and-build:
     description: "Skip scouting and documentation. Plan and implement only."
     members: [ramza, vivi]
   full:
-    description: "The default crew — pipeline plus lateral specialists (FORGE, VIGIL), the Kupo executor, and the Gilgamesh fallthrough generalist."
-    members: [atlas, ramza, vivi, idg, forge, vigil, kupo, gilgamesh]
+    description: "The default crew — pipeline plus lateral specialists (Ignis, Nashu), the Kupo executor, and the Gilgamesh fallthrough generalist."
+    members: [locke, ramza, vivi, orran, ignis, nashu, kupo, gilgamesh]
   research:
     description: "Scout + chronicle. For understanding and documenting, not changing."
-    members: [atlas, idg]
+    members: [locke, orran]
   diagnostics:
     description: "Debug-focused bundle. Implementation + forensic attribution."
-    members: [vivi, vigil, forge]
+    members: [vivi, nashu, ignis]
   errands:
     description: "Pipeline plus the low-effort executor — delegate quick localized micro-tasks to Kupo (in_construction until eval-gated)."
-    members: [atlas, ramza, vivi, kupo]
+    members: [locke, ramza, vivi, kupo]

@@ -71,10 +71,10 @@ load helpers
   [[ "$output" == *"╔"* ]]
   [[ "$output" == *"╠"* ]]
   [[ "$output" == *"╚"* ]]
-  # The sigil at art/eidolons/atlas.txt contains paired focal eyes "◉".
+  # The sigil at art/eidolons/locke.txt contains paired focal eyes "◉".
   [[ "$output" == *"◉"* ]]
   # Card title still surfaces the eidolon's display name.
-  [[ "$output" =~ ATLAS ]]
+  [[ "$output" =~ Locke ]]
 }
 
 @test "ui: ui_card falls back to text dump in plain mode" {
@@ -86,6 +86,7 @@ load helpers
   [ "$status" -eq 0 ]
   # No box drawing — just the legacy key/value layout.
   [[ "$output" != *"╔"* ]]
+  [[ "$output" =~ Locke ]]
   [[ "$output" =~ ATLAS ]]
   [[ "$output" =~ Methodology: ]]
   [[ "$output" =~ Handoffs: ]]
@@ -93,7 +94,7 @@ load helpers
 }
 
 @test "ui: every roster eidolon has a sigil file" {
-  for n in atlas ramza vivi idg forge vigil; do
+  for n in locke ramza vivi orran ignis nashu; do
     [ -f "$EIDOLONS_ROOT/art/eidolons/$n.txt" ] || {
       echo "missing sigil: $n" >&2
       false

@@ -28,13 +28,13 @@ mcps:
     description: "Stdio MCP server exposing structural codebase intelligence (graph + symbol index)."
     use_cases:
       - "Cross-language symbol search inside an MCP-capable host."
-      - "ATLAS subagent's per-project codegraph backend."
-    related_eidolons: [atlas]
-    grants_to_eidolons: [atlas, kupo, vivi]
+      - "Locke subagent's per-project codegraph backend."
+    related_eidolons: [locke]
+    grants_to_eidolons: [locke, kupo, vivi]
     exposes_tools:
       # Tool namespace is HYPHEN (mcp__atlas-aci__*) — it derives from the .mcp.json
       # server key "atlas-aci"; the host (Claude Code) exposes tools verbatim as
-      # mcp__atlas-aci__<tool>. ATLAS's commands/aci.sh already emits the hyphen form;
+      # mcp__atlas-aci__<tool>. Locke's commands/aci.sh already emits the hyphen form;
       # the generic grant driver injects THIS glob, so it must match the real tools or
       # the grant is inert (the underscore form mcp__atlas_aci__* matched nothing).
       glob: "mcp__atlas-aci__*"
@@ -128,7 +128,7 @@ mcps:
     exposes_tools:
       glob: "mcp__junction__*"
       list:
-        # Pinned Junction v0.4.0 registry names normalised for MCP hosts.
+        # Pinned Junction v0.4.1 registry names normalised for MCP hosts.
         # plan_from_prompt is retained as non-executable metadata only: it is a
         # permanent stub and must never be selected for planning.
         - mcp__junction__harness_inject
@@ -153,10 +153,14 @@ mcps:
       repo: "Rynaro/Junction"
       install_url: "https://raw.githubusercontent.com/Rynaro/Junction/main/install.sh"
     versions:
-      latest: "0.4.0"
+      latest: "0.4.1"
       pins:
-        stable: "0.4.0"
+        stable: "0.4.1"
       releases:
+        "0.4.1":
+          # Accept both generations of member names with the same permissions.
+          archive_sha256: ""
+          released_at: "2026-12-16T23:33:08Z"
         "0.4.0":
           # harness.inject implemented (ISE gates: S-1 shape, S-2 authorization,
           # S-3 high-trust); trace root migrated to ECL §5 (.eidolons/.trace/),
@@ -207,10 +211,14 @@ mcps:
       type: ghcr
       image: "ghcr.io/rynaro/crystalium"
     versions:
-      latest: "2.5.1"
+      latest: "2.5.2"
       pins:
-        stable: "2.5.1"
+        stable: "2.5.2"
       releases:
+        "2.5.2":
+          # Accept both generations of member names with the same permissions.
+          digest: "sha256:325934e59e4292d16569286426de3b05a44d0b2379651448dab7cb1b406b2566"
+          released_at: "2026-12-16T23:34:22Z"
         "2.5.1":
           digest: "sha256:bf0fe1b80b86d7499db3c49a05f36daacfb1eaae27aab90bbbf5d7f2a0a6feeb"
           released_at: "2026-12-09T00:53:26Z"
@@ -412,8 +420,8 @@ mcps:
       - "Drive the lifecycle: propose -> right_size -> transition -> verify -> drift_check -> archive."
       - "Mechanical conformance (C1-C6 MUST + C7 EARS advisory); maker != checker + drift-before-archive enforced."
       - "Project-scope escalation assessment (advisory -> block for bigger projects)."
-    related_eidolons: [ramza, vivi, kupo, vigil, idg]
-    grants_to_eidolons: [vivi, kupo, vigil, idg]
+    related_eidolons: [ramza, vivi, kupo, nashu, orran]
+    grants_to_eidolons: [vivi, kupo, nashu, orran]
     wiring_mode: allowlist
     exposes_tools:
       glob: "mcp__tonberry__*"
@@ -433,10 +441,14 @@ mcps:
       type: ghcr
       image: "ghcr.io/rynaro/tonberry"
     versions:
-      latest: "0.5.3"
+      latest: "0.5.4"
       pins:
-        stable: "0.5.3"
+        stable: "0.5.4"
       releases:
+        "0.5.4":
+          # Accept both generations of member names with the same permissions.
+          digest: "sha256:e899e1c8bfb2715b9861df89e1e152b1f079404939d0281e845f47dbfedee413"
+          released_at: "2026-12-16T23:31:46Z"
         "0.5.3":
           # C2a failure-detail diagnostic for a non-canonical `stage` field
           # (tonberry#9); diagnostic-only, no tool/parity change.

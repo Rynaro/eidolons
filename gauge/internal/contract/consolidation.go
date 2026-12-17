@@ -54,7 +54,23 @@ const (
 
 // Required specialist IDs (ten roster specialists; CRYSTALIUM is inventoried separately).
 var RequiredSpecialists = []string{
-	"atlas", "ramza", "spectra", "vivi", "apivr", "idg", "forge", "vigil", "kupo", "gilgamesh",
+	"locke", "ramza", "spectra", "vivi", "apivr", "orran", "ignis", "nashu", "kupo", "gilgamesh",
+}
+
+// Compare inventory IDs only. V4-18 profile keys, producer IDs and the
+// original source and version evidence in each inventory stay unchanged.
+func inventoryID(id string) string {
+	switch id {
+	case "atlas":
+		return "locke"
+	case "idg":
+		return "orran"
+	case "forge":
+		return "ignis"
+	case "vigil":
+		return "nashu"
+	}
+	return id
 }
 
 // RequiredContracts are the four sibling contracts.
@@ -303,10 +319,11 @@ func (inv ConsolidationInventory) Validate() error {
 		if e := c.Validate(); e != nil {
 			return fmt.Errorf("component %s: %w", c.ID, e)
 		}
-		if seen[c.ID] {
+		id := inventoryID(c.ID)
+		if seen[id] {
 			return fmt.Errorf("duplicate component id %s", c.ID)
 		}
-		seen[c.ID] = true
+		seen[id] = true
 	}
 	if e := inv.requireCoverage(); e != nil {
 		return e
@@ -335,28 +352,30 @@ func validateDeferredSlices(deferred []string) error {
 
 func (inv ConsolidationInventory) requireCoverage() error {
 	for _, id := range RequiredSpecialists {
-		c, ok := inv.component(id)
+		c, ok := inv.Component(id)
 		if !ok || c.Kind != ComponentKindSpecialist {
 			return fmt.Errorf("missing specialist inventory for %s", id)
 		}
 	}
 	for _, id := range RequiredContracts {
-		c, ok := inv.component(id)
+		c, ok := inv.Component(id)
 		if !ok || c.Kind != ComponentKindContract {
 			return fmt.Errorf("missing contract inventory for %s", id)
 		}
 	}
 	for _, id := range RequiredSupportComponents {
-		if _, ok := inv.component(id); !ok {
+		if _, ok := inv.Component(id); !ok {
 			return fmt.Errorf("missing support inventory for %s", id)
 		}
 	}
 	return nil
 }
 
-func (inv ConsolidationInventory) component(id string) (ConsolidationComponent, bool) {
+// Component accepts either spelling and returns the original inventory entry.
+func (inv ConsolidationInventory) Component(id string) (ConsolidationComponent, bool) {
+	id = inventoryID(id)
 	for _, c := range inv.Components {
-		if c.ID == id {
+		if inventoryID(c.ID) == id {
 			return c, true
 		}
 	}

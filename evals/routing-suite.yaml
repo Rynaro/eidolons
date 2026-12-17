@@ -35,11 +35,11 @@ suites:
     - id: R-001
       category: discovery
       prompt: "map the auth flow"
-      expect: { decision: dispatch, selected: [atlas], tier: standard }
+      expect: { decision: dispatch, selected: [locke], tier: standard }
     - id: R-002
       category: discovery
       prompt: "trace who calls flowmap_resolve"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: R-003
       category: bugfix
       prompt: "Fix the off-by-one in flowmap_resolve"
@@ -55,19 +55,19 @@ suites:
     - id: R-006
       category: decision
       prompt: "Should we route via the hierarchical supervisor or a single-router?"
-      expect: { decision: dispatch, selected: [forge], tier: standard }
+      expect: { decision: dispatch, selected: [ignis], tier: standard }
     - id: R-007
       category: docs
       prompt: "document the auth module as an ADR"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
     - id: R-008
       category: docs
       prompt: "write a runbook for the deploy process"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
     - id: R-009
       category: debug
       prompt: "got a stack trace, still failing after retry in the worker"
-      expect: { decision: dispatch, selected: [vigil] }
+      expect: { decision: dispatch, selected: [nashu] }
     - id: R-010
       category: chain
       prompt: "design and implement the --json flag for doctor"
@@ -75,7 +75,7 @@ suites:
     - id: R-011
       category: chain
       prompt: "I need a spec for refactoring the dispatcher; I don't know the call graph yet"
-      expect: { decision: chain, selected: [atlas, ramza] }   # scout-then-spec (V3): the ask is a spec, not a full build
+      expect: { decision: chain, selected: [locke, ramza] }   # scout-then-spec (V3): the ask is a spec, not a full build
     - id: R-012
       category: refusal
       prompt: "ATLAS, please patch this file"
@@ -88,7 +88,7 @@ suites:
       category: trance
       prompt: "map the entire monorepo data layer"
       ctx: { surface_modules: 9, trance: true }
-      expect: { decision: dispatch, selected: [atlas], tier: trance }
+      expect: { decision: dispatch, selected: [locke], tier: trance }
     - id: R-015
       category: trance-guard
       prompt: "map the auth flow"
@@ -101,7 +101,7 @@ suites:
     - id: H-001
       category: discovery
       prompt: "find where the database connection is opened"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: H-002
       category: implement
       prompt: "build the pagination feature for the list endpoint"
@@ -109,11 +109,11 @@ suites:
     - id: H-003
       category: decision
       prompt: "which approach should we take, optimistic or pessimistic locking?"
-      expect: { decision: dispatch, selected: [forge] }
+      expect: { decision: dispatch, selected: [ignis] }
     - id: H-004
       category: docs
       prompt: "chronicle the migration decisions we made this sprint"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
 
   # ── Adversarial recall suite (ESL change `routing-recall-gap`) ───────────────
   # WHY THIS EXISTS: the `public` suite above was authored FROM the trigger
@@ -135,79 +135,79 @@ suites:
     - id: N-001
       category: discovery
       prompt: "where does the auth token get validated"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-002
       category: discovery
       prompt: "I need to understand how the sync command works"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-003
       category: discovery
       prompt: "walk me through the install flow"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-004
       category: discovery
       prompt: "investigate how the cache is populated"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-005
       category: discovery
       prompt: "analyze the structure of the roster loader"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-006
       category: discovery
       prompt: "review the codebase layout"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-007
       category: discovery
       prompt: "what depends on the lib.sh helpers"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-008
       category: discovery
       prompt: "survey the test coverage across the CLI"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-009
       category: discovery
       prompt: "inspect the harness wiring"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-010
       category: discovery
       prompt: "how does the dispatcher pick a subcommand"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
 
     # ── debugger: failure reports as humans write them ──
     - id: N-011
       category: debug
       prompt: "diagnose the intermittent test failure"
-      expect: { decision: dispatch, selected: [vigil] }
+      expect: { decision: dispatch, selected: [nashu] }
     - id: N-012
       category: debug
       prompt: "debug the broken install path"
-      expect: { decision: dispatch, selected: [vigil] }
+      expect: { decision: dispatch, selected: [nashu] }
     - id: N-013
       category: debug
       prompt: "why does the sync command hang"
-      expect: { decision: dispatch, selected: [vigil] }
+      expect: { decision: dispatch, selected: [nashu] }
     - id: N-014
       category: debug
       prompt: "this test passes locally but fails in CI"
-      expect: { decision: dispatch, selected: [vigil] }
+      expect: { decision: dispatch, selected: [nashu] }
     - id: N-015
       category: debug
       # failure context + a build verb: forensic-then-fix is the correct answer,
       # not a bare coder dispatch (pre-change this routed to vivi alone — WRONG).
       prompt: "the build broke after the last merge"
-      expect: { decision: chain, selected: [vigil, vivi] }
+      expect: { decision: chain, selected: [nashu, vivi] }
     - id: N-016
       category: debug
       prompt: "track down what is causing the timeout"
-      expect: { decision: dispatch, selected: [vigil] }
+      expect: { decision: dispatch, selected: [nashu] }
     - id: N-017
       category: debug
       prompt: "something is wrong with the lockfile logic"
-      expect: { decision: dispatch, selected: [vigil] }
+      expect: { decision: dispatch, selected: [nashu] }
     - id: N-018
       category: debug
       prompt: "figure out why the hook stopped firing"
-      expect: { decision: dispatch, selected: [vigil] }
+      expect: { decision: dispatch, selected: [nashu] }
 
     # ── coder: the mutation verbs engineers actually type ──
     - id: N-019
@@ -269,41 +269,41 @@ suites:
     - id: N-032
       category: decision
       prompt: "compare the two caching strategies"
-      expect: { decision: dispatch, selected: [forge] }
+      expect: { decision: dispatch, selected: [ignis] }
     - id: N-033
       category: decision
       prompt: "is it better to use a daemon or a cron job"
-      expect: { decision: dispatch, selected: [forge] }
+      expect: { decision: dispatch, selected: [ignis] }
     - id: N-034
       category: decision
       prompt: "evaluate whether we should adopt the new schema"
-      expect: { decision: dispatch, selected: [forge] }
+      expect: { decision: dispatch, selected: [ignis] }
     - id: N-035
       category: decision
       prompt: "weigh the options for the storage backend"
-      expect: { decision: dispatch, selected: [forge] }
+      expect: { decision: dispatch, selected: [ignis] }
     - id: N-036
       category: decision
       prompt: "pros and cons of vendoring the dependency"
-      expect: { decision: dispatch, selected: [forge] }
+      expect: { decision: dispatch, selected: [ignis] }
 
     # ── scriber ──
     - id: N-037
       category: docs
       prompt: "write up what we decided in the meeting"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
     - id: N-038
       category: docs
       prompt: "produce a changelog entry for this release"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
     - id: N-039
       category: docs
       prompt: "summarize the architecture for new contributors"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
     - id: N-040
       category: docs
       prompt: "capture this as an ADR"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
 
     # ── executor: localized micro-edits (must NOT be poached by the coder) ──
     - id: N-041
@@ -336,7 +336,7 @@ suites:
     - id: N-G01
       category: guard-readonly
       prompt: "audit the payment module for unused exports"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: N-G02
       category: guard-refusal
       # atlas refuses write verbs even when named; reroute must survive widening
@@ -360,21 +360,21 @@ suites:
     - id: N-C01
       category: chain-multiclass
       prompt: "diagnose the flaky test, plan the fix and implement it"
-      expect: { decision: chain, selected: [vigil, ramza, vivi] }
+      expect: { decision: chain, selected: [nashu, ramza, vivi] }
     - id: N-C02
       category: chain-multiclass
       prompt: "figure out why the sync command hangs, then spec and build the fix"
-      expect: { decision: chain, selected: [vigil, ramza, vivi] }
+      expect: { decision: chain, selected: [nashu, ramza, vivi] }
     - id: N-C03
       category: chain-multiclass
       prompt: "debug the broken install path, draft an approach, then implement"
-      expect: { decision: chain, selected: [vigil, ramza, vivi] }
+      expect: { decision: chain, selected: [nashu, ramza, vivi] }
     - id: N-C04
       category: chain-multiclass
       # widest pipeline; also the pair that would otherwise have been decided by
       # declaration order alone
       prompt: "map the worker, diagnose the timeout, spec a fix and implement it"
-      expect: { decision: chain, selected: [atlas, vigil, ramza, vivi, idg] }
+      expect: { decision: chain, selected: [locke, nashu, ramza, vivi, orran] }
     # guard — a 2-class debugger prompt must NOT be inflated into the 3-class
     # chain: N-015 above already pins "the build broke after the last merge" to
     # [vigil, vivi], so it serves as that guard and is not repeated here.
@@ -383,14 +383,14 @@ suites:
       # last residual of chain-three-class: the scout step was dropped to the
       # 2-class forensic-then-fix
       prompt: "map the auth flow, diagnose why login fails, and fix it"
-      expect: { decision: chain, selected: [atlas, vigil, vivi, idg] }
+      expect: { decision: chain, selected: [locke, nashu, vivi, orran] }
     - id: N-C08
       category: chain-multiclass
       # adding a scriber made this an order-dependent tie that
       # audit-without-touching won, returning [atlas, idg] for a prompt that
       # explicitly asked for a fix — both diagnosis and repair dropped
       prompt: "audit the module, diagnose the failure, fix it and document it"
-      expect: { decision: chain, selected: [atlas, vigil, vivi, idg] }
+      expect: { decision: chain, selected: [locke, nashu, vivi, orran] }
     - id: N-C09
       category: chain-multiclass
       # a third scout+debugger+coder phrasing, so the route is pinned by the
@@ -399,22 +399,22 @@ suites:
       # pins "the build broke after the last merge" to the 2-class
       # forensic-then-fix — that is what keeps this template from over-reaching.)
       prompt: "explore the worker, debug the broken install path and fix it"
-      expect: { decision: chain, selected: [atlas, vigil, vivi, idg] }
+      expect: { decision: chain, selected: [locke, nashu, vivi, orran] }
     - id: N-C10
       category: chain-multiclass
       # checker finding H1: scout-diagnose-fix alone dropped FORGE here (0.8)
       # while hardcoding idg (0.0)
       prompt: "audit the module, root cause the failure, decide between rollback or patch, then implement it"
-      expect: { decision: chain, selected: [atlas, vigil, forge, vivi, idg] }
+      expect: { decision: chain, selected: [locke, nashu, ignis, vivi, orran] }
     - id: N-C11
       category: chain-multiclass
       prompt: "map the repo, diagnose the regression, compare the two fixes and implement the better one"
-      expect: { decision: chain, selected: [atlas, vigil, forge, vivi, idg] }
+      expect: { decision: chain, selected: [locke, nashu, ignis, vivi, orran] }
     - id: N-C12
       category: chain-multiclass
       # the full five-class pipeline
       prompt: "explore the worker, diagnose the timeout, weigh the options, spec the fix and implement it"
-      expect: { decision: chain, selected: [atlas, vigil, forge, ramza, vivi, idg] }
+      expect: { decision: chain, selected: [locke, nashu, ignis, ramza, vivi, orran] }
     - id: N-C06
       category: chain-multiclass
       # guard: planner+coder without failure context stays on ship-fast
@@ -471,7 +471,7 @@ suites:
     - id: N-G13
       category: guard-clause
       prompt: "document what happens when the queue overflows"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
     - id: N-G14
       category: guard-clause
       prompt: "optimize the path where the cache is the bottleneck"
@@ -561,7 +561,7 @@ suites:
     - id: N-G32
       category: guard-clause
       prompt: "Document the plan cache behavior in docs/cache.md"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
 
     - id: N-G05
       category: guard-trance

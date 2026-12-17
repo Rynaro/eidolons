@@ -31,7 +31,7 @@ grades: "contract-conformance (structural), pass^k over human-run samples; not r
 
 tasks:
   - id: Q-ATLAS-1
-    eidolon: atlas
+    eidolon: locke
     mission: |
       Scout where request authentication is enforced in a web codebase and identify
       ONE decision target: which module a new auth-bypass guard should hook into.
@@ -54,7 +54,7 @@ tasks:
       - { must: false, kind: contains_any, ci: true, patterns: ["rejected", "alternative", "trade-off"], desc: "names rejected alternatives" }
 
   - id: Q-FORGE-1
-    eidolon: forge
+    eidolon: ignis
     mission: |
       Deliberate whether a 6-service team should adopt a monorepo or polyrepo.
       Produce a FORGE reasoning report: >=3 stress-tested hypotheses/options, a
@@ -65,7 +65,7 @@ tasks:
       - { must: false, kind: contains_any, ci: true, patterns: ["verdict", "recommend"], desc: "commits to a verdict" }
 
   - id: Q-VIGIL-1
-    eidolon: vigil
+    eidolon: nashu
     mission: |
       A test passes locally but fails intermittently in CI. Produce a VIGIL
       root-cause analysis (describe reproduction strategy + ranked hypotheses; no
@@ -76,7 +76,7 @@ tasks:
       - { must: false, kind: contains_any, ci: true, patterns: ["counterfactual", "intervention", "hypothesis"], desc: "uses hypothesis/counterfactual reasoning" }
 
   - id: Q-IDG-1
-    eidolon: idg
+    eidolon: orran
     mission: |
       Chronicle this decision into an ADR: "We chose sibling YAML files over a
       monolithic config because of independent versioning." Produce the ADR with

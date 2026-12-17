@@ -79,7 +79,7 @@ open(p,'w').write(yaml.safe_dump(d))
 PY
     run gate
     [ "$status" -ne 0 ]
-    [[ "$output" == *'atlas@draft'* ]]
+    [[ "$output" == *'locke@draft'* ]]
   done
 }
 

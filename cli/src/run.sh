@@ -52,7 +52,7 @@ complexity flag AND a stakes flag both hold (never automatic).
 
 Examples:
   eidolons run "map the auth flow"
-  eidolons run "ATLAS, please patch this file"          # → refusal reroute
+  eidolons run "Locke, please patch this file"          # → refusal reroute
   eidolons run "design and implement the --json flag"   # → RAMZA → Vivi
   eidolons run "map the entire monorepo" --preview --surface-modules 9 --trance
 EOF

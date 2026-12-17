@@ -244,7 +244,7 @@ fixture_vector() {
   run bash "$RUN_BIN" run --preview "map the call graph of the CLI dispatcher" --json
   [ "$status" -eq 0 ]
   [ "$(echo "$output" | jq -r '.decision')" = "dispatch" ]
-  [ "$(echo "$output" | jq -r '.selected[0]')" = "atlas" ]
+  [ "$(echo "$output" | jq -r '.selected[0]')" = "locke" ]
 }
 
 # ─── Full fixture sweep — every S1..S5 vector matches the frozen table ─────

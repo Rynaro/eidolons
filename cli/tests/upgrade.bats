@@ -23,13 +23,13 @@ load helpers
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  atlas_latest="$(yq -r '.eidolons[] | select(.name == "atlas") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  seed_manifest_with atlas="^$atlas_latest"
-  seed_lock_with_versions atlas="$atlas_latest"
+  locke_latest="$(yq -r '.eidolons[] | select(.name == "locke") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
+  seed_manifest_with locke="^$locke_latest"
+  seed_lock_with_versions locke="$locke_latest"
   run eidolons upgrade --check
   [ "$status" -eq 0 ]
   [[ "$output" =~ up-to-date ]]
-  [[ "$output" =~ atlas ]]
+  [[ "$output" =~ locke ]]
 }
 
 # T3
@@ -37,14 +37,14 @@ load helpers
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --check
   [ "$status" -eq 0 ]
   [[ "$output" =~ "upgrade available" ]]
   [[ "$output" =~ 1\.0\.0 ]]
-  atlas_latest="$(yq -r '.eidolons[] | select(.name == "atlas") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  [[ "$output" =~ $atlas_latest ]]
+  locke_latest="$(yq -r '.eidolons[] | select(.name == "locke") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
+  [[ "$output" =~ $locke_latest ]]
 }
 
 # T4
@@ -52,27 +52,16 @@ load helpers
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  # Override the roster's atlas latest to 2.0.0 by writing a custom roster
+  # Override the roster's locke latest to 2.0.0 by writing a custom roster
   # file and pointing EIDOLONS_NEXUS at the project so it picks ours up.
   mkdir -p custom-nexus/roster
   cp "$EIDOLONS_ROOT/roster/index.yaml" custom-nexus/roster/index.yaml
-  # rewrite atlas latest + pins.stable to 2.0.0
-  python3 - <<PYEOF
-import re,sys
-with open("custom-nexus/roster/index.yaml") as f:
-  s=f.read()
-# crude replace inside the atlas block
-def bump(m):
-  blk=m.group(0)
-  blk=re.sub(r'latest: "\d+\.\d+\.\d+"','latest: "2.0.0"',blk)
-  blk=re.sub(r'stable: "\d+\.\d+\.\d+"','stable: "2.0.0"',blk)
-  return blk
-s=re.sub(r'(- name: atlas[\s\S]*?references:)',bump,s)
-open("custom-nexus/roster/index.yaml","w").write(s)
-PYEOF
+  # rewrite locke latest + pins.stable to 2.0.0
+  yq -i '(.eidolons[] | select(.name == "locke")).versions |=
+    (.latest = "2.0.0" | .pins.stable = "2.0.0")' custom-nexus/roster/index.yaml
   export EIDOLONS_NEXUS="$PWD/custom-nexus"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --check
   [ "$status" -eq 0 ]
   [[ "$output" =~ pinned-out ]]
@@ -84,8 +73,8 @@ PYEOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  # No lockfile entry for atlas.
+  seed_manifest_with locke=^1.0.0
+  # No lockfile entry for locke.
   cat > eidolons.lock <<'EOF'
 generated_at: "2026-04-21T00:00:00Z"
 eidolons_cli_version: "1.0.0"
@@ -115,8 +104,8 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   # Capture stdout only (bats merges by default; use eval-bash to split).
   json_out="$(eidolons upgrade --check --json 2>/dev/null)"
   echo "$json_out" | jq -e '.nexus and .members and .summary' >/dev/null
@@ -130,12 +119,12 @@ v1.1.0"
   setup_fake_git_for_upgrade
   unset FAKE_LSREMOTE_TAGS
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --check
   [ "$status" -eq 0 ]
   [[ "$output" =~ unreachable ]] || [[ "$output" =~ unknown ]] || [[ "$output" =~ offline ]]
-  [[ "$output" =~ atlas ]]
+  [[ "$output" =~ locke ]]
 }
 
 # T9 — caret/tilde/exact constraint operators
@@ -143,8 +132,8 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --check
   [ "$status" -eq 0 ]
   # latest 1.2.2 with ^1.0.0 → upgrade available, not pinned-out.
@@ -157,8 +146,8 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   out1="$(eidolons upgrade --check 2>/dev/null)"
   out2="$(eidolons upgrade --check 2>/dev/null)"
   [ "$out1" = "$out2" ]
@@ -169,8 +158,8 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   json_out="$(eidolons upgrade --check --json 2>/dev/null)"
   echo "$json_out" | jq -e '
     .nexus.current.tag and .nexus.current.commit and .nexus.status and
@@ -182,18 +171,16 @@ v1.1.0"
   ' >/dev/null
 }
 
-# T12 — alias resolution (atlas has no alias by default; use idg→scribe)
+# T12 — historical alias resolves to the one current package.
 @test "upgrade --check: aliases resolve via roster_get" {
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
-  # Pass a known roster name (atlas) — alias plumbing reuses roster_get;
-  # passing atlas itself is the canonical positive path.
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --check atlas
   [ "$status" -eq 0 ]
-  [[ "$output" =~ atlas ]]
+  [[ "$output" =~ locke ]]
 }
 
 # ─── Mutating path (member upgrades) ─────────────────────────────────────
@@ -203,36 +190,36 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
   [ -f "$FAKE_INSTALL_LOG" ]
-  grep -q atlas "$FAKE_INSTALL_LOG"
+  grep -q locke "$FAKE_INSTALL_LOG"
 }
 
 @test "upgrade: Codex descriptor and lock retain explicit model and effort after reinstall" {
   setup_fake_git_for_upgrade
   export FAKE_INSTALL_REPLACE_DESCRIPTORS=true
   export FAKE_LSREMOTE_TAGS="v1.0.0" FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
   yq -i '.hosts.wire = ["codex"]' eidolons.yaml
-  seed_lock_with_versions atlas=1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
-  grep -q '^model = "gpt-6.2-sol"$' .codex/agents/atlas.toml
-  grep -q '^model_reasoning_effort = "medium"$' .codex/agents/atlas.toml
+  grep -q '^model = "gpt-6.2-sol"$' .codex/agents/locke.toml
+  grep -q '^model_reasoning_effort = "medium"$' .codex/agents/locke.toml
   grep -q '^default_subagent_model = "gpt-6-luna"$' .codex/config.toml
   grep -q '^default_subagent_reasoning_effort = "low"$' .codex/config.toml
-  [ "$(yq '.members[] | select(.name == "atlas") | .model.hosts.codex.reasoning_effort' eidolons.lock)" = "medium" ]
+  [ "$(yq '.members[] | select(.name == "locke") | .model.hosts.codex.reasoning_effort' eidolons.lock)" = "medium" ]
 }
 
 @test "upgrade: incompatible host profile fails before reinstall or lock rewrite" {
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0" FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
   yq -i '.hosts.wire = ["codex", "cursor"] | .models.profile = "cursor-native"' eidolons.yaml
-  seed_lock_with_versions atlas=1.0.0
+  seed_lock_with_versions locke=1.0.0
   local before
   before="$(cat eidolons.lock)"
   run eidolons upgrade --non-interactive --yes
@@ -246,14 +233,14 @@ v1.1.0"
 seed_stale_codex_models() {
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0" FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  local atlas_latest ramza_latest id
-  atlas_latest="$(yq -r '.eidolons[] | select(.name == "atlas") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
+  local locke_latest ramza_latest id
+  locke_latest="$(yq -r '.eidolons[] | select(.name == "locke") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
   ramza_latest="$(yq -r '.eidolons[] | select(.name == "ramza") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  seed_manifest_with atlas="^$atlas_latest" ramza="^$ramza_latest"
-  seed_lock_with_versions atlas="$atlas_latest" ramza="$ramza_latest"
+  seed_manifest_with locke="^$locke_latest" ramza="^$ramza_latest"
+  seed_lock_with_versions locke="$locke_latest" ramza="$ramza_latest"
   yq -i '.hosts.wire = ["codex"]' eidolons.yaml
   mkdir -p .codex/agents
-  for id in atlas ramza; do
+  for id in locke ramza; do
     cat > ".codex/agents/$id.toml" <<EOF
 # eidolons:managed model
 model = "gpt-5.6-terra"
@@ -268,12 +255,12 @@ EOF
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
   [ ! -f "$FAKE_INSTALL_LOG" ]
-  grep -q '^model = "gpt-6.2-sol"$' .codex/agents/atlas.toml
-  grep -q '^model_reasoning_effort = "medium"$' .codex/agents/atlas.toml
+  grep -q '^model = "gpt-6.2-sol"$' .codex/agents/locke.toml
+  grep -q '^model_reasoning_effort = "medium"$' .codex/agents/locke.toml
   grep -q '^model = "gpt-6.3-astra"$' .codex/agents/ramza.toml
   grep -q '^default_subagent_model = "gpt-6-luna"$' .codex/config.toml
-  [ "$(yq '.members[] | select(.name == "atlas") | .model.hosts.codex.effective_model' eidolons.lock)" = "gpt-6.2-sol" ]
-  [ "$(yq '.members[] | select(.name == "atlas") | .resolved' eidolons.lock)" = "github:Rynaro/ATLAS@test" ]
+  [ "$(yq '.members[] | select(.name == "locke") | .model.hosts.codex.effective_model' eidolons.lock)" = "gpt-6.2-sol" ]
+  [ "$(yq '.members[] | select(.name == "locke") | .resolved' eidolons.lock)" = "github:Rynaro/Locke@test" ]
   local before
   before="$(cat eidolons.lock)"
   run eidolons upgrade --non-interactive --yes
@@ -283,11 +270,11 @@ EOF
 
 @test "upgrade: targeted model refresh preserves other members and explicit model pins" {
   seed_stale_codex_models
-  yq -i '.models.members.atlas.model = "custom-model" | .models.members.atlas.reasoning_effort = "high"' eidolons.yaml
-  run eidolons upgrade atlas --non-interactive --yes
+  yq -i '.models.members.locke.model = "custom-model" | .models.members.locke.reasoning_effort = "high"' eidolons.yaml
+  run eidolons upgrade locke --non-interactive --yes
   [ "$status" -eq 0 ]
-  grep -q '^model = "custom-model"$' .codex/agents/atlas.toml
-  grep -q '^model_reasoning_effort = "high"$' .codex/agents/atlas.toml
+  grep -q '^model = "custom-model"$' .codex/agents/locke.toml
+  grep -q '^model_reasoning_effort = "high"$' .codex/agents/locke.toml
   grep -q '^model = "gpt-5.6-terra"$' .codex/agents/ramza.toml
   [ "$(yq '.members[] | select(.name == "ramza") | .model' eidolons.lock)" = "null" ]
 }
@@ -296,20 +283,20 @@ EOF
   seed_stale_codex_models
   local before_lock before_agent flag
   before_lock="$(cat eidolons.lock)"
-  before_agent="$(cat .codex/agents/atlas.toml)"
+  before_agent="$(cat .codex/agents/locke.toml)"
   for flag in --check --dry-run; do
     run eidolons upgrade "$flag" --non-interactive --yes
     [ "$status" -eq 0 ]
     [ "$(cat eidolons.lock)" = "$before_lock" ]
-    [ "$(cat .codex/agents/atlas.toml)" = "$before_agent" ]
+    [ "$(cat .codex/agents/locke.toml)" = "$before_agent" ]
     [ ! -f .codex/config.toml ]
   done
 }
 
 @test "upgrade: refreshes current members while another package upgrades" {
   seed_stale_codex_models
-  yq -i '(.members[] | select(.name == "atlas") | .version) = "1.0.0"' eidolons.lock
-  yq -i '(.members[] | select(.name == "atlas") | .version) = "^1.0.0"' eidolons.yaml
+  yq -i '(.members[] | select(.name == "locke") | .version) = "1.0.0"' eidolons.lock
+  yq -i '(.members[] | select(.name == "locke") | .version) = "^1.0.0"' eidolons.yaml
   export FAKE_INSTALL_REPLACE_DESCRIPTORS=true
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
@@ -320,11 +307,11 @@ EOF
 
 @test "upgrade: targeted package upgrade preserves unselected model provenance" {
   seed_stale_codex_models
-  yq -i '(.members[] | select(.name == "atlas") | .version) = "1.0.0" |
+  yq -i '(.members[] | select(.name == "locke") | .version) = "1.0.0" |
     (.members[] | select(.name == "ramza") | .model) = {"effective_model": "old-model", "profile": "custom"}' eidolons.lock
-  yq -i '(.members[] | select(.name == "atlas") | .version) = "^1.0.0"' eidolons.yaml
+  yq -i '(.members[] | select(.name == "locke") | .version) = "^1.0.0"' eidolons.yaml
   export FAKE_INSTALL_REPLACE_DESCRIPTORS=true
-  run eidolons upgrade atlas --non-interactive --yes
+  run eidolons upgrade locke --non-interactive --yes
   [ "$status" -eq 0 ]
   [ "$(yq '.members[] | select(.name == "ramza") | .model.effective_model' eidolons.lock)" = "old-model" ]
   [ "$(yq '.members[] | select(.name == "ramza") | .model.profile' eidolons.lock)" = "custom" ]
@@ -337,11 +324,11 @@ EOF
   mv unmanaged.toml .codex/agents/ramza.toml
   local before_lock before_agent
   before_lock="$(cat eidolons.lock)"
-  before_agent="$(cat .codex/agents/atlas.toml)"
+  before_agent="$(cat .codex/agents/locke.toml)"
   run eidolons upgrade --non-interactive --yes
   [ "$status" -ne 0 ]
   [ "$(cat eidolons.lock)" = "$before_lock" ]
-  [ "$(cat .codex/agents/atlas.toml)" = "$before_agent" ]
+  [ "$(cat .codex/agents/locke.toml)" = "$before_agent" ]
 }
 
 @test "upgrade: model refresh skips absent adapters and uninstalled members" {
@@ -350,7 +337,7 @@ EOF
   yq -i '.members += [{"name": "vivi", "version": "^1.0.0", "source": "github:Rynaro/Vivi"}]' eidolons.yaml
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
-  grep -q '^model = "gpt-6.2-sol"$' .codex/agents/atlas.toml
+  grep -q '^model = "gpt-6.2-sol"$' .codex/agents/locke.toml
   [ ! -f .codex/agents/ramza.toml ]
   [ "$(yq '.members[] | select(.name == "ramza") | .model' eidolons.lock)" = "null" ]
   [ "$(yq '.members | length' eidolons.lock)" -eq 2 ]
@@ -361,8 +348,8 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive
   [ "$status" -eq 2 ]
   [[ "$output" =~ "--yes" ]]
@@ -373,17 +360,17 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  # atlas stale (1.0.0 → roster latest); set ramza to its current latest so it's up-to-date.
+  # locke stale (1.0.0 → roster latest); set ramza to its current latest so it's up-to-date.
   ramza_latest="$(yq -r '.eidolons[] | select(.name == "ramza") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
-  seed_lock_with_versions atlas=1.0.0 ramza="$ramza_latest"
+  seed_manifest_with locke=^1.0.0 ramza=^1.0.0
+  seed_lock_with_versions locke=1.0.0 ramza="$ramza_latest"
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
-  # exactly one install: atlas
+  # exactly one install: locke
   [ -f "$FAKE_INSTALL_LOG" ]
   count="$(grep -c '^install ' "$FAKE_INSTALL_LOG" 2>/dev/null || echo 0)"
   [ "$count" -eq 1 ]
-  grep -q atlas "$FAKE_INSTALL_LOG"
+  grep -q locke "$FAKE_INSTALL_LOG"
   ! grep -q ramza "$FAKE_INSTALL_LOG"
 }
 
@@ -392,15 +379,15 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   # Pre-populate stale cache directory. Don't include .git so fetch_eidolon
   # would still re-clone; here we're testing the pre-emptive removal.
-  mkdir -p "$EIDOLONS_HOME/cache/atlas@1.0.0"
-  : > "$EIDOLONS_HOME/cache/atlas@1.0.0/marker"
+  mkdir -p "$EIDOLONS_HOME/cache/locke@1.0.0"
+  : > "$EIDOLONS_HOME/cache/locke@1.0.0/marker"
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
-  [ ! -f "$EIDOLONS_HOME/cache/atlas@1.0.0/marker" ]
+  [ ! -f "$EIDOLONS_HOME/cache/locke@1.0.0/marker" ]
 }
 
 # T17
@@ -408,12 +395,12 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
-  atlas_latest="$(yq -r '.eidolons[] | select(.name == "atlas") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  grep -qF "$atlas_latest" eidolons.lock
+  locke_latest="$(yq -r '.eidolons[] | select(.name == "locke") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
+  grep -qF "$locke_latest" eidolons.lock
 }
 
 # T18
@@ -421,9 +408,9 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  atlas_latest="$(yq -r '.eidolons[] | select(.name == "atlas") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas="$atlas_latest"
+  locke_latest="$(yq -r '.eidolons[] | select(.name == "locke") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke="$locke_latest"
   before="$(ls -l eidolons.lock | awk '{print $6, $7, $8}')"
   if stat -f %m eidolons.lock >/dev/null 2>&1; then
     before_mt="$(stat -f %m eidolons.lock)"
@@ -446,13 +433,13 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
-  seed_lock_with_versions atlas=1.0.0 ramza=1.0.0
-  run eidolons upgrade --non-interactive --yes atlas
+  seed_manifest_with locke=^1.0.0 ramza=^1.0.0
+  seed_lock_with_versions locke=1.0.0 ramza=1.0.0
+  run eidolons upgrade --non-interactive --yes locke
   [ "$status" -eq 0 ]
   count="$(grep -c '^install ' "$FAKE_INSTALL_LOG" 2>/dev/null || echo 0)"
   [ "$count" -eq 1 ]
-  grep -q atlas "$FAKE_INSTALL_LOG"
+  grep -q locke "$FAKE_INSTALL_LOG"
   ! grep -q ramza "$FAKE_INSTALL_LOG"
   # The lockfile should still record ramza.
   grep -q 'name: ramza' eidolons.lock
@@ -463,13 +450,13 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0 vivi=^1.0.0
-  seed_lock_with_versions atlas=1.0.0 ramza=1.0.0 vivi=1.0.0
-  run eidolons upgrade --non-interactive --yes atlas,ramza
+  seed_manifest_with locke=^1.0.0 ramza=^1.0.0 vivi=^1.0.0
+  seed_lock_with_versions locke=1.0.0 ramza=1.0.0 vivi=1.0.0
+  run eidolons upgrade --non-interactive --yes locke,ramza
   [ "$status" -eq 0 ]
   count="$(grep -c '^install ' "$FAKE_INSTALL_LOG" 2>/dev/null || echo 0)"
   [ "$count" -eq 2 ]
-  grep -q atlas "$FAKE_INSTALL_LOG"
+  grep -q locke "$FAKE_INSTALL_LOG"
   grep -q ramza "$FAKE_INSTALL_LOG"
   ! grep -q vivi "$FAKE_INSTALL_LOG"
 }
@@ -479,8 +466,8 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive --yes not-a-real-eidolon
   [ "$status" -eq 2 ]
   [[ "$output" =~ "not found" ]] || [[ "$output" =~ Try ]]
@@ -492,8 +479,8 @@ EOF
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
   export FAKE_CLONE_RESULT="fail"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 1 ]
   [[ "$output" =~ fail ]] || [[ "$output" =~ failed ]]
@@ -504,8 +491,8 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
   : > "$FAKE_INSTALL_LOG"
@@ -520,24 +507,14 @@ EOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  # Custom roster putting atlas at major 2.
+  # Custom roster putting locke at major 2.
   mkdir -p custom-nexus/roster
   cp "$EIDOLONS_ROOT/roster/index.yaml" custom-nexus/roster/index.yaml
-  python3 - <<PYEOF
-import re
-with open("custom-nexus/roster/index.yaml") as f:
-  s=f.read()
-def bump(m):
-  blk=m.group(0)
-  blk=re.sub(r'latest: "\d+\.\d+\.\d+"','latest: "2.0.0"',blk)
-  blk=re.sub(r'stable: "\d+\.\d+\.\d+"','stable: "2.0.0"',blk)
-  return blk
-s=re.sub(r'(- name: atlas[\s\S]*?references:)',bump,s)
-open("custom-nexus/roster/index.yaml","w").write(s)
-PYEOF
+  yq -i '(.eidolons[] | select(.name == "locke")).versions |=
+    (.latest = "2.0.0" | .pins.stable = "2.0.0")' custom-nexus/roster/index.yaml
   export EIDOLONS_NEXUS="$PWD/custom-nexus"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive --yes
   [ "$status" -eq 0 ]
   [[ "$output" =~ pinned-out ]]
@@ -549,8 +526,8 @@ PYEOF
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --non-interactive --yes --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" =~ "dry-run" ]]
@@ -611,12 +588,12 @@ v1.1.0"
   export FAKE_LSREMOTE_TAGS="v1.0.0
 v1.1.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --all --non-interactive --yes
   [ "$status" -eq 0 ]
   grep -q 'fetch ' "$FAKE_FETCH_LOG"
-  grep -q '^install atlas' "$FAKE_INSTALL_LOG"
+  grep -q '^install locke' "$FAKE_INSTALL_LOG"
 }
 
 # T31
@@ -626,8 +603,8 @@ v1.1.0"
 v1.1.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
   export FAKE_FETCH_RESULT="fail"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --all --non-interactive --yes
   [ "$status" -eq 1 ]
   ! grep -q '^install ' "$FAKE_INSTALL_LOG" 2>/dev/null
@@ -640,16 +617,16 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --project --non-interactive --yes
   [ "$status" -eq 0 ]
   [ -f "$FAKE_INSTALL_LOG" ]
   count="$(grep -c '^install ' "$FAKE_INSTALL_LOG" 2>/dev/null || echo 0)"
   [ "$count" -eq 1 ]
-  grep -q atlas "$FAKE_INSTALL_LOG"
-  atlas_latest="$(yq -r '.eidolons[] | select(.name == "atlas") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
-  grep -qF "$atlas_latest" eidolons.lock
+  grep -q locke "$FAKE_INSTALL_LOG"
+  locke_latest="$(yq -r '.eidolons[] | select(.name == "locke") | .versions.latest' "$EIDOLONS_ROOT/roster/index.yaml")"
+  grep -qF "$locke_latest" eidolons.lock
 }
 
 # T33
@@ -658,12 +635,12 @@ v1.1.0"
   export FAKE_LSREMOTE_TAGS="v1.0.0
 v1.1.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --system --project --non-interactive --yes
   [ "$status" -eq 0 ]
   grep -q 'fetch ' "$FAKE_FETCH_LOG"
-  grep -q '^install atlas' "$FAKE_INSTALL_LOG"
+  grep -q '^install locke' "$FAKE_INSTALL_LOG"
 }
 
 # T34
@@ -671,13 +648,13 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --check --system
   [ "$status" -eq 0 ]
   [[ "$output" =~ NEXUS ]]
   [[ ! "$output" =~ MEMBERS ]]
-  ! grep -q 'atlas' <<<"$output"
+  ! grep -q 'locke' <<<"$output"
 }
 
 # T35
@@ -686,8 +663,8 @@ v1.1.0"
   export FAKE_LSREMOTE_TAGS="v1.0.0
 v1.1.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0
-  seed_lock_with_versions atlas=1.0.0
+  seed_manifest_with locke=^1.0.0
+  seed_lock_with_versions locke=1.0.0
   run eidolons upgrade --check --project
   [ "$status" -eq 0 ]
   [[ "$output" =~ MEMBERS ]]
@@ -718,17 +695,17 @@ v1.1.0"
   setup_fake_git_for_upgrade
   export FAKE_LSREMOTE_TAGS="v1.0.0"
   export FAKE_NEXUS_HEAD_TAG="v1.0.0"
-  seed_manifest_with atlas=^1.0.0 ramza=^1.0.0
+  seed_manifest_with locke=^1.0.0 ramza=^1.0.0
   # Hand-craft a lockfile with realistic integrity fields on ramza.
   cat > eidolons.lock <<'EOF'
 generated_at: "2026-04-21T00:00:00Z"
 eidolons_cli_version: "1.0.0"
 nexus_commit: "test"
 members:
-  - name: atlas
+  - name: locke
     version: "1.0.0"
-    resolved: "github:Rynaro/ATLAS@test"
-    target: "./.eidolons/atlas"
+    resolved: "github:Rynaro/Locke@test"
+    target: "./.eidolons/locke"
     hosts_wired: ["claude-code"]
   - name: ramza
     version: "1.0.0"
@@ -741,8 +718,8 @@ members:
     target: "./.eidolons/ramza"
     hosts_wired: ["claude-code"]
 EOF
-  # Upgrade only atlas — ramza goes through emit_lock_fragment_carry.
-  run eidolons upgrade --non-interactive --yes atlas
+  # Upgrade only locke — ramza goes through emit_lock_fragment_carry.
+  run eidolons upgrade --non-interactive --yes locke
   [ "$status" -eq 0 ]
   grep -q 'name: ramza' eidolons.lock
   grep -q 'commit: "deadbeef0deadbeef0deadbeef0deadbeef0dead"' eidolons.lock

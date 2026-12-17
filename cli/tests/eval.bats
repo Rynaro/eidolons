@@ -128,11 +128,11 @@ suites:
     - id: D-1
       category: discovery
       prompt: "map a"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
     - id: D-1
       category: discovery
       prompt: "map b"
-      expect: { decision: dispatch, selected: [atlas] }
+      expect: { decision: dispatch, selected: [locke] }
 YML
   run eidolons eval routing --validate-suite --suite-file "$bad"
   [ "$status" -ne 0 ]
@@ -158,7 +158,7 @@ suites:
     - id: M-1
       category: bugfix
       prompt: "Fix the off-by-one bug"
-      expect: { decision: dispatch, selected: [idg] }
+      expect: { decision: dispatch, selected: [orran] }
 YML
   run eidolons eval routing --suite-file "$bad" --json
   [ "$status" -eq 0 ]

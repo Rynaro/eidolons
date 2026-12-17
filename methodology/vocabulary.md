@@ -20,7 +20,7 @@
 
 | Term | Meaning |
 |------|---------|
-| **Methodology** | The named phase cycle belonging to a specific Eidolon (ATLAS, RAMZA, Vivi, IDG) |
+| **Methodology** | The named phase cycle belonging to a specific Eidolon (e.g. Locke uses ATLAS, Orran uses IDG, Ignis uses FORGE and Nashu uses VIGIL) |
 | **Cycle** | The Eidolon's phase sequence (e.g. `A→T→L→A→S`) |
 | **Entry point** | The always-loaded `agent.md` with identity + cycle + rules (~900 tokens) |
 | **Skill** | On-demand Markdown with phase-specific methodology (`skills/<phase>/SKILL.md`) |
@@ -36,10 +36,10 @@
 | Term | Meaning |
 |------|---------|
 | **Handoff** | A structured artifact passed between Eidolons in a pipeline |
-| **Handoff contract** | The schema + content requirements for a specific handoff (e.g. ATLAS → RAMZA) |
-| **Pipeline** | The canonical left-to-right sequence: ATLAS → RAMZA → Vivi → IDG |
-| **Consultation** | Lateral handoff to FORGE for reasoning, not part of the linear pipeline |
-| **Partial-team deployment** | Installing a subset of members (e.g. just ATLAS + IDG) |
+| **Handoff contract** | The schema + content requirements for a specific handoff (e.g. Locke → RAMZA) |
+| **Pipeline** | The canonical left-to-right sequence: Locke → RAMZA → Vivi → Orran |
+| **Consultation** | Lateral handoff to Ignis for reasoning, not part of the linear pipeline |
+| **Partial-team deployment** | Installing a subset of members (e.g. just Locke + Orran) |
 | **Preset** | A named bundle of members (`minimal`, `pipeline`, `full`, etc.) |
 | **Standalone** | An Eidolon that works without any teammates installed |
 

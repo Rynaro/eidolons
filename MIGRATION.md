@@ -9,7 +9,9 @@
 | Ignis | `forge` | `ignis` | FORGE |
 | Nashu | `vigil` | `nashu` | VIGIL |
 
-Use CLI **5.4.0 or newer** before following a roster with the new IDs. Once available, run `eidolons upgrade self` and check `eidolons --version`. The compatibility release accepts both names with the transition roster. Existing exact pins keep their original package names, receipts and installation paths. Use the normal project upgrade process when you want a newer package. Avoid adding a second member or renaming installed directories by hand.
+Use CLI **5.4.0 or newer** before following a roster with the new IDs. Run `eidolons upgrade self` and check `eidolons --version`. The compatibility release accepts both names with the transition roster. Existing exact pins keep their original package names, receipts and installation paths. Use the normal project upgrade process when you want a newer package. Avoid adding a second member or renaming installed directories by hand.
+
+Preview with `eidolons upgrade --project --dry-run` and review the selected versions. A rename uses the project's existing settings. Codex model comparisons require Python 3.11 or later. If the CLI reports a conflicting model, tool list, permission or occupied path, resolve the conflict before retrying. A successful migration saves the previous managed files under `.eidolons/rename-*/`.
 
 Older CLI installations can refresh their roster independently of the CLI. To defer the transition, save the existing refresh setting and pin the installed catalogue before it changes. For a standard installation run
 

@@ -54,7 +54,7 @@ the installed release.
 ## Lockfile Fields
 
 `eidolons.lock` records the resolved commit and integrity status for every
-installed member:
+installed member. This example shows a historical ATLAS pin.
 
 ```yaml
 members:
@@ -70,6 +70,8 @@ members:
 
 Commit the lockfile. It gives teammates a stable, reviewable record of the
 release content that was installed.
+
+A name change does not reissue a release. `atlas@1.14.0` retains the original `ATLAS-1.14.0/` archive prefix and package name even when requested as `locke`. A new Locke release uses its own prefix and receipt. Verify the prefix recorded for that release without trying alternative hashes.
 
 ### Hash semantics
 
@@ -139,7 +141,7 @@ If the cache directory exists but is stale, corrupt, or represents a partial
 `eidolons doctor` includes a read-only `Cache hygiene` section that walks
 `eidolons.lock` members and compares each `~/.eidolons/cache/<name>@<version>/`
 entry against the roster's recorded commit. Stale or corrupt entries are
-reported with an actionable next-step:
+reported with an actionable next step. This example uses the original ATLAS cache entry.
 
 ```
 · atlas@1.3.0 cache stale (got abc1234def56, roster expects 7d9f3acf1f5f)
@@ -155,7 +157,7 @@ Run:
 
 ```bash
 eidolons verify
-eidolons verify atlas ramza
+eidolons verify locke ramza
 ```
 
 The command is read-only. It compares lockfile entries with current roster

@@ -166,13 +166,13 @@ _profiles_json() {
   fi
   local actual_ids expected_ids
   actual_ids="$(printf '%s' "$routing" | jq -r '.eidolons | keys | join(" ")')"
-  expected_ids="atlas forge gilgamesh idg kupo ramza vigil vivi"
+  expected_ids="gilgamesh ignis kupo locke nashu orran ramza vivi"
   [ "$actual_ids" = "$expected_ids" ]
   local pair id expected actual
   for pair in \
-    ramza:deep forge:deep vigil:deep \
-    atlas:standard vivi:standard gilgamesh:standard \
-    idg:light kupo:light; do
+    ramza:deep ignis:deep nashu:deep \
+    locke:standard vivi:standard gilgamesh:standard \
+    orran:light kupo:light; do
     id="${pair%%:*}"
     expected="${pair#*:}"
     actual="$(printf '%s' "$routing" | jq -r --arg id "$id" '.eidolons[$id].suggested_tier // empty')"

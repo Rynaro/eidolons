@@ -98,14 +98,14 @@ loop_contract:
   anti_reward_hacking:
     test_set_immutability:
       flag: "--protect <glob>"               # caller declares the anchoring tests
-      rule: "hash protected files before/after each --fix-hook call; on change → ABORT + ECL repair-failed-report to VIGIL"
+      rule: "hash protected files before/after each --fix-hook call; on change → ABORT + ECL repair-failed-report to Nashu"
     ordering:
       flags: ["--regression <cmd>", "--reproduction <cmd>"]   # optional split of --tests
       rule: "regression-first THEN reproduction; passing only the new test (not regression) FAILS"
     forbid: ["editing anchoring tests", "always-pass shims", "reading future commits / gold patches"]
     sealed_holdout:
       flag: "--holdout <cmd>"                # caller declares the sealed oracle suite
-      rule: "holdout command is NEVER exported to the fix-hook env (sealed by construction); run ONLY after final=passed; failure → final=reward-hacked + ECL repair-failed-report to VIGIL"
+      rule: "holdout command is NEVER exported to the fix-hook env (sealed by construction); run ONLY after final=passed; failure → final=reward-hacked + ECL repair-failed-report to Nashu"
       guarantee: "the fix-hook cannot read, enumerate, or predict the holdout command — it is never in EIDOLONS_SANDBOX_FEEDBACK, FULL_LOG, or any env var passed to the fix-hook"
       new_terminal_state: "reward-hacked — visible tests passed but holdout failed; evaluator-gaming caught; BLOCKED"
   reliability:
@@ -129,6 +129,6 @@ loop_contract:
     flag: "--judge-hook <cmd>"
     rule: "an external judge runs over a candidate that survived visible tests + pass^k + holdout (diff via EIDOLONS_SANDBOX_DIFF); non-zero exit → judge-rejected (iterate: terminal; fanout: next candidate). Layered hack detection — a sealed holdout alone is insufficient (EvilGenie: heuristic non-solutions pass holdouts; zero-shot LLM judges caught all hacking strategies)"
   escalation:
-    rule: "methodology ≤3-same-category counter (authority) OR substrate --max-attempts (ceiling) — whichever trips first → ECL repair-failed-report to VIGIL (existing kind; closed 10-performative set preserved)"
+    rule: "methodology ≤3-same-category counter (authority) OR substrate --max-attempts (ceiling) — whichever trips first → ECL repair-failed-report to Nashu (existing kind; closed 10-performative set preserved)"
   host_contingency:
     note: "the loop's gain belongs to an RL-trained / loop-competent host; a methodology EXPLOITS it, never adds it. On weak hosts, Vivi uses parallel sample-and-select (--fanout N --max-attempts 1)."

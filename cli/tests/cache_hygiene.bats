@@ -315,7 +315,9 @@ GITWRAP
   setup_fake_git_stub
 
   # Corrupt cache: .git exists but no FAKE_COMMIT → rev-parse exits 128 → rc=3.
-  seed_cache atlas 1.3.0 ""
+  # No release records exist in this fixture. Cache under the primary ID,
+  # then address that cache via the legacy alias.
+  seed_cache locke 1.3.0 ""
 
   # Fresh clone produces a commit (any in compat mode is accepted).
   export FAKE_CLONE_COMMIT="7d9f3acf1f5f40684b9735bee467eb76027319d3"
@@ -375,7 +377,8 @@ GITWRAP
 
   # Seed a valid cache: has a FAKE_COMMIT (rev-parse succeeds) → rc=0.
   local some_commit="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-  seed_cache forge 1.2.1 "$some_commit"
+  # With release metadata stripped the primary ID owns the cache.
+  seed_cache ignis 1.2.1 "$some_commit"
 
   run run_fetch forge 1.2.1
   [ "$status" -eq 0 ]

@@ -12,7 +12,7 @@ load helpers
            "inspect the module without editing files"; do
     run eidolons run --preview "$p" --json
     [ "$status" -eq 0 ]
-    jq -e '.selected == ["atlas"] and .confidence >= 0.6 and
+    jq -e '.selected == ["locke"] and .confidence >= 0.6 and
       .route_contract.forbidden_operations == ["write"] and
       .route_contract.authorized_operations == ["read"]' <<< "$output"
   done
@@ -49,23 +49,23 @@ load helpers
 
 @test "dispatch: explicit missing phases retain named peers and aligned tiers" {
   run eidolons run --preview "scan, reason, plan and implement" --json
-  jq -e '.selected == ["atlas","forge","ramza","vivi","idg"] and
+  jq -e '.selected == ["locke","ignis","ramza","vivi","orran"] and
     [.chain[].eidolon] == .selected and
     .model_tier_per_step == ["standard","deep","deep","standard","light"] and
     (.degraded_mode_per_step | length) == 5' <<< "$output"
   run eidolons run --preview "map auth, then have Vivi implement a patch" --json
-  jq -e '.selected == ["atlas","vivi"]' <<< "$output"
+  jq -e '.selected == ["locke","vivi"]' <<< "$output"
   run eidolons run --preview "ATLAS map auth and Vivi implement a patch" --json
-  jq -e '.selected == ["atlas","vivi"]' <<< "$output"
+  jq -e '.selected == ["locke","vivi"]' <<< "$output"
   run eidolons run --preview "explain the reason for a stack trace" --json
-  jq -e '(.selected | index("forge")) == null' <<< "$output"
+  jq -e '(.selected | index("ignis")) == null and (.selected | index("forge")) == null' <<< "$output"
 }
 
 @test "dispatch: a passive build report permits a proposed fix only, explicit audits exclude coders" {
   local p="the build broke after the last merge"
   seed_routing_members codex vigil vivi
   run eidolons run --hook codex "$p"
-  jq -e '.hookSpecificOutput.additionalContext | contains("vigil → vivi") and
+  jq -e '.hookSpecificOutput.additionalContext | contains("nashu → vivi") and
     contains("Read-only. No edits or mutating tools.")' <<< "$output"
   for p in "$p, investigate it" "$p. Explain the cause" "$p. No changes"; do
     run eidolons run --preview "$p" --json
@@ -94,12 +94,12 @@ load helpers
     jq -e '.hookSpecificOutput.additionalContext | contains("Read-only") and
       (contains("read-only or write?") | not) and (contains("propose") | not)' <<< "$output"
     run eidolons run --hook "$host" "audit the loader and do not implement any changes"
-    jq -e '.hookSpecificOutput.additionalContext | contains("Route: atlas") and
+    jq -e '.hookSpecificOutput.additionalContext | contains("Route: locke") and
       contains("Read-only") and (contains("propose") | not) and length < 500' <<< "$output"
     if [ "$host" = codex ]; then [[ "$output" != *"Task tool"* ]]; fi
     run eidolons run --hook "$host" "map the codebase, spec the change, then implement it"
     jq -e '.hookSpecificOutput.additionalContext | contains("MUST open a change") and
-      contains("atlas → ramza → vivi → idg") and length < 600' <<< "$output"
+      contains("locke → ramza → vivi → orran") and length < 600' <<< "$output"
   done
 }
 

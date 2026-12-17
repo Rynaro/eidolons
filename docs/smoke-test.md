@@ -1,5 +1,7 @@
 # Smoke Test — full setup & verification
 
+> **Historical test for nexus v1.15.0.** Keep the original names for this version. For a current installation, use [Getting started](getting-started.md). The scout is now Locke (ATLAS), the scriber Orran (IDG), the reasoner Ignis (FORGE) and the debugger Nashu (VIGIL).
+
 A step-by-step install you can run end-to-end to confirm a healthy Eidolons
 deployment, then five focused checks that the team behaves as designed:
 

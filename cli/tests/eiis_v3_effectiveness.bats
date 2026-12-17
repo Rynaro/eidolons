@@ -2,6 +2,16 @@
 
 load helpers
 
+# This package retains its native ATLAS paths. Load the same roster resolver
+# as sync so the package receives Locke's unchanged scout policy.
+render_atlas_adapters() {
+  bash -c '
+    . "$1/cli/src/lib.sh"
+    . "$1/cli/src/lib_eiis_v3.sh"
+    eiis_v3_render_adapters atlas "$2"
+  ' _ "$EIDOLONS_ROOT" "$1"
+}
+
 setup_effective_package() {
   mkdir -p .eidolons/atlas/skills/locate
   cat > .eidolons/atlas/PERSONA.md <<'EOF'
@@ -21,7 +31,7 @@ JSON
 
 @test "v3 effectiveness: all five hosts discover the same persona and spec" {
   setup_effective_package
-  run bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code,codex,copilot,cursor,opencode' _ "$EIDOLONS_ROOT"
+  run render_atlas_adapters claude-code,codex,copilot,cursor,opencode
   [ "$status" -eq 0 ]
   for file in .claude/agents/atlas.md .codex/agents/atlas.toml .github/agents/atlas.agent.md .cursor/rules/atlas.mdc .cursor/agents/atlas.md .opencode/agents/atlas.md; do
     grep -q '.eidolons/atlas/PERSONA.md' "$file"
@@ -31,7 +41,7 @@ JSON
 
 @test "v3 effectiveness: Cursor agents + skills surfaces are emitted with EIIS 1.5 paths" {
   setup_effective_package
-  run bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas cursor' _ "$EIDOLONS_ROOT"
+  run render_atlas_adapters cursor
   [ "$status" -eq 0 ]
   [ -f .cursor/rules/atlas.mdc ]
   [ -f .cursor/agents/atlas.md ]
@@ -45,7 +55,7 @@ JSON
 
 @test "v3 effectiveness: Cursor skill pointer fallback when symlinks disabled" {
   setup_effective_package
-  EIDOLONS_NO_SYMLINKS=1 bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas cursor' _ "$EIDOLONS_ROOT"
+  EIDOLONS_NO_SYMLINKS=1 render_atlas_adapters cursor
   [ -f .cursor/skills/atlas-locate/SKILL.md ]
   [ ! -L .cursor/skills/atlas-locate/SKILL.md ]
   grep -qF 'generated_by: eidolons' .cursor/skills/atlas-locate/SKILL.md
@@ -55,7 +65,7 @@ JSON
 @test "v3 effectiveness: Cursor scout class projects readonly on agents file" {
   setup_effective_package
   # atlas is scout in the roster — readonly: true on Cursor agent frontmatter.
-  bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas cursor' _ "$EIDOLONS_ROOT"
+  render_atlas_adapters cursor
   grep -qE '^readonly:[[:space:]]*true$' .cursor/agents/atlas.md
 }
 
@@ -63,14 +73,14 @@ JSON
   setup_effective_package
   mkdir -p .cursor/skills/atlas-stale
   printf '%s\n' '---' 'name: atlas-stale' 'description: stale' '---' > .cursor/skills/atlas-stale/SKILL.md
-  bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas cursor' _ "$EIDOLONS_ROOT"
+  render_atlas_adapters cursor
   [ ! -e .cursor/skills/atlas-stale/SKILL.md ]
   [ -e .cursor/skills/atlas-locate/SKILL.md ]
 }
 
 @test "v3 effectiveness: Claude adapter projects ATLAS's read-only capability class" {
   setup_effective_package
-  run bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code' _ "$EIDOLONS_ROOT"
+  run render_atlas_adapters claude-code
   [ "$status" -eq 0 ]
   grep -q '^tools: \[Read, Glob, Grep\]$' .claude/agents/atlas.md
   ! grep -q 'Bash\|Edit\|Write' .claude/agents/atlas.md
@@ -101,10 +111,10 @@ JSON
 
 @test "v3 effectiveness: skill content loads identically through symlink and pointer fallback" {
   setup_effective_package
-  bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code' _ "$EIDOLONS_ROOT"
+  render_atlas_adapters claude-code
   cmp -s .claude/skills/atlas-locate/SKILL.md .eidolons/atlas/skills/locate/SKILL.md
   rm -f .claude/skills/atlas-locate/SKILL.md
-  EIDOLONS_NO_SYMLINKS=1 bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code' _ "$EIDOLONS_ROOT"
+  EIDOLONS_NO_SYMLINKS=1 render_atlas_adapters claude-code
   canonical="$(sed -n 's/.*Load `\([^`]*\)`.*/\1/p' .claude/skills/atlas-locate/SKILL.md | head -1)"
   [ "$canonical" = ".eidolons/atlas/skills/locate/SKILL.md" ]
   grep -q 'Return evidence-anchored paths' "$canonical"
@@ -112,7 +122,7 @@ JSON
 
 @test "v3 effectiveness: adapters preserve refusal and handoff authority by reference without duplication" {
   setup_effective_package
-  bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code,codex' _ "$EIDOLONS_ROOT"
+  render_atlas_adapters claude-code,codex
   grep -q 'REFUSAL:' .eidolons/atlas/PERSONA.md
   grep -q 'HANDOFF:' .eidolons/atlas/PERSONA.md
   ! grep -q 'never modify' .claude/agents/atlas.md
@@ -124,12 +134,12 @@ JSON
   seed_lock
   setup_effective_package
   before="$(eidolons run --json 'map the authentication flow')"
-  bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code,codex,copilot,cursor,opencode' _ "$EIDOLONS_ROOT"
+  render_atlas_adapters claude-code,codex,copilot,cursor,opencode
   after="$(eidolons run --json 'map the authentication flow')"
   [ "$(jq -r '.selected | length' <<< "$before")" -eq 0 ]
-  bash -c '. "$1/cli/src/lib_eiis_v3.sh"; eiis_v3_render_adapters atlas claude-code,codex,copilot,cursor,opencode' _ "$EIDOLONS_ROOT"
+  render_atlas_adapters claude-code,codex,copilot,cursor,opencode
   [ "$after" = "$(eidolons run --json 'map the authentication flow')" ]
-  [ "$(printf '%s' "$after" | jq -r '.selected[0]')" = "atlas" ]
+  [ "$(printf '%s' "$after" | jq -r '.selected[0]')" = "locke" ]
 }
 
 @test "v3 effectiveness: Claude compaction reinjection remains registered" {

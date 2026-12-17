@@ -7,7 +7,7 @@ description: Promote an Eidolon to the nexus roster or bump an existing Eidolon'
 
 This skill codifies the pattern for two related operations:
 
-1. **Promote a new Eidolon to `shipped`** (e.g. FORGE, VIGIL) — adds a roster entry, possibly extends the capability_class enum, updates docs, and activates the nightly EIIS conformance check.
+1. **Promote a new Eidolon to `shipped`** (e.g. Ignis, Nashu) — adds a roster entry, possibly extends the capability_class enum, updates docs, and activates the nightly EIIS conformance check.
 2. **Bump an existing shipped Eidolon's version** (e.g. SPECTRA 4.2.7 → 4.2.8) — changes `versions.latest` / `versions.pins.stable` in the roster, adds a CHANGELOG entry, branch name `fix/roster-<eidolon>-<version>`.
 
 The two flows share ~70% of their checklist. Where they diverge, each section is labeled **[NEW]** or **[BUMP]**.
@@ -48,12 +48,12 @@ Before writing anything, establish these facts by reading the Eidolon's repo:
 | Security posture | `reads_repo`, `reads_network`, `writes_repo`, `persists` — read from install.sh and methodology docs |
 
 **Capability classes** (current enum — extend if genuinely new):
-- `scout` — read-only exploration (ATLAS)
+- `scout` — read-only exploration (Locke)
 - `planner` — decision-ready specs (SPECTRA)
 - `coder` — implementation (APIVR-Δ)
-- `scriber` — documentation synthesis (IDG)
-- `reasoner` — structured deliberation (FORGE)
-- `debugger` — forensic root-cause attribution (VIGIL)
+- `scriber` — documentation synthesis (Orran)
+- `reasoner` — structured deliberation (Ignis)
+- `debugger` — forensic root-cause attribution (Nashu)
 
 If you need a new class, add it to `schemas/roster-entry.schema.json` `capability_class.enum`. This is backward-compatible; existing roster entries still validate.
 
@@ -77,7 +77,7 @@ The Eidolon repo must satisfy EIIS-1.0 §3 for `eidolons sync` to work:
      [--non-interactive] \
      --force
    ```
-   Plus expected: `--version` (prints version, exits 0), `--help` / `-h` (CI tests this), `--dry-run`, `--manifest-only`. See `../ATLAS/install.sh` for the reference shape; `../FORGE/install.sh` and `../VIGIL/install.sh` for adaptations that preserve Eidolon-specific flags (e.g. VIGIL's `--mode read-only|sandbox|write`).
+   Plus expected: `--version` (prints version, exits 0), `--help` / `-h` (CI tests this), `--dry-run`, `--manifest-only`. See `../Locke/install.sh` for the reference shape; `../Ignis/install.sh` and `../Nashu/install.sh` for adaptations that preserve Eidolon-specific flags (e.g. Nashu's `--mode read-only|sandbox|write`).
 
 3. **`install.manifest.json` emission**. The nexus CLI reads this to populate `eidolons.lock`. Required fields: `eidolon`, `version`, `methodology`, `installed_at`, `target`, `hosts_wired`, `files_written`, `token_budget`, `security`.
 
@@ -123,7 +123,7 @@ git checkout -b feat/roster-<name>-shipped
 
 **B.1** — If adding a new `capability_class`, extend the enum in `schemas/roster-entry.schema.json`.
 
-**B.2** — Add entry to `roster/index.yaml` using this template. Pipeline members go after existing pipeline members; lateral specialists go after FORGE:
+**B.2** — Add entry to `roster/index.yaml` using this template. Pipeline members go after existing pipeline members; lateral specialists go after Ignis:
 
 ```yaml
   - name: <lowercase-slug>
@@ -149,7 +149,7 @@ git checkout -b feat/roster-<name>-shipped
     handoffs:
       upstream: [<members>]   # lateral specialists: []
       downstream: [<members>] # lateral specialists: []
-      lateral: [<members>]    # for pipeline members: [forge, vigil, ...]
+      lateral: [<members>]    # for pipeline members: [ignis, nashu, ...]
     working_set_tokens:
       entry: <measured>
       target: <measured>
@@ -170,9 +170,9 @@ git checkout -b feat/roster-<name>-shipped
 ```yaml
   full:
     description: "Every shipped Eidolon — pipeline plus lateral specialists."
-    members: [atlas, spectra, apivr, idg, forge, vigil, <new>]
+    members: [locke, spectra, apivr, orran, ignis, nashu, <new>]
 ```
-If the new Eidolon suggests a named bundle, add a preset (e.g. `diagnostics: [apivr, vigil, forge]`).
+If the new Eidolon suggests a named bundle, add a preset (e.g. `diagnostics: [apivr, nashu, ignis]`).
 
 **B.6** — **Release-integrity setup (v1.0+)**.
 
@@ -226,12 +226,12 @@ Hash semantics (see `docs/release-integrity.md` for full detail):
 **C.1** — `.github/workflows/roster-health.yml` line 69 area:
 ```yaml
 matrix:
-  eidolon: [atlas, spectra, apivr, idg, forge, <new>]
+  eidolon: [locke, spectra, apivr, orran, ignis, <new>]
 ```
 
 **C.2** — `README.md` roster table: add a row under the existing members.
 
-**C.3** — `MANIFESTO.md` team table: add a row. If the new Eidolon is a lateral specialist, update the "canonical pipeline" phrase (MANIFESTO.md:33 currently: "ATLAS → SPECTRA → APIVR-Δ → IDG, with FORGE (reasoning) and VIGIL (forensic debugging) as lateral specialists").
+**C.3** — `MANIFESTO.md` team table: add a row. If the new Eidolon is a lateral specialist, update the "canonical pipeline" phrase (MANIFESTO.md:33 currently: "Locke → SPECTRA → APIVR-Δ → Orran, with Ignis (reasoning) and Nashu (forensic debugging) as lateral specialists").
 
 **C.4** — `methodology/composition.md`:
   - Update the pipeline diagram (§ canonical pipeline) to show the new lateral specialist.
@@ -372,7 +372,7 @@ This happened in PR #17 (FORGE v1.1.1) — see the git log for `eec2d6e` (UI mer
 - **Editing `main` directly in the nexus**. Always a feature branch + PR. Direct pushes violate the established pattern.
 - **Loose capability_class values**. `capability_class` is an enum, not free text. Pick from the current list or extend the schema explicitly.
 - **Forgetting the CI matrix**. CI is hardcoded per Eidolon name at `roster-health.yml` line 69. Adding an Eidolon without matrix update means no CI coverage.
-- **Pipeline-style handoffs for lateral specialists**. FORGE's own `AGENTS.md` declares pipeline-style upstream/downstream because that's how FORGE sees its own role — but the nexus roster is authoritative for composition, and composition.md calls for lateral-only. Keep the roster lateral for reasoners/debuggers.
+- **Pipeline-style handoffs for lateral specialists**. Ignis's own `AGENTS.md` declares pipeline-style upstream/downstream because that's how Ignis sees its own role — but the nexus roster is authoritative for composition, and composition.md calls for lateral-only. Keep the roster lateral for reasoners/debuggers.
 - **Not running shellcheck and bats before pushing**. The CI on Ubuntu + macOS (bash 3.2) catches what the dev box misses — but you can catch most of it locally first.
 - **Rewriting historical CHANGELOG entries**. When closing `[Unreleased]` as a version, leave prior dated entries alone. Only move the heading down and add a fresh `[Unreleased]`.
 - **Lowercase canonical repo names**. `Rynaro/APIVR-Delta` is canonical, not `Rynaro/apivr-delta`. `source.repo` is an identity key.

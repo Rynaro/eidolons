@@ -52,7 +52,7 @@ classes:
 # score = (# distinct trigger phrases matched in the prompt). Refusal is checked
 # against refuse_verbs.
 eidolons:
-  atlas:
+  locke:
     capability_class: scout
     suggested_tier: standard
     # Recall pass (routing-recall-gap): the original list matched only the
@@ -62,14 +62,14 @@ eidolons:
     # lands on the safest member of the roster.
     trigger_verbs: ["map", "trace", "find where", "who calls", "call graph", "list entrypoints", "entrypoints", "audit", "explore", "where is", "scout", "understand the codebase", "make sense of", "where does", "how does", "how is", "walk me through", "investigate", "analyze", "inspect", "survey", "what depends on", "what uses", "read through", "look into", "understand how", "understand", "review the", "figure out how", "show me how", "explain what", "explain how", "tell me how", "what calls"]
     refuse_verbs: ["implement", "fix", "edit", "write", "commit", "deploy", "migrate", "refactor", "patch"]
-    downstream: ["ramza", "vivi", "idg"]
+    downstream: ["ramza", "vivi", "orran"]
   ramza:
     capability_class: planner
     suggested_tier: deep
     default_for_class: planner
     trigger_verbs: ["spec", "plan", "decompose", "clarify requirements", "given/when/then", "decision-ready", "design", "requirements", "scope the work", "break down", "break this", "break the", "acceptance criteria", "draft an approach", "approach for", "scope out", "user story", "epic", "requirements for", "what should we build", "outline the work"]
     refuse_verbs: ["implement code", "modify files", "write the code"]
-    downstream: ["vivi", "idg"]
+    downstream: ["vivi", "orran"]
   vivi:
     capability_class: coder
     suggested_tier: standard
@@ -78,8 +78,8 @@ eidolons:
     degraded_mode: fanout  # use parallel samples on standard or undeclared hosts
     trigger_verbs: ["implement", "build", "fix", "extend", "wire up", "make tests pass", "add a", "add the", "patch", "code", "refactor", "optimize", "port the", "migrate", "clean up", "write a test", "add tests", "rewrite", "update the", "modify", "hook up", "add retry", "add support"]
     refuse_verbs: ["design from scratch", "novel architecture", "greenfield"]
-    downstream: ["idg"]
-  idg:
+    downstream: ["orran"]
+  orran:
     capability_class: scriber
     suggested_tier: light
     # Recall pass (routing-recall-gap): natural scribe phrasings ("write up",
@@ -87,7 +87,7 @@ eidolons:
     trigger_verbs: ["document", "adr", "runbook", "chronicle", "synthesize", "record decisions", "write the docs", "changelog narrative", "write up", "summarize", "capture this", "changelog entry", "release notes", "for new contributors", "hand-off note", "write the readme", "explain to"]
     refuse_verbs: ["explore repo", "find calls", "retrieve", "analyze code"]
     downstream: []
-  forge:
+  ignis:
     capability_class: reasoner
     suggested_tier: deep
     degraded_mode: sample-select  # N-sample deliberation + rubric-agreement selection
@@ -98,7 +98,7 @@ eidolons:
     trigger_verbs: ["trade-off", "tradeoff", "which approach", "should we", "ambiguous", "counterfactual", "deliberate", "x or y", "decide between", "compare", "evaluate", "pros and cons", "weigh", "is it better", "options for", "or should", "versus", "alternatives", "worth it"]
     refuse_verbs: ["implement", "retrieve", "synthesize prose"]
     downstream: []
-  vigil:
+  nashu:
     capability_class: debugger
     suggested_tier: deep
     # Recall pass (routing-recall-gap): "diagnose" and "debug" — the two most
@@ -157,12 +157,12 @@ eidolons:
 signals:
   - id: stack_trace
     match: ["stack trace", "traceback", "panic", "segfault", "still failing", "after retry", "fails after"]
-    boost: { vigil: 0.9 }
-    note: "stack trace / repeat failure → VIGIL fast-path (V9)"
+    boost: { nashu: 0.9 }
+    note: "stack trace / repeat failure → Nashu fast-path (V9)"
   - id: prior_coder_failure
     match: ["tried to fix", "already tried", "reflect exhausted", "still broken after"]
-    boost: { vigil: 0.95 }
-    note: "prior failed coding attempt → VIGIL (V5)"
+    boost: { nashu: 0.95 }
+    note: "prior failed coding attempt → Nashu (V5)"
   - id: greenfield
     match: ["greenfield", "from scratch", "brand new project", "novel architecture"]
     boost: { vivi: -0.4 }
@@ -172,9 +172,9 @@ signals:
     boost: { ramza: 0.2 }
   - id: large_surface
     match: ["entire monorepo", "whole codebase", "all modules", "across all"]
-    boost: { atlas: 0.2 }
+    boost: { locke: 0.2 }
     stakes: true
-    note: "large surface → ATLAS-TRANCE candidate (V2)"
+    note: "large surface → Locke-TRANCE candidate (V2)"
   - id: unbounded_scope
     # Widening the coder lexicon (routing-recall-gap) made bare "refactor" /
     # "migrate" / "rewrite" reach Vivi on their own — correct for a scoped ask
@@ -234,7 +234,7 @@ signals:
     # a question answered by an edit. Measured over 24 read-only interrogatives,
     # writer-routing went 3/24 -> 15/24 before this signal.
     # Only WRITE-capable classes + the scriber are penalised: a question is
-    # still allowed to reach ATLAS (read-only), FORGE (deliberation), VIGIL
+    # still allowed to reach Locke (read-only), Ignis (deliberation), Nashu
     # (a failure question) and RAMZA (a requirements question). -0.5 drops a
     # lone match (0.8) to 0.3, well under tau.
     # GATED ON INTERROGATIVE FORM (round 2). Presence-matching alone was wrong:
@@ -263,7 +263,7 @@ signals:
     # English question; it is still a list, so the invariant says "measured".
     requires_question_form: true
     match: ["the", "a", "an", "we", "i", "it", "this", "that", "there", "any", "anything", "our", "your", "their", "my", "you", "they", "us", "them", "everyone", "anyone", "users", "teams", "do", "does", "did", "is", "are", "was", "were", "still", "ever", "currently", "current"]
-    boost: { vivi: -0.5, kupo: -0.5, idg: -0.5 }
+    boost: { vivi: -0.5, kupo: -0.5, orran: -0.5 }
     note: "read-only interrogative → never hand a question to a writer on a bare verb match"
   - id: localized_micro_task
     # Kupo-vs-coder tiebreak (executor precedence). The `fix`-family verbs
@@ -280,12 +280,12 @@ signals:
 # Clause-leading verbs that explicitly request a phase. Order follows the
 # full pipeline. Incidental keyword matches alone never extend a template.
 phases:
-  - { eidolon: atlas, verbs: [scan, inspect, map, trace, explore, audit, investigate, analyze, survey, scout] }
-  - { eidolon: vigil, verbs: [diagnose, debug] }
-  - { eidolon: forge, verbs: [reason, compare, evaluate, weigh, deliberate, decide] }
+  - { eidolon: locke, verbs: [scan, inspect, map, trace, explore, audit, investigate, analyze, survey, scout] }
+  - { eidolon: nashu, verbs: [diagnose, debug] }
+  - { eidolon: ignis, verbs: [reason, compare, evaluate, weigh, deliberate, decide] }
   - { eidolon: ramza, verbs: [spec, plan, design, decompose] }
   - { eidolon: vivi, verbs: [implement, build, fix, refactor, patch, optimize, migrate] }
-  - { eidolon: idg, verbs: [document, summarize, chronicle, synthesize] }
+  - { eidolon: orran, verbs: [document, summarize, chronicle, synthesize] }
 
 # ─── Chain templates (EIDOLONS.md §"Chain Templates") ───────────────────────────
 # Selected when ≥2 capability classes co-trigger. `requires_classes` lists the
@@ -325,41 +325,41 @@ phases:
 # duplicates an existing class set, fails the suite.
 chains:
   - name: scout-diagnose-plan-fix
-    steps: ["atlas", "vigil", "ramza", "vivi", "idg"]
+    steps: ["locke", "nashu", "ramza", "vivi", "orran"]
     requires_classes: ["scout", "debugger", "planner", "coder"]
     when: "Unfamiliar code + a live failure + a build (widest pipeline)"
     # Exists so specificity stays decisive: without it, plan-before-build and
     # diagnose-then-plan-then-fix both match a scout+debugger+planner+coder
     # prompt at specificity 3 and file order silently picks the winner.
-    # Ends with `idg` for the same reason plan-before-build does — this is the
+    # Ends with `orran` for the same reason plan-before-build does — this is the
     # WIDEST pipeline, and the entry it supersedes carried a trailing scriber
     # step. Without it, a prompt that explicitly asked for documentation lost
     # the docs step: exactly the silent step-drop this whole change removes.
   - name: plan-before-build
-    steps: ["atlas", "ramza", "vivi", "idg"]
+    steps: ["locke", "ramza", "vivi", "orran"]
     requires_classes: ["scout", "planner", "coder"]
     when: "Unfamiliar code + multi-component change"
   - name: scout-diagnose-decide-plan-fix
-    steps: ["atlas", "vigil", "forge", "ramza", "vivi", "idg"]
+    steps: ["locke", "nashu", "ignis", "ramza", "vivi", "orran"]
     requires_classes: ["scout", "debugger", "reasoner", "planner", "coder"]
     when: "Every routed class present — the full pipeline"
     # Covers the union of the two spec-4 templates below, so adding
     # scout-diagnose-decide-fix does not make them tie.
   - name: scout-diagnose-decide-fix
-    steps: ["atlas", "vigil", "forge", "vivi", "idg"]
+    steps: ["locke", "nashu", "ignis", "vivi", "orran"]
     requires_classes: ["scout", "debugger", "reasoner", "coder"]
     when: "Unfamiliar code + a live failure + a decision + a fix"
     # Added after a checker measured scout-diagnose-fix taking this combination
     # over from decide-then-implement and DROPPING the reasoner: on
     # "audit the module, root cause the failure, decide between rollback or
-    # patch, then implement it", forge scored 0.8 and idg scored 0.0 — the
+    # patch, then implement it", ignis scored 0.8 and orran scored 0.0 — the
     # template hardcoded the class that scored ZERO and excluded the one that
     # scored 0.8. A user who asked to decide between two fixes got no
     # deliberation step. Diagnosis precedes deliberation for the same reason
     # diagnose-then-plan-then-fix orders it that way: root-cause first, then
     # choose.
   - name: scout-diagnose-fix
-    steps: ["atlas", "vigil", "vivi", "idg"]
+    steps: ["locke", "nashu", "vivi", "orran"]
     requires_classes: ["scout", "debugger", "coder"]
     when: "Unfamiliar code + a live failure + a fix, with no spec needed"
     # Closes the last residual recorded by `chain-three-class`. Before this,
@@ -367,10 +367,10 @@ chains:
     # dropped the SCOUT step. Worse, adding a scriber turned it into one of the
     # five order-dependent ties and `audit-without-touching` won by declaration
     # order — so "audit the module, diagnose the failure, fix it and document
-    # it" returned [atlas, idg], dropping BOTH the diagnosis and the fix and
+    # it" returned [locke, orran], dropping BOTH the diagnosis and the fix and
     # handing back a read-only scout for a prompt that asked for a repair.
     #
-    # Ends with `idg` for the same reason plan-before-build and
+    # Ends with `orran` for the same reason plan-before-build and
     # scout-diagnose-plan-fix do: it supersedes an entry that carried a
     # trailing scriber step, and a 3-class scout pipeline that silently lost it
     # would be the step-drop this family of changes exists to remove.
@@ -380,18 +380,18 @@ chains:
     # scout-diagnose-plan-fix at spec 4. It also RESOLVES a pre-existing tie
     # (audit-without-touching vs forensic-then-fix), moving the set 5 -> 4.
   - name: diagnose-then-plan-then-fix
-    steps: ["vigil", "ramza", "vivi"]
+    steps: ["nashu", "ramza", "vivi"]
     requires_classes: ["debugger", "planner", "coder"]
     when: "A live failure that needs a spec before the patch"
     # Without this, a diagnose+plan+fix prompt fell back to the 2-class
     # `ship-fast` and the DIAGNOSIS STEP WAS SILENTLY DROPPED — the router
     # handed a planner a failure nobody had root-caused yet.
   - name: decide-then-implement
-    steps: ["forge", "ramza", "vivi"]
+    steps: ["ignis", "ramza", "vivi"]
     requires_classes: ["reasoner", "coder"]
     when: "Should we use X or Y, then build it"
   - name: audit-without-touching
-    steps: ["atlas", "idg"]
+    steps: ["locke", "orran"]
     requires_classes: ["scout", "scriber"]
     when: "Audit/explain/review with no write intent"
   - name: ship-fast
@@ -399,10 +399,10 @@ chains:
     requires_classes: ["planner", "coder"]
     when: "Known terrain, scoped feature"
   - name: forensic-then-fix
-    steps: ["vigil", "vivi"]
+    steps: ["nashu", "vivi"]
     requires_classes: ["debugger", "coder"]
     when: "Bug with reproduction + verified patch"
   - name: scout-then-spec
-    steps: ["atlas", "ramza"]
+    steps: ["locke", "ramza"]
     requires_classes: ["scout", "planner"]
     when: "Discovery + spec verbs co-occur (V3)"

@@ -60,11 +60,13 @@ install_atlas_aci_guard_only() {
   # installed target we would normally hit "not installed" at the
   # dispatcher level. To exercise the §4.3 guard explicitly, we stage
   # the script in the cache dir that dispatch_eidolon.sh looks up via
-  # $CACHE_DIR/atlas@<version>/commands/. EIDOLONS_HOME is already
+  # $CACHE_DIR/<native ID>@<version>/commands/. EIDOLONS_HOME is already
   # scoped to $BATS_TEST_TMPDIR by helpers.bash.
   local ver
   ver="$(bash -c ". '$EIDOLONS_ROOT/cli/src/lib.sh' && roster_get atlas | jq -r '.versions.latest'")"
-  local cache_commands="$EIDOLONS_HOME/cache/atlas@${ver}/commands"
+  local native
+  native="$(bash -c '. "$1/cli/src/lib.sh"; release_member_name atlas "$2"' _ "$EIDOLONS_ROOT" "$ver")"
+  local cache_commands="$EIDOLONS_HOME/cache/$native@${ver}/commands"
   mkdir -p "$cache_commands"
   cat > "$cache_commands/aci.sh" <<'EOF'
 #!/usr/bin/env bash

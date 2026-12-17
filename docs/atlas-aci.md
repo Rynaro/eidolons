@@ -1,4 +1,4 @@
-# `eidolons atlas aci` — opt-in atlas-aci MCP wiring
+# `eidolons locke aci` — opt-in atlas-aci MCP wiring
 
 > **Umbrella reference:** See [`docs/mcp.md`](mcp.md) for the unified
 > `eidolons mcp` store that covers atlas-aci, junction, and all future MCPs.
@@ -13,11 +13,11 @@
 
 [atlas-aci](https://github.com/Rynaro/atlas-aci) is a stdio MCP server
 that exposes structural codebase intelligence (graph + symbol index)
-to MCP-capable agent hosts. It is **infrastructure ATLAS benefits from**
+to MCP-capable agent hosts. It is **infrastructure Locke benefits from**
 — not an Eidolon peer, not in the nexus roster, not in any preset.
 
-`eidolons atlas aci` is the single command that wires atlas-aci into a
-consumer project's host environments. It ships from `Rynaro/ATLAS` as
+`eidolons locke aci` is the single command that wires atlas-aci into a
+consumer project's host environments. It ships from `Rynaro/Locke` as
 `commands/aci.sh` per the Layer-2 ownership decision (D2 in the spec)
 and is auto-surfaced by the nexus's per-Eidolon subcommand dispatcher
 — no nexus-side dispatch code is involved.
@@ -39,30 +39,35 @@ The command verifies each of these before writing anything and exits
 The command does **not** auto-install atlas-aci. See §8 of the spec for
 the rejected auto-install alternative (locked as D5 / v2 follow-up F3).
 
-You also need ATLAS installed in the project: `./.eidolons/atlas/` with
-a valid `install.manifest.json`. If ATLAS is absent the command exits
-`3` and points at `eidolons sync`.
+Install the scout once. Locke uses `.eidolons/locke/` with a matching
+`manifest.json` and `install.receipt.json`. A pinned ATLAS package keeps its
+`.eidolons/atlas/` path and original receipt. The older installation format
+uses `install.manifest.json`. The command exits `3` if no scout is installed
+or if both identities are installed.
+
+`eidolons atlas aci` still selects the same installed scout. The `atlas-aci`
+server name, `ATLAS_ACI_*` variables and `.atlas/` data directory stay unchanged.
 
 ---
 
 ## Usage
 
 ```bash
-eidolons atlas aci                          # wire (default)
-eidolons atlas aci wire                     # verify prereqs + index + write MCP config
-eidolons atlas aci wire docker              # container mode with docker runtime
-eidolons atlas aci wire podman              # container mode with podman runtime
-eidolons atlas aci --dry-run                # list every path that would change
-eidolons atlas aci --remove                 # remove atlas-aci entries from MCP config
-eidolons atlas aci --host cursor            # restrict to one host (repeatable)
-eidolons atlas aci --non-interactive        # fail on any prompt (for CI)
-eidolons atlas aci --help                   # full help
+eidolons locke aci                          # wire (default)
+eidolons locke aci wire                     # verify prereqs + index + write MCP config
+eidolons locke aci wire docker              # container mode with docker runtime
+eidolons locke aci wire podman              # container mode with podman runtime
+eidolons locke aci --dry-run                # list every path that would change
+eidolons locke aci --remove                 # remove atlas-aci entries from MCP config
+eidolons locke aci --host cursor            # restrict to one host (repeatable)
+eidolons locke aci --non-interactive        # fail on any prompt (for CI)
+eidolons locke aci --help                   # full help
 ```
 
 ### What `wire` does (in order)
 
 1. Verify prereqs (`uv`, `rg`, Python ≥ 3.11, `atlas-aci` on PATH).
-2. Confirm ATLAS is installed in the project (exit `3` if not).
+2. Confirm Locke is installed in the project (exit `3` if not).
 3. Append `.atlas/` to `./.gitignore` (idempotent; created if absent).
 4. Run `atlas-aci index --repo "$PWD" --langs ruby,python,javascript,typescript`.
    Skipped if `./.atlas/manifest.yaml` already exists.
@@ -108,16 +113,16 @@ All of these are locked by the spec and are intentional:
 ## How the command reaches `aci.sh`
 
 ```
-eidolons atlas aci wire
+eidolons locke aci wire
    │
    ▼
-cli/eidolons (catch-all: 'atlas' matches roster_list_names)
+cli/eidolons (resolve the scout's installed package name)
    │
    ▼
 cli/src/dispatch_eidolon.sh
    │  looks up:
-   │    1. ./.eidolons/atlas/commands/aci.sh   (installed, preferred)
-   │    2. ~/.eidolons/cache/atlas@<ver>/commands/aci.sh   (cache fallback)
+   │    1. ./.eidolons/locke/commands/aci.sh   (installed, preferred)
+   │    2. ~/.eidolons/cache/locke@<ver>/commands/aci.sh   (cache fallback)
    │
    ▼
 bash aci.sh wire     (cwd = consumer project root)
@@ -135,7 +140,7 @@ ships.
 |---|---|
 | 0 | Success (install, remove, or no-op) |
 | 2 | Usage error (unknown flag, unknown `--host` value) |
-| 3 | ATLAS not installed in this project |
+| 3 | Locke not installed in this project |
 | 4 | No MCP-capable host detected and `--host` not supplied |
 | 5 | A prereq is missing (`uv`, `rg`, Python 3.11+, or `atlas-aci`) |
 | 6 | `atlas-aci index` failed (no MCP config files are written in this case) |
@@ -204,7 +209,7 @@ When `atlas-aci` publishes a new release, update these files in a `fix/atlas-aci
 
 1. **`cli/src/mcp_atlas_aci.sh:39`** — `DEFAULT_IMAGE_DIGEST="sha256:<new-digest>"`
 2. **`cli/src/mcp_atlas_aci_pull.sh:38`** — mirrored constant (keep in sync with file 1; the inline comment marks this as a comment-bound contract)
-3. **`Rynaro/ATLAS` — `commands/aci.sh:66`** (`ATLAS_ACI_IMAGE_DIGEST`) — separate PR on that repo
+3. **`Rynaro/Locke` — `commands/aci.sh:66`** (`ATLAS_ACI_IMAGE_DIGEST`) — separate PR on that repo
 4. **`CHANGELOG.md`** — `[Unreleased] → Changed` entry describing the bump
 
 Capture the digest before opening the PR:

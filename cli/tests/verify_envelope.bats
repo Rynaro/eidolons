@@ -154,7 +154,7 @@ EOF
   env="$(_mkenv "$BATS_TEST_TMPDIR/rv")"
   run eidolons run --preview "map the auth flow" --verify "$env" --json
   [ "$status" -eq 0 ]
-  [ "$(_field '.selected[0]')" = "atlas" ]
+  [ "$(_field '.selected[0]')" = "locke" ]
   [ "$(_field '.incoming_verify.verdict')" = "pass" ]
 }
 

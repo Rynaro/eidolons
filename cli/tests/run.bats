@@ -27,12 +27,12 @@ _field() { echo "$output" | jq -r "$1"; }
   [[ "$output" =~ "Unknown option" ]]
 }
 
-# ── V1 — pure-discovery prompt → ATLAS standard, confidence ≥ 0.8 ──────────────
-@test "V1: 'map the auth flow' → ATLAS standard (conf ≥ 0.8)" {
+# ── V1 — pure-discovery prompt → Locke standard, confidence ≥ 0.8 ──────────────
+@test "V1: 'map the auth flow' → Locke standard (conf ≥ 0.8)" {
   run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "dispatch" ]
-  [ "$(_field '.selected[0]')" = "atlas" ]
+  [ "$(_field '.selected[0]')" = "locke" ]
   [ "$(_field '.tier')" = "standard" ]
   awk "BEGIN{exit !($(_field '.confidence') >= 0.8)}"
 }
@@ -41,35 +41,35 @@ _field() { echo "$output" | jq -r "$1"; }
 @test "V2: large surface + --trance → trance tier" {
   run eidolons run --preview "map the entire monorepo data layer" --surface-modules 9 --trance --json
   [ "$status" -eq 0 ]
-  [ "$(_field '.selected[0]')" = "atlas" ]
+  [ "$(_field '.selected[0]')" = "locke" ]
   [ "$(_field '.tier')" = "trance" ]
 }
 
-# ── V3 — discovery + spec verbs co-occur → ATLAS → RAMZA chain ────────────────
-@test "V3: spec + unknown call graph → ATLAS→RAMZA chain" {
+# ── V3 — discovery + spec verbs co-occur → Locke → RAMZA chain ────────────────
+@test "V3: spec + unknown call graph → Locke→RAMZA chain" {
   run eidolons run --preview "I need a spec for refactoring the dispatcher; I don't know the call graph yet" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "chain" ]
-  [ "$(_field '.selected[0]')" = "atlas" ]
+  [ "$(_field '.selected[0]')" = "locke" ]
   [ "$(_field '.selected[1]')" = "ramza" ]
 }
 
-# ── V4 — brownfield bug fix → Vivi (default coder); "flowmap" must NOT hit ATLAS ──
-@test "V4: fix off-by-one in flowmap_resolve routes to Vivi (no false ATLAS match)" {
+# ── V4 — brownfield bug fix → Vivi (default coder); "flowmap" must NOT hit Locke ──
+@test "V4: fix off-by-one in flowmap_resolve routes to Vivi (no false Locke match)" {
   run eidolons run --preview "Fix the off-by-one in flowmap_resolve" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "dispatch" ]
   [ "$(_field '.selected[0]')" = "vivi" ]
-  # word-boundary: atlas raw score must be 0 (no "map" inside "flowmap")
+  # word-boundary: locke raw score must be 0 (no "map" inside "flowmap")
   [ "$(echo "$output" | jq -r '.selected | length')" = "1" ]
 }
 
-# ── V6 — hard decision, no code → FORGE ───────────────────────────────────────
-@test "V6: 'should we use X or Y' → FORGE single dispatch" {
+# ── V6 — hard decision, no code → Ignis ───────────────────────────────────────
+@test "V6: 'should we use X or Y' → Ignis single dispatch" {
   run eidolons run --preview "Should we route via the hierarchical supervisor or a single-router?" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "dispatch" ]
-  [ "$(_field '.selected[0]')" = "forge" ]
+  [ "$(_field '.selected[0]')" = "ignis" ]
 }
 
 # ── V8 — design + implement → RAMZA → Vivi chain ──────────────────────────────
@@ -81,11 +81,11 @@ _field() { echo "$output" | jq -r "$1"; }
   [ "$(_field '.selected[-1]')" = "vivi" ]
 }
 
-# ── V9 — stack trace → VIGIL fast-path ────────────────────────────────────────
-@test "V9: stack trace / repeat failure → VIGIL" {
+# ── V9 — stack trace → Nashu fast-path ────────────────────────────────────────
+@test "V9: stack trace / repeat failure → Nashu" {
   run eidolons run --preview "got a stack trace, still failing after retry in the worker" --json
   [ "$status" -eq 0 ]
-  [ "$(_field '.selected[0]')" = "vigil" ]
+  [ "$(_field '.selected[0]')" = "nashu" ]
 }
 
 # ── V11 — named Eidolon would refuse → reroute (refusal immutability) ──────────
@@ -96,7 +96,7 @@ _field() { echo "$output" | jq -r "$1"; }
   [ "$(_field '.refusal_rerouting')" = "true" ]
   [ "$(_field '.selected[0]')" = "vivi" ]
   # ATLAS must NEVER be the selected writer
-  [ "$(echo "$output" | jq -r '.selected | index("atlas")')" = "null" ]
+  jq -e '.selected | index("locke") == null and index("atlas") == null' <<< "$output"
 }
 
 # ── V12 — abstain / clarify rather than guess ─────────────────────────────────
@@ -132,7 +132,7 @@ _field() { echo "$output" | jq -r "$1"; }
 @test "V5: --prior-failure re-routes a re-prompted fix toward VIGIL" {
   run eidolons run --preview "fix it again" --prior-failure --json
   [ "$status" -eq 0 ]
-  [ "$(_field '.selected[0]')" = "vigil" ]
+  [ "$(_field '.selected[0]')" = "nashu" ]
 }
 
 # ── model_tier_per_step uses suggested_tier values (WP2 migration) ─────────────
@@ -157,10 +157,10 @@ _field() { echo "$output" | jq -r "$1"; }
   [[ ! "$mtp" =~ "reasoning-class" ]]
 }
 
-@test "run: atlas dispatch produces standard tier in model_tier_per_step" {
+@test "run: locke dispatch produces standard tier in model_tier_per_step" {
   run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
-  # atlas has suggested_tier: standard
+  # locke has suggested_tier: standard
   local tier
   tier="$(_field '.model_tier_per_step[0]')"
   [ "$tier" = "standard" ]
@@ -183,11 +183,11 @@ _field() { echo "$output" | jq -r "$1"; }
   # Regression guard: the chain branch's jq previously read
   # $R.eidolons[$st].model_tier directly off the RAW routing-YAML entry (which
   # only ever has .suggested_tier), yielding [null, null, ...] for every chain.
-  # 'atlas, ramza, vivi, idg' co-triggers the plan-before-build chain.
+  # 'locke, ramza, vivi, orran' co-triggers the plan-before-build chain.
   run eidolons run --preview "map the codebase, spec the change, then implement it" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "chain" ]
-  [ "$(_field '.selected | join(",")')" = "atlas,ramza,vivi,idg" ]
+  [ "$(_field '.selected | join(",")')" = "locke,ramza,vivi,orran" ]
   # None of the four per-step tiers may be null.
   [ "$(echo "$output" | jq -r '[.model_tier_per_step[] | select(. == null)] | length')" = "0" ]
   # Values must match roster/routing.yaml suggested_tier per member, in order.
@@ -338,7 +338,7 @@ EOF
   run eidolons run --preview "map the codebase, spec the change, then implement it" --json
   [ "$status" -eq 0 ]
   [ "$(_field '.decision')" = "chain" ]
-  [ "$(_field '.selected | join(",")')" = "atlas,ramza,vivi,idg" ]
+  [ "$(_field '.selected | join(",")')" = "locke,ramza,vivi,orran" ]
   # degraded_mode_per_step must be the same length as .chain and align by index.
   [ "$(echo "$output" | jq -r '.degraded_mode_per_step | length')" = "$(echo "$output" | jq -r '.chain | length')" ]
   # Only vivi (index 2) declares degraded_mode: fanout; the rest are null.
@@ -396,7 +396,7 @@ EOF
 @test "W2-6: regression — an eidolon without the new keys emits degraded_mode=null and no escalation" {
   run eidolons run --preview "map the auth flow" --json
   [ "$status" -eq 0 ]
-  [ "$(_field '.selected[0]')" = "atlas" ]
+  [ "$(_field '.selected[0]')" = "locke" ]
   [ "$(_field '.degraded_mode')" = "null" ]
   [ "$(_field '.escalation')" = "null" ]
 }
@@ -455,7 +455,7 @@ EOF
   for host in claude-code codex copilot cursor opencode; do
     run eidolons run --host "$host" "map the auth flow" --json
     [ "$status" -eq 0 ]
-    jq -e --arg host "$host" '.selected == ["atlas"] and .routing_hosts == [$host]' <<< "$output"
+    jq -e --arg host "$host" '.selected == ["locke"] and .routing_hosts == [$host]' <<< "$output"
   done
   rm .cursor/agents/atlas.md
   [ -f .cursor/rules/atlas.mdc ]
@@ -470,10 +470,10 @@ EOF
   [ "$status" -eq 0 ]
   run eidolons run --host grok "map the auth flow" --json
   [ "$status" -eq 0 ]
-  jq -e '.selected == ["atlas"] and .routing_hosts == ["cursor"]' <<< "$output"
+  jq -e '.selected == ["locke"] and .routing_hosts == ["cursor"]' <<< "$output"
   run eidolons run --host grok-build "map the auth flow" --json
   [ "$status" -eq 0 ]
-  jq -e '.selected == ["atlas"] and .routing_hosts == ["cursor"]' <<< "$output"
+  jq -e '.selected == ["locke"] and .routing_hosts == ["cursor"]' <<< "$output"
   # Aliases of the same host satisfy --host / --hook equality.
   run eidolons run --host grok --hook grok-build "map the auth flow" --json
   [ "$status" -eq 0 ]
@@ -502,7 +502,7 @@ EOF
   cd src/auth
   local prompt="map the auth flow, plan the patch, and implement it"
   run eidolons run "$prompt" --json
-  jq -e '.selected == ["atlas","ramza","vivi","idg"] and
+  jq -e '.selected == ["locke","ramza","vivi","orran"] and
     .routing_hosts == ["claude-code","codex"]' <<< "$output"
 
   rm ../../.codex/agents/idg.toml
@@ -510,7 +510,7 @@ EOF
   jq -e '.decision == "chain" and .routing_hosts == ["claude-code"]' <<< "$output"
   run eidolons run --host codex "$prompt" --json
   jq -e '.decision == "clarify" and .selected == [] and .chain == [] and
-    .unavailable_eidolons == ["idg"]' <<< "$output"
+    .unavailable_eidolons == ["orran"]' <<< "$output"
 
   rm ../../.claude/agents/atlas.md
   run eidolons run "$prompt" --json

@@ -29,7 +29,7 @@ EOF
   run eidolons init --preset pipeline --hosts claude-code --non-interactive
   # sync will fail due to fake git — that is expected. Manifest must be written.
   [ -f eidolons.yaml ]
-  [ "$(yq -o=json -I=0 '[.members[].name]' eidolons.yaml)" = '["atlas","ramza","vivi","idg"]' ]
+  [ "$(yq -o=json -I=0 '[.members[].name]' eidolons.yaml)" = '["locke","ramza","vivi","orran"]' ]
   run cat eidolons.yaml
   [[ "$output" =~ version:\ 1 ]]
   [[ "$output" =~ hosts: ]]
@@ -40,9 +40,10 @@ EOF
   setup_fake_git
   run eidolons init --members atlas,ramza --hosts claude-code --non-interactive
   [ -f eidolons.yaml ]
-  grep -q '^  - name: atlas' eidolons.yaml
+  grep -q '^  - name: locke' eidolons.yaml
   grep -q '^  - name: ramza' eidolons.yaml
   # Members not listed must not appear as entries (comment hint can still mention them).
+  ! grep -q '^  - name: orran' eidolons.yaml
   ! grep -q '^  - name: idg' eidolons.yaml
   ! grep -q '^  - name: vivi' eidolons.yaml
 }
@@ -176,16 +177,16 @@ EOF
 @test "init recovers from populated stale cache for every shipped Eidolon (full preset)" {
   # This test wires through the fake-git-for-upgrade harness which strips
   # release metadata so fetch_eidolon runs in compatibility mode. It seeds
-  # stale caches for atlas and ramza (the default planner in the full preset),
+  # stale caches for locke and ramza (the default planner in the full preset),
   # then runs init --preset full.
   # The init → sync path must complete without fatal cache-mismatch errors.
   setup_fake_git_for_upgrade
 
   # Seed stale caches for two members (compat mode: any commit accepted).
-  local atlas_cache="$EIDOLONS_HOME/cache/atlas@latest"
-  mkdir -p "$atlas_cache/.git"
-  echo "stalestalestalestalestalestalestalestale" > "$atlas_cache/.git/FAKE_COMMIT"
-  echo "ref: refs/heads/main" > "$atlas_cache/.git/HEAD"
+  local locke_cache="$EIDOLONS_HOME/cache/locke@latest"
+  mkdir -p "$locke_cache/.git"
+  echo "stalestalestalestalestalestalestalestale" > "$locke_cache/.git/FAKE_COMMIT"
+  echo "ref: refs/heads/main" > "$locke_cache/.git/HEAD"
 
   local ramza_cache="$EIDOLONS_HOME/cache/ramza@latest"
   mkdir -p "$ramza_cache/.git"
@@ -194,10 +195,10 @@ EOF
 
   run eidolons init --preset full --hosts claude-code --non-interactive --force
   # Sync may fail because fake-git clones don't produce versioned cache dirs
-  # in the format atlas@X.Y.Z that the locked version lookup expects —
+  # in the format locke@X.Y.Z that the locked version lookup expects —
   # but the manifest must be written.
   [ -f eidolons.yaml ]
-  grep -q '^  - name: atlas' eidolons.yaml
+  grep -q '^  - name: locke' eidolons.yaml
   grep -q '^  - name: ramza' eidolons.yaml
 }
 
@@ -213,7 +214,7 @@ EOF
   # Manifest must contain the required YAML structure: grep for key fields.
   grep -q 'version: 1' eidolons.yaml
   grep -q 'members:' eidolons.yaml
-  grep -q 'atlas' eidolons.yaml
+  grep -q 'locke' eidolons.yaml
 }
 
 # ─── G10: idempotency under recovery ────────────────────────────────────────
@@ -844,13 +845,13 @@ exit 0
 GITEOF
   chmod +x "$FAKE_BIN/git"
 
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
 
   run eidolons sync --yes
   # status may be non-zero if installer sub-steps have issues; just check output.
   # Under default verbosity, installer stdout must NOT appear verbatim.
-  ! echo "$output" | grep -qF "[atlas] Installing from fake installer" || true
-  ! echo "$output" | grep -qF "[atlas] stdout line from installer" || true
+  ! echo "$output" | grep -qF "[locke] Installing from fake installer" || true
+  ! echo "$output" | grep -qF "[locke] stdout line from installer" || true
 }
 
 # G-R2A-2.2 — verbose tier passes installer stdout through.
@@ -951,11 +952,11 @@ exit 0
 GITEOF
   chmod +x "$FAKE_BIN/git"
 
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
 
   run eidolons sync --yes --verbose
   # Under verbose, installer stdout DOES appear.
-  echo "$output" | grep -qF "[atlas] verbose installer stdout line"
+  echo "$output" | grep -qF "[locke] verbose installer stdout line"
 }
 
 # G-R2A-2.4 — quiet tier emits party roster only.

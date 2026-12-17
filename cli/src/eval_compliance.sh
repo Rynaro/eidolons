@@ -642,6 +642,7 @@ _score_stream() {
   local driver_exit="$3"
 
   printf '%s\n' "$stream" | jq -nRc --argjson expected "$expected" \
+    --argjson ids "$(member_aliases_json | jq -c 'del(.scribe)')" \
     --argjson driver_exit "$driver_exit" --arg mode "$DRIVER_MODE" '
       # Tool-use blocks can be standalone or embedded in message content.
       def content_blocks:
@@ -672,7 +673,8 @@ _score_stream() {
               end)) as $complete
       | { observed: $observed, driver_exit_code: $driver_exit, complete: $complete,
           delegated_any: ($observed | length > 0),
-          delegated_correct: ($complete and ($observed | map(.subagent_type) == $expected)) }
+          delegated_correct: ($complete and (($observed | map(.subagent_type | if type == "string" then $ids[.] // . else . end)) ==
+            ($expected | map($ids[.] // .)))) }
     '
 }
 

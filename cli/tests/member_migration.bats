@@ -11,7 +11,7 @@ cutover() {
     (.name = "locke" | .display_name = "Locke" | .aliases = ["atlas"] |
      .source.repo = "Rynaro/Locke" | .versions.latest = "1.1.0" |
      .versions.pins.stable = "1.1.0")' "$roster/index.yaml"
-  yq -i '(.eidolons.atlas | key) = "locke"' "$roster/routing.yaml"
+  yq -e '.eidolons.locke.suggested_tier == "standard"' "$roster/routing.yaml" >/dev/null
   seed_manifest
   seed_lock
   seed_agent_install_manifest atlas

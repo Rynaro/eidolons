@@ -606,7 +606,7 @@ SHIM
 @test "harness: sync writes the marker for the Junction version selected by a portable lock" {
   export EIDOLONS_HOME="$BATS_TEST_TMPDIR/"$'eidolons "home" \\cache\troot'
   setup_fake_git_for_upgrade
-  seed_manifest
+  seed_manifest locke
   cat > eidolons.mcp.lock <<'EOF'
 mcps:
   - name: junction
@@ -669,15 +669,15 @@ EOF
 # ─── model_tier / model_tier_per_step injection (roster/routing.yaml ladder) ──
 # Derived from the SAME artifact JSON the hook already parses; no kernel re-run.
 
-@test "harness: run --hook claude-code single-dispatch UPS carries 'model tier: deep' for a VIGIL-routing prompt" {
+@test "harness: run --hook claude-code single-dispatch UPS carries 'model tier: deep' for a Nashu-routing prompt" {
   seed_routing_members claude-code vigil
-  # 'root cause the flaky login test' matches VIGIL's trigger verbs
-  # (root cause / flaky); VIGIL has suggested_tier: deep in routing.yaml.
+  # 'root cause the flaky login test' matches Nashu's trigger verbs
+  # (root cause / flaky); Nashu has suggested_tier: deep in routing.yaml.
   run eidolons run --hook claude-code "root cause the flaky login test"
   [ "$status" -eq 0 ]
   [ -n "$output" ]
   _ctx="$(jq -r '.hookSpecificOutput.additionalContext // ""' <<< "$output")"
-  [[ "$_ctx" == *"Route: vigil"* ]]
+  [[ "$_ctx" == *"Route: nashu"* ]]
   [[ "$_ctx" == *"model tier: deep"* ]]
   [[ "$_ctx" == *"honor each step's model tier"* ]]
   [[ "$_ctx" == *"roster/routing.yaml"* ]]
@@ -688,13 +688,13 @@ EOF
 @test "harness: run --hook claude-code chain UPS carries arrow-joined 'model tiers:' per step" {
   seed_routing_members claude-code atlas ramza vivi idg
   # 'map ... spec ... implement' co-triggers scout+planner+coder → the
-  # plan-before-build chain (atlas → ramza → vivi → idg).
+  # plan-before-build chain (locke → ramza → vivi → orran).
   run eidolons run --hook claude-code "map the codebase, spec the change, then implement it"
   [ "$status" -eq 0 ]
   [ -n "$output" ]
   _ctx="$(jq -r '.hookSpecificOutput.additionalContext // ""' <<< "$output")"
-  [[ "$_ctx" == *"Chain: atlas → ramza → vivi → idg"* ]]
-  [[ "$_ctx" == *"model tiers: atlas=standard → ramza=deep → vivi=standard → idg=light"* ]]
+  [[ "$_ctx" == *"Chain: locke → ramza → vivi → orran"* ]]
+  [[ "$_ctx" == *"model tiers: locke=standard → ramza=deep → vivi=standard → orran=light"* ]]
   # Chain form must NOT emit the singular dispatch form.
   [[ "$_ctx" != *"model tier: "* ]]
 }
@@ -771,24 +771,24 @@ CORTEX
 
 @test "harness: codex toml stub written when absent" {
   setup_fake_git_for_upgrade
-  seed_manifest_with atlas=^1.0.0
+  seed_manifest_with locke=^1.0.0
   # Override manifest to add codex to hosts.wire.
   cat > eidolons.yaml <<'EOF'
 version: 1
 hosts:
   wire: [claude-code, codex]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
   run eidolons sync --yes --non-interactive
   [ "$status" -eq 0 ]
-  # .codex/agents/atlas.toml must exist.
-  [ -f ".codex/agents/atlas.toml" ]
-  run grep "name = " .codex/agents/atlas.toml
+  # .codex/agents/locke.toml must exist.
+  [ -f ".codex/agents/locke.toml" ]
+  run grep "name = " .codex/agents/locke.toml
   [ "$status" -eq 0 ]
-  [[ "$output" =~ "atlas" ]]
+  [[ "$output" =~ "locke" ]]
 }
 
 # ─── R4-AC2: codex toml stub not overwritten ──────────────────────────────────
@@ -800,16 +800,16 @@ version: 1
 hosts:
   wire: [claude-code, codex]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
   mkdir -p .codex/agents
-  printf 'name = "custom"\ndescription = "custom value"\n' > .codex/agents/atlas.toml
+  printf 'name = "custom"\ndescription = "custom value"\n' > .codex/agents/locke.toml
   run eidolons sync --yes --non-interactive
   [ "$status" -eq 0 ]
   # Content must be unchanged.
-  run grep "custom" .codex/agents/atlas.toml
+  run grep "custom" .codex/agents/locke.toml
   [ "$status" -eq 0 ]
 }
 
@@ -822,16 +822,16 @@ version: 1
 hosts:
   wire: [claude-code, codex]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
   mkdir -p .codex/agents
-  printf '# atlas agent\n' > .codex/agents/atlas.md
+  printf '# locke agent\n' > .codex/agents/locke.md
   run eidolons sync --yes --non-interactive
   [ "$status" -eq 0 ]
   # .md file must NOT be deleted.
-  [ -f ".codex/agents/atlas.md" ]
+  [ -f ".codex/agents/locke.md" ]
 }
 
 # ─── R5-AC1: copilot agent stub written when absent ───────────────────────────
@@ -843,16 +843,16 @@ version: 1
 hosts:
   wire: [claude-code, copilot]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
   run eidolons sync --yes --non-interactive
   [ "$status" -eq 0 ]
-  [ -f ".github/agents/atlas.agent.md" ]
-  run grep "name:" .github/agents/atlas.agent.md
+  [ -f ".github/agents/locke.agent.md" ]
+  run grep "name:" .github/agents/locke.agent.md
   [ "$status" -eq 0 ]
-  [[ "$output" =~ "atlas" ]]
+  [[ "$output" =~ "locke" ]]
 }
 
 # ─── R5-AC2: copilot agent stub not overwritten ───────────────────────────────
@@ -864,21 +864,21 @@ version: 1
 hosts:
   wire: [claude-code, copilot]
 members:
-  - name: atlas
+  - name: locke
     version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+    source: github:Rynaro/Locke
 EOF
   mkdir -p .github/agents
-  cat > .github/agents/atlas.agent.md <<'AGENTMD'
+  cat > .github/agents/locke.agent.md <<'AGENTMD'
 ---
-name: atlas
+name: locke
 description: custom
 ---
 Custom body.
 AGENTMD
   run eidolons sync --yes --non-interactive
   [ "$status" -eq 0 ]
-  run grep "Custom body" .github/agents/atlas.agent.md
+  run grep "Custom body" .github/agents/locke.agent.md
   [ "$status" -eq 0 ]
 }
 

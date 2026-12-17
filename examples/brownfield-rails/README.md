@@ -33,28 +33,10 @@ The CLI detects:
 - `.github/` exists → wire Copilot (will append to `copilot-instructions.md`, create root `AGENTS.md`)
 - No `.cursor/`, no `.opencode/` → skip those hosts
 
-For each member, the install:
-
-1. Appends a section bounded by markers to `AGENTS.md`:
-
-   ```markdown
-   <!-- eidolon:atlas v1.0.0 start -->
-   ## ATLAS — Scout
-   (methodology rules)
-   <!-- eidolon:atlas v1.0.0 end -->
-   ```
-
-2. Appends a pointer line to `CLAUDE.md`:
-
-   ```markdown
-   ## Eidolons
-   - @.eidolons/atlas/agent.md
-   - @.eidolons/ramza/agent.md
-   - @.eidolons/vivi/agent.md
-   - @.eidolons/idg/agent.md
-   ```
-
-3. Writes per-host dispatch only where the host is detected.
+The installer writes each member once and wires the selected hosts to that
+package. For example, `.claude/agents/locke.md` points to the scout under
+`.eidolons/locke/`. The other pipeline members live under `.eidolons/ramza/`,
+`.eidolons/vivi/` and `.eidolons/orran/`.
 
 Your pre-existing content in `CLAUDE.md` and `copilot-instructions.md` is **preserved** — the Eidolons only add new sections below what's there.
 
@@ -66,21 +48,21 @@ hosts:
   wire: [claude-code, copilot]
 
 members:
-  - name: atlas
-    version: "^1.0.0"
-    source: github:Rynaro/ATLAS
+  - name: locke
+    version: "^1.15.0"
+    source: github:Rynaro/Locke
   - name: ramza
     version: "^1.1.0"
     source: github:Rynaro/Ramza
   - name: vivi
     version: "^1.4.0"
     source: github:Rynaro/Vivi
-  - name: idg
-    version: "^1.1.0"
-    source: github:Rynaro/IDG
+  - name: orran
+    version: "^1.12.0"
+    source: github:Rynaro/Orran
 
 composition:
-  pipeline: [atlas, ramza, vivi, idg]
+  pipeline: [locke, ramza, vivi, orran]
 ```
 
 ## Verify
@@ -99,10 +81,10 @@ Manifest + lock
   ✓ eidolons.lock present
 
 Installed members
-  ✓ atlas installed with valid manifest
+  ✓ locke installed with valid manifest
   ✓ ramza installed with valid manifest
   ✓ vivi installed with valid manifest
-  ✓ idg installed with valid manifest
+  ✓ orran installed with valid manifest
 
 Host wiring
   ✓ CLAUDE.md present (claude-code)
@@ -114,15 +96,15 @@ Host wiring
 ## Use for a new feature
 
 ```
-@atlas — map the current password-reset flow. Decision target: module list + the
+@locke — map the current password-reset flow. Decision target: module list + the
 OTP/token handling surface + test coverage map.
 
-@ramza — given ATLAS's report, plan "add TOTP 2FA with backup codes" with
+@ramza — given Locke's report, plan "add TOTP 2FA with backup codes" with
 validation gates for PCI compliance.
 
 @vivi — implement RAMZA's spec.
 
-@idg — chronicle the session and write the ADR for the 2FA decision.
+@orran — chronicle the session and write the ADR for the 2FA decision.
 ```
 
 ## Rollback
@@ -131,7 +113,7 @@ If things don't work out:
 
 ```bash
 # Remove an Eidolon (v1.1+)
-eidolons remove atlas
+eidolons remove locke
 
 # Or nuclear option — just revert
 git checkout -- .

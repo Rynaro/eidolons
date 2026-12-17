@@ -63,7 +63,7 @@ load helpers
   jq -e '.selected == ["vivi"] and .model_tier_per_step == ["standard"]' <<< "$output"
 
   run eidolons run "Review the existing plan, design and requirements in docs/plan.md." --json
-  jq -e '.selected == ["atlas"] and .route_contract.authorized_operations == ["read"]' <<< "$output"
+  jq -e '.selected == ["locke"] and .route_contract.authorized_operations == ["read"]' <<< "$output"
 
   run eidolons run "Plan and implement the retry logic." --json
   jq -e '.selected == ["ramza","vivi"] and .model_tier_per_step == ["deep","standard"]' <<< "$output"
@@ -72,7 +72,7 @@ load helpers
 @test "routing: an explicit all-files boundary still overrides a requested edit" {
   seed_routing_members codex atlas vivi
   run eidolons run "Audit the loader and fix it, but do not modify any files." --json
-  jq -e '.selected == ["atlas"] and .route_contract.authorized_operations == ["read"] and
+  jq -e '.selected == ["locke"] and .route_contract.authorized_operations == ["read"] and
     .route_contract.forbidden_operations == ["write"] and .route_contract.write_constraints == []' <<< "$output"
 }
 
@@ -81,7 +81,7 @@ load helpers
   run eidolons run "Fix the bug in the read-only view." --json
   jq -e '.selected == ["vivi"] and .route_contract.authorized_operations == ["read","write"]' <<< "$output"
   run eidolons run "Run a read-only audit of the loader and suggest a fix." --json
-  jq -e '.selected == ["atlas"] and .route_contract.authorized_operations == ["read"] and
+  jq -e '.selected == ["locke"] and .route_contract.authorized_operations == ["read"] and
     .route_contract.forbidden_operations == ["write"]' <<< "$output"
 }
 
