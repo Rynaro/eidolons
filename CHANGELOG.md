@@ -8,9 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.6.0] — 2026-12-18 — Terminal portraits
+
 ### Changed
 
-- `eidolons roster NAME` now shows a [full-color portrait](docs/terminal-art/gallery/README.md) for each of the eight agents in a color terminal. Use `--compact` for stats and handoffs, or `--portrait=line` and `--portrait=ascii` for the two line drawings. Plain and redirected lookups keep their text summaries.
+- `eidolons roster NAME` now shows a [full-color portrait](https://github.com/Rynaro/eidolons/blob/v5.6.0/docs/terminal-art/gallery/README.md) for each of the eight agents in a color terminal. Use `--compact` for stats and handoffs, or `--portrait=line` and `--portrait=ascii` for the two line drawings. Plain and redirected lookups keep their text summaries.
 - `eidolons roster` keeps the compact team cards, with new artwork and a distinct accent for each agent in the default 256-color theme.
 
 ## [5.5.0] — 2026-12-16 — Four new member names
