@@ -55,7 +55,10 @@ restore_cortex_source() {
   run eidolons sync --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" =~ "dry-run" ]]
-  [[ "$output" =~ "cortex" ]]
+  [[ "$output" == *".eidolons/methodologies/cortex/"* ]]
+  [ ! -e .eidolons/methodologies ]
+  [ ! -e methodology ]
+  [ ! -e methodologies ]
 }
 
 # ─── test: cortex mirror via direct copy (unit-level, no git needed) ─────
@@ -290,7 +293,7 @@ invoke_cortex_injection() {
 
 **Read:** \`.eidolons/cortex/EIDOLONS.md\` — always-loaded descriptor table + dispatch protocol. It tells you which Eidolon (or chain) handles the prompt, at what tier (\`standard\` is the default; \`TRANCE\` is gated, never default), and what hand-off contract to use.
 
-**Deep tables** (load on demand): \`.eidolons/cortex/trance-matrix.md\`, \`.eidolons/cortex/handoff-graph.md\`, \`.eidolons/cortex/validation-gates.md\`."
+**Deep tables** (load on demand): \`.eidolons/methodologies/cortex/trance-matrix.md\`, \`.eidolons/methodologies/cortex/handoff-graph.md\`, \`.eidolons/methodologies/cortex/validation-gates.md\`."
 
     if [[ "'"$shared_dispatch"'" == "true" ]]; then
       for _host_doc in "AGENTS.md" "CLAUDE.md" ".github/copilot-instructions.md"; do
@@ -360,23 +363,101 @@ invoke_cortex_injection() {
   [ "$CHECKSUM1" = "$CHECKSUM2" ]
 }
 
-@test "cortex: injection — deep tables mirrored to .eidolons/cortex/" {
+setup_cortex_nexus() {
   setup_fake_git_for_upgrade
-  # setup_fake_git_for_upgrade replaces EIDOLONS_NEXUS with a stripped
-  # custom dir. Seed the cortex deep tables so the mirror logic finds them.
-  mkdir -p "$EIDOLONS_NEXUS/methodology/cortex"
-  cp "$EIDOLONS_ROOT/methodology/cortex/trance-matrix.md"  "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/handoff-graph.md"  "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/validation-gates.md" "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/README.md"         "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/EIDOLONS.md" "$EIDOLONS_NEXUS/EIDOLONS.md"
-  seed_shared_dispatch_manifest
+  mkdir -p "$EIDOLONS_NEXUS/methodology"
+  cp -R "$EIDOLONS_ROOT/methodology/cortex" "$EIDOLONS_NEXUS/methodology/"
+  cp "$EIDOLONS_ROOT/EIDOLONS.md" "$EIDOLONS_NEXUS/"
+}
+
+@test "cortex: init installs one set of deep tables and all generated pointers resolve" {
+  setup_cortex_nexus
+  run eidolons init --members locke --hosts claude-code,cursor --shared-dispatch --no-mcp --non-interactive
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  local tables=.eidolons/methodologies/cortex src doc
+  for src in "$EIDOLONS_NEXUS"/methodology/cortex/*.md; do
+    [ -f "$tables/${src##*/}" ]
+    [ ! -e ".eidolons/cortex/${src##*/}" ]
+  done
+  [ ! -e methodology ]
+  [ ! -e methodologies ]
+  [ "$(readlink .eidolons/cortex/EIDOLONS.md)" = "../../EIDOLONS.md" ]
+  for doc in EIDOLONS.md CLAUDE.md .cursor/rules/eidolons-cortex.mdc; do
+    grep -Fq "$tables/trance-matrix.md" "$doc"
+  done
+  grep -Fq "$tables/agent-naming.md" EIDOLONS.md
+  grep -Fq "$tables/handoff-graph.md" "$tables/chain-templates.md"
+  run grep -F 'methodology/cortex/' EIDOLONS.md "$tables"/*.md
+  [ "$status" -eq 1 ]
+  run grep -F '.eidolons/cortex/agent-naming.md' EIDOLONS.md
+  [ "$status" -eq 1 ]
+  cmp "$EIDOLONS_ROOT/EIDOLONS.md" "$EIDOLONS_NEXUS/EIDOLONS.md"
+
   run eidolons sync --yes
   [ "$status" -eq 0 ]
-  [ -f ".eidolons/cortex/trance-matrix.md" ]
-  [ -f ".eidolons/cortex/handoff-graph.md" ]
-  [ -f ".eidolons/cortex/validation-gates.md" ]
-  [ -f ".eidolons/cortex/README.md" ]
+  [ ! -e methodology ]
+  [ ! -e methodologies ]
+  [ ! -e .eidolons/cortex/agent-naming.md ]
+  run eidolons remove locke --non-interactive
+  [ "$status" -eq 0 ]
+  [ ! -e .eidolons/methodologies ]
+}
+
+@test "cortex: sync prunes matching legacy mirrors and keeps edits and unrelated files" {
+  setup_cortex_nexus
+  seed_shared_dispatch_manifest
+  # A pinned older catalogue names both the consumer and nexus paths.
+  cat > "$EIDOLONS_NEXUS/EIDOLONS.md" <<'EOF'
+<!-- eidolon:cortex start -->
+Load `.eidolons/cortex/agent-naming.md`
+(`methodology/cortex/agent-naming.md` in the nexus checkout).
+<!-- eidolon:cortex end -->
+EOF
+  mkdir -p .eidolons .git
+  cat > .gitignore <<'EOF'
+# <!-- eidolon:gitignore start -->
+/.eidolons/*
+!/.eidolons/cortex/
+# <!-- eidolon:gitignore end -->
+local-only
+EOF
+  cp -R "$EIDOLONS_NEXUS/methodology" methodology
+  cp -R methodology/cortex .eidolons/cortex
+  ln -s ../../EIDOLONS.md .eidolons/cortex/EIDOLONS.md
+  cp -R methodology methodologies
+  echo custom > methodologies/cortex/README.md
+  echo notes > methodologies/notes.md
+  echo local > .eidolons/cortex/validation-gates.md
+  run eidolons sync --yes
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ ! -e methodology ]
+  [ ! -e methodologies/cortex/trance-matrix.md ]
+  [ ! -e .eidolons/cortex/chain-templates.md ]
+  [ "$(cat methodologies/cortex/README.md)" = custom ]
+  [ "$(cat methodologies/notes.md)" = notes ]
+  [ "$(cat .eidolons/cortex/validation-gates.md)" = local ]
+  [ -f .eidolons/methodologies/cortex/validation-gates.md ]
+  [ "$(grep -Fc '.eidolons/methodologies/cortex/agent-naming.md' EIDOLONS.md)" -eq 1 ]
+  grep -Fxq '!/.eidolons/methodologies/' .gitignore
+  grep -Fxq 'local-only' .gitignore
+}
+
+@test "cortex: sync never follows a legacy directory symlink or writes through a redirected destination" {
+  setup_cortex_nexus
+  seed_shared_dispatch_manifest
+  local outside="$BATS_TEST_TMPDIR/outside"
+  mkdir -p "$outside/cortex" .eidolons
+  cp "$EIDOLONS_NEXUS/methodology/cortex/README.md" "$outside/cortex/"
+  ln -s "$outside" methodology
+  run eidolons sync --yes
+  [ "$status" -eq 0 ]
+  [ -f "$outside/cortex/README.md" ]
+  [ ! -e "$outside/cortex/trance-matrix.md" ]
+  mv .eidolons/methodologies previous
+  ln -s "$outside" .eidolons/methodologies
+  run eidolons sync --yes
+  [ "$status" -ne 0 ]
+  [ ! -e "$outside/cortex/trance-matrix.md" ]
 }
 
 # ─── test: cortex removal (D2 follow-up) ─────────────────────────────────
@@ -496,40 +577,25 @@ EOF
   grep -q 'session_end' "$PROTO"
 }
 
-@test "cortex: sync mirrors memory-protocol.md into .eidolons/cortex/" {
-  setup_fake_git_for_upgrade
-  # Seed the cortex deep tables so the mirror logic finds them.
-  mkdir -p "$EIDOLONS_NEXUS/methodology/cortex"
-  cp "$EIDOLONS_ROOT/methodology/cortex/trance-matrix.md"    "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/handoff-graph.md"    "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/validation-gates.md" "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/README.md"           "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/memory-protocol.md"  "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/EIDOLONS.md" "$EIDOLONS_NEXUS/EIDOLONS.md"
+@test "cortex: sync mirrors memory-protocol.md into .eidolons/methodologies/cortex/" {
+  setup_cortex_nexus
   seed_shared_dispatch_manifest
   run eidolons sync --yes
   [ "$status" -eq 0 ]
-  [ -f ".eidolons/cortex/memory-protocol.md" ]
+  [ -f ".eidolons/methodologies/cortex/memory-protocol.md" ]
 }
 
 @test "cortex: memory-protocol.md mirror is idempotent — second sync produces no diff" {
-  setup_fake_git_for_upgrade
-  mkdir -p "$EIDOLONS_NEXUS/methodology/cortex"
-  cp "$EIDOLONS_ROOT/methodology/cortex/trance-matrix.md"    "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/handoff-graph.md"    "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/validation-gates.md" "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/README.md"           "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/methodology/cortex/memory-protocol.md"  "$EIDOLONS_NEXUS/methodology/cortex/"
-  cp "$EIDOLONS_ROOT/EIDOLONS.md" "$EIDOLONS_NEXUS/EIDOLONS.md"
+  setup_cortex_nexus
   seed_shared_dispatch_manifest
   run eidolons sync --yes
   [ "$status" -eq 0 ]
-  CHECKSUM1="$(sha256sum '.eidolons/cortex/memory-protocol.md' 2>/dev/null \
-               || shasum -a 256 '.eidolons/cortex/memory-protocol.md')"
+  CHECKSUM1="$(sha256sum '.eidolons/methodologies/cortex/memory-protocol.md' 2>/dev/null \
+               || shasum -a 256 '.eidolons/methodologies/cortex/memory-protocol.md')"
   run eidolons sync --yes
   [ "$status" -eq 0 ]
-  CHECKSUM2="$(sha256sum '.eidolons/cortex/memory-protocol.md' 2>/dev/null \
-               || shasum -a 256 '.eidolons/cortex/memory-protocol.md')"
+  CHECKSUM2="$(sha256sum '.eidolons/methodologies/cortex/memory-protocol.md' 2>/dev/null \
+               || shasum -a 256 '.eidolons/methodologies/cortex/memory-protocol.md')"
   [ "$CHECKSUM1" = "$CHECKSUM2" ]
 }
 

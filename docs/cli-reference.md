@@ -32,6 +32,8 @@ eidolons <command> [options]
 | `~/.eidolons/cache/` | user | Cloned Eidolon repos (per name + version) |
 | `./eidolons.yaml` | project | Your team manifest |
 | `./eidolons.lock` | project | Resolved versions |
+| `./EIDOLONS.md` | project | Routing entrypoint |
+| `./.eidolons/methodologies/cortex/` | project | Shared routing tables and naming policy |
 | `./.eidolons/<n>/` | project | Installed Eidolon files |
 
 ---
@@ -54,7 +56,7 @@ eidolons init [--preset NAME | --members LIST] [--hosts LIST] [--force] [--non-i
 
 **Output**: `eidolons.yaml`, `eidolons.lock`, plus per-Eidolon installs.
 
-`init` delegates to `sync` after writing `eidolons.yaml`. The cortex is wired automatically via sync: `EIDOLONS.md` is mirrored to `.eidolons/cortex/`, deep tables are mirrored alongside it, and a marker-bounded pointer block is injected into the root host-docs when shared-dispatch is on (see `sync` below).
+`init` delegates to `sync` after writing `eidolons.yaml`. It installs `EIDOLONS.md` at the project root and the shared tables under `.eidolons/methodologies/cortex/`. With shared dispatch enabled, it also adds routing pointers to the configured host documents.
 
 ---
 
@@ -74,7 +76,7 @@ Calls `sync` after writing to `eidolons.yaml`.
 
 Remove a member cleanly: manifest entry, `.eidolons/<n>/`, bounded sections in dispatch files, and lock entry.
 
-The cortex cleanup runs now (ahead of the full v1.1 implementation): `eidolons remove` strips the `<!-- eidolon:cortex start/end -->` block from all root host-docs and deletes `.eidolons/cortex/` when the named Eidolon is the last installed member. If other Eidolons remain, the cortex blocks are preserved.
+When the last member is removed, `eidolons remove` strips the routing blocks from the root host documents and removes the compatibility link and unmodified shared tables. If other members remain, the routing blocks and tables stay in place.
 
 ---
 
@@ -89,7 +91,8 @@ eidolons sync [--non-interactive] [--dry-run] [--no-heal]
 - Fetches each member's repo (cached in `~/.eidolons/cache/`).
 - Runs each per-Eidolon `install.sh` with the right `--hosts` and `--target`.
 - Aggregates per-Eidolon manifests into `eidolons.lock`.
-- Mirrors `EIDOLONS.md` to `.eidolons/cortex/EIDOLONS.md` and mirrors the deep companion tables (`trance-matrix.md`, `handoff-graph.md`, `validation-gates.md`, `README.md`) from `methodology/cortex/` to `.eidolons/cortex/`.
+- Installs shared tables only in `.eidolons/methodologies/cortex/` and updates references in the project's `EIDOLONS.md` and host adapters. The compatibility link `.eidolons/cortex/EIDOLONS.md` points to the root entrypoint. An older adapter retained during a partial upgrade can still read the naming policy through a relative link until its next sync.
+- Removes legacy copies in `methodology/cortex/`, `methodologies/cortex/` and `.eidolons/cortex/` that match the shipped tables. Edited files, unrelated files and symlink targets stay in place. Review any preserved files before removing them.
 - When `shared_dispatch: true`, injects a marker-bounded `<!-- eidolon:cortex start/end -->` pointer block into root `AGENTS.md`, `CLAUDE.md`, and `.github/copilot-instructions.md` so the host LLM is directed to the cortex at session start. The block is omitted when shared-dispatch is off.
 - When the harness is installed, refreshes the hook shims and **self-heals** a stale `startup`-only Claude Code `SessionStart` matcher in `.claude/settings.json` to the canonical `startup|resume|clear|compact` (only the Eidolons-owned entry is touched; idempotent). Pass `--no-heal` to skip the heal.
 

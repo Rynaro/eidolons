@@ -8,6 +8,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+### Fixed
+
+- `eidolons init` and `eidolons sync` install shared routing tables only in `.eidolons/methodologies/cortex/`. Running `sync` removes matching legacy copies and leaves edited or unrelated files in place.
+
 ## [5.6.0] — 2026-12-18 — Terminal portraits
 
 ### Changed

@@ -43,8 +43,17 @@ cutover() {
   [ ! -d .eidolons/locke ]
 }
 
+seed_legacy_tables() {
+  cp "$EIDOLONS_ROOT/EIDOLONS.md" "$EIDOLONS_NEXUS/"
+  mkdir -p "$EIDOLONS_NEXUS/methodology"
+  cp -R "$EIDOLONS_ROOT/methodology/cortex" "$EIDOLONS_NEXUS/methodology/"
+  cp -R "$EIDOLONS_NEXUS/methodology" methodology
+  cp -R methodology/cortex .eidolons/cortex
+}
+
 @test "rename: sync keeps model policy, wiring exclusions, context and recoverable originals" {
   cutover
+  seed_legacy_tables
   cp eidolons.yaml before.yaml
   cp eidolons.lock before.lock
   run eidolons sync --non-interactive
@@ -65,6 +74,9 @@ cutover() {
   cmp before.lock .eidolons/rename-*/eidolons.lock
   [ ! -e .eidolons/atlas ]
   [ -f .eidolons/locke/install.manifest.json ]
+  [ -f .eidolons/methodologies/cortex/agent-naming.md ]
+  [ ! -e methodology ]
+  [ ! -e .eidolons/cortex/agent-naming.md ]
   run eidolons sync --non-interactive
   [ "$status" -eq 0 ]
   [[ "$output" != *"Member rename"* ]]
@@ -72,15 +84,21 @@ cutover() {
 
 @test "rename: selected upgrade by new slug preserves unselected member" {
   cutover
+  seed_legacy_tables
   yq -i '.members += [{"name":"vivi","version":"^1.0.0"}]' eidolons.yaml
   yq -i '.members += [{"name":"vivi","version":"1.0.0","commit":"pinned"}]' eidolons.lock
-  mkdir -p .eidolons/vivi
+  mkdir -p .eidolons/vivi .claude/agents
+  echo 'Load .eidolons/cortex/agent-naming.md' > .claude/agents/vivi.md
   echo personal > .eidolons/vivi/data
   run eidolons upgrade locke --project --yes --non-interactive
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(yq '.members[0].name' eidolons.lock)" = locke ]
   [ "$(yq '.members[1].commit' eidolons.lock)" = pinned ]
   [ "$(cat .eidolons/vivi/data)" = personal ]
+  [ ! -e methodology ]
+  [ ! -e .eidolons/cortex/trance-matrix.md ]
+  [ -L .eidolons/cortex/agent-naming.md ]
+  [ .eidolons/cortex/agent-naming.md -ef .eidolons/methodologies/cortex/agent-naming.md ]
   ! grep -q vivi "$FAKE_INSTALL_LOG"
 }
 

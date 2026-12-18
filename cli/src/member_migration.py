@@ -483,7 +483,7 @@ def migrate(rows, work, dry, strict):
             check(cortex.read_text().startswith("<!-- eidolon:cortex start -->"),
                   "unmanaged EIDOLONS.md")
         paths.update(p for p in FILES if (stage / p).exists())
-        for directory in (BASE / "cortex", Path("methodology/cortex")):
+        for directory in (BASE / "cortex", BASE / "methodologies/cortex"):
             for item in (stage / directory).glob("*"):
                 relative = item.relative_to(stage)
                 safe(relative, allow_link=relative == BASE / "cortex/EIDOLONS.md" and

@@ -989,7 +989,7 @@ EOF
       ' \"\$_cortex_src\" 2>/dev/null | head -c 4000 || true)\"
       _mdc_body=\"\${_mdc_digest}
 
-> Deep tables: .eidolons/cortex/trance-matrix.md\"
+> Deep tables: .eidolons/methodologies/cortex/trance-matrix.md\"
       _mdc_file='.cursor/rules/eidolons-cortex.mdc'
       _mdc_frontmatter='---
 description: Eidolons routing cortex — read before any non-trivial prompt.
@@ -3866,7 +3866,7 @@ EOF
   [ "$status" -eq 0 ]
   local context
   context="$(jq -r '.hookSpecificOutput.additionalContext // ""' <<< "$output")"
-  [[ "$context" == *'.eidolons/cortex/agent-naming.md'* ]]
+  [[ "$context" == *'.eidolons/methodologies/cortex/agent-naming.md'* ]]
   [[ "$context" == *'<Eidolon Name> [<Model> | <Effort>] - <Task>'* ]]
   [[ "$context" == *'Unknown when unavailable'* ]]
   [[ "$context" == *'Keep machine identifiers unchanged.'* ]]

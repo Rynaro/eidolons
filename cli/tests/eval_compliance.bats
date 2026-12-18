@@ -102,9 +102,14 @@ eval_compliance_sabotage() {
   arm_a="$fixture_root/compliance-arm-A"
   arm_b="$fixture_root/compliance-arm-B"
 
-  # (a) Cortex byte-identical to checkout
-  diff "$EIDOLONS_ROOT/EIDOLONS.md" "$arm_a/.eidolons/cortex/EIDOLONS.md" >/dev/null
-  diff "$EIDOLONS_ROOT/EIDOLONS.md" "$arm_b/.eidolons/cortex/EIDOLONS.md" >/dev/null
+  # (a) Both arms use the installed cortex with project-relative paths.
+  cmp "$arm_a/EIDOLONS.md" "$arm_b/EIDOLONS.md"
+  for arm in "$arm_a" "$arm_b"; do
+    [ "$(readlink "$arm/.eidolons/cortex/EIDOLONS.md")" = "../../EIDOLONS.md" ]
+    grep -Fq '.eidolons/methodologies/cortex/agent-naming.md' "$arm/EIDOLONS.md"
+    cmp "$EIDOLONS_ROOT/methodology/cortex/agent-naming.md" "$arm/.eidolons/methodologies/cortex/agent-naming.md"
+    [ ! -e "$arm/methodology" ]
+  done
 
   # (b) Both arms have canonical installed packages and matching discovery adapters.
   for name in locke ramza vivi orran ignis nashu kupo; do

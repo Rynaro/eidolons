@@ -3,6 +3,7 @@
 set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib.sh"
+. "$SELF_DIR/lib_cortex.sh"
 
 usage() {
   cat <<'EOF'
@@ -337,7 +338,14 @@ if [[ "$_remaining" -eq 0 ]]; then
     remove_marker_block "$_host_doc" "cortex"
     remove_marker_block "$_host_doc" "dispatch-pointer"
   done
-  [[ -d ".eidolons/cortex" ]] && rm -rf ".eidolons/cortex"
+  cortex_prune_tables "$CORTEX_TABLES" .eidolons/cortex
+  if [[ ! -L .eidolons && ! -L .eidolons/cortex ]]; then
+    rm -f .eidolons/cortex/EIDOLONS.md
+    if [[ "$(readlink .eidolons/cortex/agent-naming.md 2>/dev/null || true)" == ../methodologies/cortex/agent-naming.md ]]; then
+      rm -f .eidolons/cortex/agent-naming.md
+    fi
+    rmdir .eidolons/cortex 2>/dev/null || true
+  fi
   remove_marker_block ".gitignore" "gitignore" "# "
   # Running sync with an empty roster would re-inject the pointers just
   # removed. Preserve installer-owned lock sections without reinstalling.

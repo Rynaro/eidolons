@@ -76,7 +76,7 @@ eidolons mcp install atlas-aci
 ## Part E — Reconcile + health check
 
 ```bash
-eidolons sync             # mirrors cortex into .eidolons/cortex/, reconciles state
+eidolons sync             # installs shared tables in .eidolons/methodologies/cortex/
 eidolons doctor           # ✅ EXPECT: checks pass (Check 3 host wiring, Check 7 MCP servers)
 eidolons mcp health --all # ✅ EXPECT: junction ok; crystalium image_local ok + docker daemon ok
 ```

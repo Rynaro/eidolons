@@ -58,6 +58,13 @@ member_migration_apply() {
   # Match the resolver's aliases, including those for pre-transition rosters.
   local catalogue
   catalogue="$(member_catalogue_json)" || die "Could not load the member catalogue"
-  exec python3 "$SELF_DIR/member_migration.py" "$MEMBER_RENAME_PLAN" \
-    "${1:-}" "$DRY_RUN" "${STRICT_HOSTS_CLI:-}" <<<"$catalogue"
+  python3 "$SELF_DIR/member_migration.py" "$MEMBER_RENAME_PLAN" \
+    "${1:-}" "$DRY_RUN" "${STRICT_HOSTS_CLI:-}" <<<"$catalogue" || exit $?
+  # The staged sync cannot see the real project's old mirrors. Retire them
+  # only once the staged files have been committed successfully.
+  if [[ "$DRY_RUN" != true && -f "$NEXUS/EIDOLONS.md" ]]; then
+    . "$SELF_DIR/lib_cortex.sh"
+    cortex_finish_sync
+  fi
+  exit 0
 }
