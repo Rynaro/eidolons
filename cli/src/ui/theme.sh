@@ -101,3 +101,26 @@ if [[ "$EIDOLONS_FANCY" == "1" ]]; then
   fi
   unset _theme _theme_dir
 fi
+
+# Echo one highlight from each full portrait on the compact card. Keep the
+# selected theme's accent for plain, low-color and non-default themes.
+ui_sigil_color() {
+  local color=""
+  if [[ "$EIDOLONS_COLOR_DEPTH" == 256 && "${EIDOLONS_THEME:-default}" == default ]]; then
+    case "$1" in
+      locke|atlas) color=79  ;;  # jade
+      ramza)       color=214 ;;  # amber
+      vivi)        color=141 ;;  # violet
+      orran|idg)   color=111 ;;  # cornflower
+      ignis|forge) color=87  ;;  # glacial cyan
+      nashu|vigil) color=205 ;;  # rose
+      kupo)        color=217 ;;  # peach
+      gilgamesh)   color=203 ;;  # vermilion
+    esac
+  fi
+  if [[ -n "$color" ]]; then
+    printf '\033[38;5;%sm' "$color"
+  else
+    printf '%s' "$UI_ACCENT"
+  fi
+}

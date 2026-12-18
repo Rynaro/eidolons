@@ -7,7 +7,7 @@
 #   ║  ATLAS  ·  scout  ·  v1.0.3  ·  shipped                      ║
 #   ╠════════════════╦═════════════════════════════════════════════╣
 #   ║   <sigil>      ║  Methodology  ATLAS v1.0                    ║
-#   ║   14×8 cell    ║  Cycle        A→T→L→A→S                     ║
+#   ║   12×6 cell    ║  Cycle        A→T→L→A→S                     ║
 #   ║                ║  Tokens       900 / 3500                    ║
 #   ║                ║                                             ║
 #   ║                ║  Handoffs                                   ║
@@ -167,7 +167,7 @@ PY
 # text columns so the right border lines up. Args: <sigil_line>
 # <stat_line>.
 _ui_card_row() {
-  local sigil_line="$1" stat_line="$2"
+  local sigil_line="$1" stat_line="$2" sigil_color="${3-$UI_ACCENT}"
   local sigil_w="$UI_SIGIL_WIDTH"
   # Layout (chars): L(1) + sp(1) + sigil(UI_SIGIL_WIDTH) + sp(1) + M(1)
   #                 + sp(1) + stats(?) + sp(1) + R(1)
@@ -183,7 +183,7 @@ _ui_card_row() {
 
   printf '%s%s%s' "${UI_PRIMARY}" "$GLYPH_D_V" "${RESET}"      # left frame
   printf ' '
-  printf '%s%s%s' "${UI_ACCENT}" "$sigil_line" "${RESET}"       # sigil cell
+  printf '%s%s%s' "$sigil_color" "$sigil_line" "${RESET}"      # sigil cell
   printf ' '
   printf '%s%s%s' "${UI_PRIMARY}" "$GLYPH_D_V" "${RESET}"      # inner divider
   printf ' '
@@ -326,7 +326,9 @@ ui_card() {
   s_down="$(printf        '  %s%s%s  downstream  %s' "${UI_INFO}" "$GLYPH_ARROW_DOWN" "${RESET}" "$down")"
   s_lateral="$(printf     '  %s%s%s  lateral     %s' "${UI_INFO}" "$GLYPH_ARROW_RIGHT" "${RESET}" "$lat")"
 
-  # Load the sigil into 8 rows.
+  # The roster and acquisition cards use the same accent.
+  local sigil_color
+  sigil_color="$(ui_sigil_color "$name")"
   local sigil_rows=() sigil_line
   if ui_sigil_exists "$name"; then
     while IFS= read -r sigil_line; do
@@ -375,7 +377,7 @@ ui_card() {
     if [[ "${#sig_visible}" -lt "$UI_SIGIL_WIDTH" ]]; then
       sig="$(_ui_pad_line "$sig" "$UI_SIGIL_WIDTH")"
     fi
-    _ui_card_row "$sig" "$stat"
+    _ui_card_row "$sig" "$stat" "$sigil_color"
     i=$((i + 1))
   done
 
@@ -424,6 +426,8 @@ ui_acquire_card() {
   r_target="$(printf  '%sInstalled%s    %s' "${UI_MUTED}" "${RESET}" "$target")"
   r_hosts="$(printf   '%sHosts wired%s  %s' "${UI_MUTED}" "${RESET}" "$hosts")"
   # Load sigil rows.
+  local sigil_color
+  sigil_color="$(ui_sigil_color "$name")"
   local sigil_rows=() sigil_line
   if ui_sigil_exists "$name"; then
     while IFS= read -r sigil_line; do
@@ -458,7 +462,7 @@ ui_acquire_card() {
     if [[ "${#sig_visible}" -lt "$UI_SIGIL_WIDTH" ]]; then
       sig="$(_ui_pad_line "$sig" "$UI_SIGIL_WIDTH")"
     fi
-    { _ui_card_row "$sig" "$stat"; } >&2
+    { _ui_card_row "$sig" "$stat" "$sigil_color"; } >&2
     _i=$((_i + 1))
   done
   { _ui_card_frame "$GLYPH_D_BL" "$GLYPH_D_H" "$GLYPH_D_B" "$GLYPH_D_BR"; } >&2

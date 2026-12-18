@@ -33,8 +33,11 @@ if match roster; then
   printf '\n\033[1;33m== eidolons roster (team view, cards) ==\033[0m\n'
   bash "$EIDOLONS_ROOT/cli/src/roster.sh" || true
 
-  printf '\n\033[1;33m== eidolons roster atlas (single card) ==\033[0m\n'
-  bash "$EIDOLONS_ROOT/cli/src/roster.sh" atlas || true
+  printf '\n\033[1;33m== eidolons roster locke (full portrait) ==\033[0m\n'
+  bash "$EIDOLONS_ROOT/cli/src/roster.sh" locke || true
+
+  printf '\n\033[1;33m== eidolons roster locke --compact (single card) ==\033[0m\n'
+  bash "$EIDOLONS_ROOT/cli/src/roster.sh" locke --compact || true
 fi
 
 if match list; then

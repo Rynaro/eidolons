@@ -12,6 +12,8 @@
 #   ui_sigil_exists <name>     0 if the sigil file is present
 #   ui_sigil_width             column width sigils are padded to (constant)
 #   ui_sigil_height            row count sigils are padded to (constant)
+#   ui_has_color_portrait      0 when the default portrait can be displayed
+#   ui_portrait <name> <style> prints a full-width standalone portrait
 # ═══════════════════════════════════════════════════════════════════════════
 
 [[ "${EIDOLONS_UI_ART_LOADER_LOADED:-0}" == "1" ]] && return 0
@@ -27,6 +29,27 @@ UI_SIGIL_HEIGHT=6
 
 ui_sigil_width()  { echo "$UI_SIGIL_WIDTH"; }
 ui_sigil_height() { echo "$UI_SIGIL_HEIGHT"; }
+
+# Services and older catalogues can have a card without a full scene.
+ui_has_color_portrait() {
+  [[ "${EIDOLONS_FANCY:-0}" == 1 && "${EIDOLONS_THEME:-}" != plain &&
+     -f "$NEXUS/art/portraits/$1-block.ans" ]]
+}
+
+ui_portrait() {
+  local name="$1" style="$2" path
+  [[ "$name" =~ ^[a-z][a-z0-9_-]*$ ]] || die "Invalid portrait name."
+  if [[ "${EIDOLONS_FANCY:-0}" != 1 || "${EIDOLONS_THEME:-}" == plain ]]; then
+    style=ascii
+  fi
+  case "$style" in
+    ascii) path="$NEXUS/art/portraits/$name.txt" ;;
+    block|line) path="$NEXUS/art/portraits/$name-$style.ans" ;;
+    *) return 1 ;;
+  esac
+  [[ -f "$path" ]] || die "No portrait for '$name'. Use 'eidolons roster $name --compact' for its card."
+  cat "$path"
+}
 
 _ui_sigil_path() {
   local name="$1"

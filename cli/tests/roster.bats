@@ -12,7 +12,7 @@ load helpers
   [[ "$output" =~ methodology: ]]
 }
 
-@test "roster atlas: single-member summary" {
+@test "roster atlas: captured output keeps the single-member summary" {
   run eidolons roster atlas
   [ "$status" -eq 0 ]
   [[ "$output" =~ Locke ]]
@@ -20,6 +20,42 @@ load helpers
   [[ "$output" =~ Methodology: ]]
   [[ "$output" =~ Handoffs: ]]
   [[ "$output" =~ Security: ]]
+}
+
+@test "roster NAME: color defaults to the full portrait, including aliases" {
+  for pair in ramza:ramza atlas:locke scribe:orran; do
+    run env FORCE_COLOR=1 "$EIDOLONS_BIN" roster "${pair%:*}"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(cat "$EIDOLONS_ROOT/art/portraits/${pair#*:}-block.ans")" ]
+  done
+}
+
+@test "roster: team, --compact and members without portraits still show cards" {
+  run env FORCE_COLOR=1 "$EIDOLONS_BIN" roster
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Locke"* && "$output" == *"Gilgamesh"* ]]
+  [[ "$output" == *"╔"* && "$output" != *$'\033[48;2;'* ]]
+
+  run env FORCE_COLOR=1 "$EIDOLONS_BIN" roster atlas --compact
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Locke"* && "$output" == *"Handoffs"* ]]
+  [[ "$output" == *"╔"* && "$output" != *$'\033[48;2;'* ]]
+
+  run env FORCE_COLOR=1 "$EIDOLONS_BIN" roster crystalium
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"CRYSTALIUM"* && "$output" == *"╔"* ]]
+}
+
+@test "roster NAME: plain mode, monochrome cards and JSON bypass the default portrait" {
+  run env FORCE_COLOR=1 EIDOLONS_PLAIN=1 "$EIDOLONS_BIN" roster vivi
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Methodology:"* && "$output" != *$'\033'* ]]
+  run env FORCE_COLOR=1 EIDOLONS_THEME=plain "$EIDOLONS_BIN" roster vivi
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"╔"* && "$output" != *$'\033[48;2;'* ]]
+  run env FORCE_COLOR=1 "$EIDOLONS_BIN" roster vivi --json
+  [ "$status" -eq 0 ]
+  jq -e '.name == "vivi"' <<<"$output" >/dev/null
 }
 
 @test "roster atlas --methodology: methodology view only" {
@@ -74,6 +110,49 @@ load helpers
   run eidolons roster -h
   [ "$status" -eq 0 ]
   [[ "$output" =~ Usage:\ eidolons\ roster ]]
+}
+
+@test "roster --portrait: aliases select the canonical block and line art" {
+  run env FORCE_COLOR=1 "$EIDOLONS_BIN" roster atlas --portrait
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cat "$EIDOLONS_ROOT/art/portraits/locke-block.ans")" ]
+  run env FORCE_COLOR=1 "$EIDOLONS_BIN" roster vigil --portrait=line
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(cat "$EIDOLONS_ROOT/art/portraits/nashu-line.ans")" ]
+}
+
+@test "roster --portrait: explicit ASCII, plain output and pipes emit the line drawing without escapes" {
+  expected="$(cat "$EIDOLONS_ROOT/art/portraits/vivi.txt")"
+  run env FORCE_COLOR=1 "$EIDOLONS_BIN" roster vivi --portrait=ascii
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+  run env FORCE_COLOR=1 EIDOLONS_PLAIN=1 "$EIDOLONS_BIN" roster vivi --portrait
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+  run env FORCE_COLOR=1 EIDOLONS_THEME=plain "$EIDOLONS_BIN" roster vivi --portrait=line
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+  run env FORCE_COLOR=0 "$EIDOLONS_BIN" roster vivi --portrait=block
+  [ "$status" -eq 0 ]
+  [ "$output" = "$expected" ]
+}
+
+@test "roster --portrait: reject missing member, invalid style, conflicting views and services" {
+  run eidolons roster --portrait
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Choose a member"* ]]
+  run eidolons roster ramza --portrait=unknown
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"--portrait=block"* ]]
+  run eidolons roster gilgamesh --portrait --json
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"separately"* ]]
+  run eidolons roster gilgamesh --compact --portrait
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"separately"* ]]
+  run eidolons roster crystalium --portrait
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"No portrait"* ]]
 }
 
 # ─── G15: source.repo casing audit ────────────────────────────────────────

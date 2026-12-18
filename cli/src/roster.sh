@@ -3,6 +3,11 @@
 # ═══════════════════════════════════════════════════════════════════════════
 
 set -euo pipefail
+# The shared theme detects stderr for logs. Roster artwork goes to stdout,
+# which can be redirected independently even in an interactive shell.
+if [[ ! -t 1 || "${TERM:-}" == dumb ]] && [[ "${FORCE_COLOR:-}" != 1 ]]; then
+  export EIDOLONS_PLAIN=1
+fi
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$SELF_DIR/lib.sh"
@@ -15,9 +20,13 @@ eidolons roster — show detailed information about the Eidolons team
 
 Usage: eidolons roster [NAME] [OPTIONS]
 
-  NAME              Eidolon name (e.g. locke). If omitted, shows the full team.
+  NAME              Show a member's full-color portrait (e.g. locke).
+                    Omit NAME for compact team cards. Plain output shows details.
 
 Options:
+  --compact         Show the member's compact card with stats and handoffs
+  --portrait        Request the portrait even in plain output (78 columns, 30 rows)
+  --portrait=STYLE  Choose block (default), line or ascii. Plain mode uses ascii.
   --methodology     Show methodology details only
   --handoffs        Show handoff contracts only
   --references      Show research references only
@@ -27,9 +36,14 @@ EOF
 }
 
 NAME=""
-VIEW="summary"
+VIEW="default"
+PORTRAIT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --compact) VIEW="compact"; shift ;;
+    --portrait) PORTRAIT=block; shift ;;
+    --portrait=block|--portrait=line|--portrait=ascii) PORTRAIT="${1#*=}"; shift ;;
+    --portrait=*) die "Choose --portrait=block, --portrait=line or --portrait=ascii." ;;
     --methodology) VIEW="methodology"; shift ;;
     --handoffs)    VIEW="handoffs"; shift ;;
     --references)  VIEW="references"; shift ;;
@@ -40,9 +54,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-ROSTER_JSON="$(yaml_to_json "$ROSTER_FILE")"
+if [[ -n "$PORTRAIT" ]]; then
+  [[ -n "$NAME" ]] || die "Choose a member, for example: eidolons roster vivi --portrait"
+  [[ "$VIEW" == "default" ]] || die "Use --portrait separately from other roster views."
+  VIEW="portrait"
+fi
 
 if [[ -z "$NAME" ]]; then
+  ROSTER_JSON="$(yaml_to_json "$ROSTER_FILE")"
   # Team view.
   # Fancy mode: stack a JRPG-style character card per Eidolon. Plain mode:
   # the original lowercase-key text dump — bats tests assert on `cycle:`
@@ -77,11 +96,15 @@ fi
 entry="$(roster_get "$NAME")"
 
 case "$VIEW" in
-  summary)
-    # Fancy mode: JRPG-style character card. Plain mode: legacy text dump
-    # (handled inside ui_card → _ui_card_plain to keep the substrings
-    # tests assert on intact: Methodology:, Handoffs:, Security:, etc.).
-    ui_card "$(jq -r .name <<<"$entry")"
+  default|compact|portrait)
+    member="$(jq -r .name <<<"$entry")"
+    if [[ "$VIEW" == portrait ]]; then
+      ui_portrait "$member" "$PORTRAIT"
+    elif [[ "$VIEW" == default ]] && ui_has_color_portrait "$member"; then
+      ui_portrait "$member" block
+    else
+      ui_card "$member"
+    fi
     ;;
   methodology) echo "$entry" | jq '.methodology' ;;
   handoffs)    echo "$entry" | jq '.handoffs' ;;
