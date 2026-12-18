@@ -2,7 +2,8 @@
 # cli/tests/art-lint.sh — structural validator for ASCII art assets.
 #
 # Enforces the mechanical gates (G1..G8) from
-# specs/ascii-art-redesign.md for every file under art/. G9 (loader
+# specs/ascii-art-redesign.md for the banner and sigils. Full-size
+# portraits have their own text and ANSI checks below. G9 (loader
 # contract) is enforced in cli/tests/art-lint.bats, which runs this
 # script plus an integration call through ui_load_sigil.
 #
@@ -220,6 +221,49 @@ for f in "$ART_LINT_ROOT"/art/eidolons/*.txt; do
   [[ -e "$f" ]] || continue
   _lint_file "$f" sigil
 done
+
+# Portraits are written directly to a terminal. Strip only complete, in-range
+# RGB and reset sequences, then reject all remaining control characters.
+if ! python3 - "$ART_LINT_ROOT/art/portraits" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+channel = r"(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[0-9]{1,2})"
+sgr = re.compile(r"\x1b\[(?:0|[34]8;2;" + ";".join([channel] * 3) + r")m")
+
+def rows(path, style):
+    lines = path.read_bytes().decode("utf-8").split("\n")
+    height = 29 if style == "ascii" else 30
+    if len(lines) != height + 1 or lines[-1]:
+        sys.exit(f"{path}:0: expected {height} LF-terminated rows")
+    for i, raw in enumerate(lines[:-1], 1):
+        if style == "ascii":
+            if not re.fullmatch(r"[ -~]{0,78}", raw) or raw.endswith(" "):
+                sys.exit(f"{path}:{i}: expected unpadded printable ASCII")
+            yield raw
+        else:
+            chars = r"[ ▀]" if style == "block" and i <= 27 else r"[ -~]"
+            visible = sgr.sub("", raw)
+            if not raw.endswith("\x1b[0m") or not re.fullmatch(chars + "{78}", visible):
+                sys.exit(f"{path}:{i}: expected 78 cells, RGB colors and a final reset")
+            yield visible.rstrip(" ")
+
+names = {p.stem for p in root.glob("*.txt")}
+expected = {name + suffix for name in names for suffix in ("-block.ans", "-line.ans")}
+if not names or expected != {p.name for p in root.glob("*.ans")}:
+    sys.exit(f"{root}:0: each portrait needs ASCII, block and line editions")
+for name in sorted(names):
+    plain = list(rows(root / f"{name}.txt", "ascii")) + [""]
+    line = list(rows(root / f"{name}-line.ans", "line"))
+    block = list(rows(root / f"{name}-block.ans", "block"))
+    if line != plain or block[27:] != plain[27:]:
+        sys.exit(f"{root}/{name}.txt:0: line drawing or captions do not match")
+PY
+then
+  _fail "$ART_LINT_ROOT/art/portraits" 0 portrait "invalid portrait assets"
+fi
 
 if [[ -s "$ART_LINT_MARKER" ]]; then
   printf '\nart-lint: FAIL\n' >&2

@@ -42,7 +42,7 @@ PY
 @test "art-lint: G9 — ui_load_sigil emits UI_SIGIL_HEIGHT rows × UI_SIGIL_WIDTH display cols" {
   # Integration test: the loader rectangle matches the declared constants
   # for every shipped sigil.
-  for name in atlas spectra apivr forge idg vigil; do
+  for name in locke ramza vivi orran ignis nashu kupo gilgamesh crystalium atlas idg forge vigil spectra apivr; do
     run env EIDOLONS_NEXUS="$EIDOLONS_ROOT" bash -c "
       . '$EIDOLONS_ROOT/cli/src/ui/theme.sh'
       . '$EIDOLONS_ROOT/cli/src/ui/glyphs.sh'
@@ -70,6 +70,16 @@ for raw in sys.stdin:
     "
     [ "$status" -eq 0 ] || { echo "$name width fail: $output" >&2; false; }
   done
+}
+
+@test "art-lint: each agent has a portrait captioned with its roster name and class" {
+  members="$(yq -o=json '.' "$EIDOLONS_ROOT/roster/index.yaml" | jq -r '
+    .eidolons[] | select(.capability_class != "memory") | [.name, .capability_class] | @tsv')"
+  [ -n "$members" ]
+  while read -r member role; do
+    caption="$(tail -1 "$EIDOLONS_ROOT/art/portraits/$member.txt" | tr -d ' <>-' | tr '[:upper:]' '[:lower:]')"
+    [ "$caption" = "$member/$role" ]
+  done <<<"$members"
 }
 
 @test "art-lint: sigil files contain no double-line box-drawing chars" {

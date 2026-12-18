@@ -141,7 +141,9 @@ Each host has its own invocation conventions — see each Eidolon's `hosts/<host
 | Fix broken install | `eidolons doctor --fix` |
 | See what's installed | `eidolons list` |
 | Browse available members | `eidolons list --available` |
-| See a member's details | `eidolons roster locke` |
+| See compact cards for the team | `eidolons roster` |
+| View a member's full-color portrait | `eidolons roster locke` |
+| See a member's stats and handoffs | `eidolons roster locke --compact` |
 
 ---
 

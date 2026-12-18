@@ -120,13 +120,27 @@ Detailed roster inspection.
 Use `locke`, `orran`, `ignis` and `nashu` for new work. The old IDs `atlas`, `idg`, `forge` and `vigil` respectively still resolve to the same members. A pinned older release keeps its own package ID and installed path.
 
 ```
-eidolons roster                        # full team summary
-eidolons roster locke                  # single member detail
+eidolons roster                        # compact team cards
+eidolons roster locke                  # full-color portrait
+eidolons roster locke --compact        # single card with stats and handoffs
+eidolons roster locke --portrait       # request artwork even in plain mode
+eidolons roster locke --portrait=line  # ASCII line drawing in color
+eidolons roster locke --portrait=ascii # printable ASCII
 eidolons roster locke --methodology    # just methodology
 eidolons roster locke --handoffs       # handoff contracts
 eidolons roster locke --references     # research references
 eidolons roster locke --json           # raw JSON
 ```
+
+In a color terminal, naming an agent shows its [full portrait](terminal-art/gallery/README.md)
+in UTF-8 half blocks, the same as `--portrait=block`. Allow 78 columns and
+30 rows. Both color styles need a truecolor terminal. The plain theme and
+members without portraits, such as CRYSTALIUM, keep the compact card.
+
+Plain mode and redirected output keep the text summary. Request `--portrait`
+explicitly to get printable ASCII in those cases. Set `FORCE_COLOR=1` to
+capture a color edition in a file. `EIDOLONS_PLAIN=1` and the plain theme
+still take precedence. Use the portrait separately from other roster views.
 
 ---
 

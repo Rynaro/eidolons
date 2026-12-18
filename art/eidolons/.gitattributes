@@ -1,0 +1,2 @@
+# Spaces at the right edge are part of the 12-cell sigil grid.
+*.txt whitespace=-blank-at-eol

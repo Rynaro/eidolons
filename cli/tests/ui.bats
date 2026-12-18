@@ -9,6 +9,23 @@
 
 load helpers
 
+@test "ui: default 256-color cards distinguish agents and preserve alias colors" {
+  run env FORCE_COLOR=1 EIDOLONS_THEME=default bash -e -c '
+    . "$EIDOLONS_ROOT/cli/src/ui/theme.sh"
+    EIDOLONS_COLOR_DEPTH=256
+    for name in locke ramza vivi orran ignis nashu kupo gilgamesh; do
+      echo "$(ui_sigil_color "$name")"
+    done
+    for pair in locke:atlas orran:idg ignis:forge nashu:vigil; do
+      [ "$(ui_sigil_color "${pair%:*}")" = "$(ui_sigil_color "${pair#*:}")" ]
+    done
+    EIDOLONS_COLOR_DEPTH=8
+    [ "$(ui_sigil_color vivi)" = "$UI_ACCENT" ]
+  '
+  [ "$status" -eq 0 ]
+  [ "$(echo "$output" | sort -u | wc -l)" -eq 8 ]
+}
+
 @test "ui: theme detects fancy when FORCE_COLOR=1" {
   run env FORCE_COLOR=1 bash -c '. "$EIDOLONS_ROOT/cli/src/ui/theme.sh" && echo "$EIDOLONS_FANCY"'
   [ "$status" -eq 0 ]

@@ -113,6 +113,8 @@ Selected fields from the route:
 | **[Kupo](https://github.com/Rynaro/Kupo)** · executor | A bounded micro-task and a checked patch proposal. |
 | **[Gilgamesh](https://github.com/Rynaro/Gilgamesh)** · generalist | A bounded, actionable task that has no matching specialist. |
 
+[Browse all eight terminal portraits](docs/terminal-art/gallery/README.md) or try `eidolons roster vivi` in a truecolor terminal. Use `eidolons roster` for compact team cards or `eidolons roster vivi --compact` for Vivi’s stats and handoffs.
+
 **Previous names still work.** Locke follows ATLAS, Orran follows IDG, Ignis follows FORGE and Nashu follows VIGIL. Each former name still addresses the same specialist in commands and prompts. For example, `eidolons roster atlas` and `eidolons roster locke` select the same scout. Pinned releases keep their original package identity.
 
 [CRYSTALIUM](https://github.com/Rynaro/crystalium) is the optional shared memory service, installed separately through the MCP catalogue.
