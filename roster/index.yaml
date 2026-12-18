@@ -1609,11 +1609,11 @@ eidolons:
 # after tagging; placeholders here are a bootstrap-window sentinel that
 # nexus_verify_release() detects and skips gracefully.
 nexus:
-  version: "5.6.0"
+  version: "5.6.1"
   versions:
-    latest: "5.6.0"
+    latest: "5.6.1"
     pins:
-      stable: "5.6.0"
+      stable: "5.6.1"
     releases:
       "1.0.0":
         tag: "v1.0.0"
@@ -2284,6 +2284,12 @@ nexus:
         tree: 6d11dd5f2e7fc78d14d796599ebf4ded4b475e83
         archive_sha256: f5ec489a14a364cb0a7871977bd1ce9bd93896bf5ef48eec65cc6886ffd68797
         released_at: "2026-12-18T19:05:11Z"
+      5.6.1:
+        tag: v5.6.1
+        commit: f11fbed5fa3379e5b5321316381223b1663bf6b1
+        tree: 98ef49457e543b03b240c38cb7c2b03edf68f223
+        archive_sha256: 84f02a690d3ef79d8222c5304e70f76b5e5be9cab7222f1ddf11bde129690a38
+        released_at: "2026-12-18T23:17:46Z"
 # ─── Presets ───────────────────────────────────────────────────────────────────
 # Named bundles for `eidolons init --preset <name>`
 presets:
