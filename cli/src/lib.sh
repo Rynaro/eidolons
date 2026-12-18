@@ -2194,7 +2194,7 @@ run_installer_captured() {
 #
 # Writes (or upserts) a marker-bounded block into the consumer project's
 # .gitignore that ignores the bulky per-Eidolon files under .eidolons/<name>/
-# while allowlisting the nexus-owned cortex/ and harness/manifest.json.
+# while allowlisting the routing link, shared methodologies and harness marker.
 # This lets `eidolons sync` recreate the working-set artefacts from cache
 # without committing ~24k lines of vendored content to VCS.
 #
@@ -2227,6 +2227,8 @@ apply_eidolons_gitignore() {
   content="$content/.eidolons/*"$'\n'
   content="$content!/.eidolons/cortex/"$'\n'
   content="$content!/.eidolons/cortex/**"$'\n'
+  content="$content!/.eidolons/methodologies/"$'\n'
+  content="$content!/.eidolons/methodologies/**"$'\n'
   content="$content!/.eidolons/harness/"$'\n'
   content="$content!/.eidolons/harness/manifest.json"$'\n'
   # Esuna backs up the entire original settings file, including private values.
@@ -2248,7 +2250,7 @@ apply_eidolons_gitignore() {
   tracked="$(git ls-files .eidolons/ 2>/dev/null | head -1 || true)"
   if [[ -n "$tracked" ]]; then
     info "existing .eidolons/ is git-tracked. To apply the new policy run:"
-    info "    git rm -r --cached .eidolons/ && git add .eidolons/cortex/ .eidolons/harness/manifest.json"
+    info "    git rm -r --cached .eidolons/ && git add .eidolons/cortex/ .eidolons/methodologies/ .eidolons/harness/manifest.json"
     info "    git commit -m 'chore: untrack regenerated eidolons artefacts'"
   fi
 }

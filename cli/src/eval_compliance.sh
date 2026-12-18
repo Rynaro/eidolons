@@ -36,6 +36,7 @@ set -euo pipefail
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$SELF_DIR/lib.sh"
+. "$SELF_DIR/lib_cortex.sh"
 
 NEXUS_ROOT="$(cd "$(dirname "$ROSTER_FILE")/.." && pwd)"
 DEFAULT_SUITE="$NEXUS_ROOT/evals/compliance-suite.yaml"
@@ -316,13 +317,12 @@ _build_fixture() {
   local arm="$1"
   local dest="$2"
 
-  mkdir -p "$dest/.eidolons/cortex" "$dest/.claude/agents" "$dest/.eidolons/compliance"
+  mkdir -p "$dest/.claude/agents" "$dest/.eidolons/compliance"
 
-  # 1. Cortex: copy EIDOLONS.md from the checkout
+  # 1. Install the same entrypoint and tables as a consumer project.
   local cortex_src="$NEXUS_ROOT/EIDOLONS.md"
   [[ -f "$cortex_src" ]] || die "EIDOLONS.md not found at $cortex_src — nexus checkout is broken; refusing to build fixtures."
-  cp "$cortex_src" "$dest/.eidolons/cortex/EIDOLONS.md"
-  cp "$NEXUS_ROOT/methodology/cortex/agent-naming.md" "$dest/.eidolons/cortex/agent-naming.md"
+  (cd "$dest" && cortex_install "$NEXUS_ROOT")
 
   # 2. eidolons.yaml (minimal, all roster members, version 0.0.0)
   {

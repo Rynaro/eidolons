@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
 # Nexus-owned EIIS v3 host adapter rendering.
 
+# Also sourced directly by standalone adapter installers.
+# shellcheck disable=SC1091
+. "$(dirname "${BASH_SOURCE[0]}")/lib_cortex.sh"
+
 EIIS_V3_POINTER_MAX_BYTES=2048
 
 # Shared policy is installed even for standalone agent adapter rendering.
 _eiis_v3_naming_install() {
   local source="${EIDOLONS_NEXUS:-${NEXUS:-}}/methodology/cortex/agent-naming.md"
   [[ -f "$source" ]] || source="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/methodology/cortex/agent-naming.md"
-  mkdir -p .eidolons/cortex
-  cmp -s "$source" .eidolons/cortex/agent-naming.md || cp "$source" .eidolons/cortex/agent-naming.md
+  local target="$CORTEX_TABLES/agent-naming.md"
+  cortex_check_paths || return 1
+  mkdir -p "$CORTEX_TABLES" || return 1
+  [[ ! -L "$target" && ! -d "$target" ]] || return 1
+  cmp -s "$source" "$target" || cp "$source" "$target"
 }
 
 # Some install and effectiveness probes load this file without lib.sh.
@@ -32,7 +39,7 @@ _eiis_v3_display_name() {
 }
 
 _eiis_v3_naming_instruction() {
-  printf 'Eidolon display identity: %s. Before work, load `.eidolons/cortex/agent-naming.md` and apply its task naming policy to supported display/title controls.' "$1"
+  printf 'Eidolon display identity: %s. Before work, load `%s/agent-naming.md` and apply its task naming policy to supported display/title controls.' "$1" "$CORTEX_TABLES"
 }
 
 _eiis_v3_pointer_write() {

@@ -333,6 +333,7 @@ your-project/
 ├── EIDOLONS.md                    Routing and composition entrypoint
 ├── AGENTS.md / CLAUDE.md          Discovery pointers, as configured
 └── .eidolons/
+    ├── methodologies/cortex/     Shared routing tables and naming policy
     └── <agent>/
         ├── PERSONA.md            Role and operating instructions
         ├── SPEC.md               Normative member specification
@@ -340,6 +341,8 @@ your-project/
             └── <methodology>/
                 └── SKILL.md      Methodology and colocated resources
 ```
+
+Shared methodology files live only under `.eidolons/methodologies/`. Run `eidolons sync` to update an existing project. It removes matching copies from the previous locations and preserves edited or unrelated files.
 
 Host adapters expose these canonical instructions in the format each host understands. Keep customizations aligned with the canonical files; copied instructions drift. [EIIS v3 integration](docs/eiis-3.0.md) · [Architecture](docs/architecture.md)
 

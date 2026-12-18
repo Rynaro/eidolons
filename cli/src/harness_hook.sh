@@ -618,7 +618,7 @@ Prior session handoff (session_handoff): ${ecm_handoff}"
       + (if .incoming_verify then " ECL: " + .incoming_verify.verdict + "." else "" end)
     ')" || return 0
   [[ -n "$ctx_text" ]] || return 0
-  ctx_text="$ctx_text Load .eidolons/cortex/agent-naming.md. Label tasks <Eidolon Name> [<Model> | <Effort>] - <Task> (Unknown when unavailable). Keep machine identifiers unchanged."
+  ctx_text="$ctx_text Load .eidolons/methodologies/cortex/agent-naming.md. Label tasks <Eidolon Name> [<Model> | <Effort>] - <Task> (Unknown when unavailable). Keep machine identifiers unchanged."
 
   # ── ESL rider (M2): append the "open a change first" clause on a real route ──
   # Only the non-trivial path reaches here (the clarify/trivial early-return at

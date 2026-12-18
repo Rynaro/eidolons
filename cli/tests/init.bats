@@ -589,6 +589,10 @@ FAKEGIT
   : > .eidolons/cortex/EIDOLONS.md
   run git check-ignore .eidolons/cortex/EIDOLONS.md
   [ "$status" -ne 0 ]
+  mkdir -p .eidolons/methodologies/cortex
+  : > .eidolons/methodologies/cortex/README.md
+  run git check-ignore .eidolons/methodologies/cortex/README.md
+  [ "$status" -eq 1 ]
 }
 
 # G-I1.2 — repeat calls are idempotent; no duplicate block.

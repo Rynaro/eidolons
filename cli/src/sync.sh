@@ -209,7 +209,7 @@ fi
 # --non-interactive. Bypassed on --dry-run since the real dry-run below
 # already shows equivalent output.
 if [[ "$SKIP_PREVIEW" != "true" && "$DRY_RUN" != "true" ]]; then
-  preview_paths=()
+  preview_paths=("./$CORTEX_TABLES/")
   while read -r _member; do
     _name="$(echo "$_member" | jq -r '.name')"
     preview_paths+=("./.eidolons/${_name}/")
@@ -268,6 +268,7 @@ if [[ "$SKIP_PREVIEW" != "true" && "$DRY_RUN" != "true" ]]; then
   fi
 fi
 
+[[ "$DRY_RUN" == true ]] || cortex_check_paths
 member_migration_apply
 
 # ─── Lock file assembly ──────────────────────────────────────────────────
@@ -733,59 +734,14 @@ fi
 [[ "${VERBOSITY:-default}" == "verbose" ]] && ui_section "MIRROR  cortex + deep tables"
 
 # ─── Mirror cortex into consumer project ─────────────────────────────────
-# The cortex (EIDOLONS.md + deep tables) is a nexus-level concern, not a
-# per-Eidolon one. Per spec §11.1 and invariant [F §9 #10] the mirror lands
-# at ./.eidolons/cortex/ (dot-prefixed install convention).
-# Deep tables (trance-matrix.md, handoff-graph.md, validation-gates.md,
-# README.md) are also mirrored so on-consumer self-references in EIDOLONS.md
-# resolve correctly (option (a) per design note in the follow-up spec).
-# All copies are idempotent: files are only written when content differs.
-CORTEX_SRC="$NEXUS/EIDOLONS.md"
-CORTEX_ROOT_DEST="./EIDOLONS.md"
-CORTEX_DEST="./.eidolons/cortex/EIDOLONS.md"
-CORTEX_DEEP_SRC="$NEXUS/methodology/cortex"
-CORTEX_DEEP_DEST="./.eidolons/cortex"
-CORTEX_DEEP_REF_DEST="./methodology/cortex"
 if [[ "$DRY_RUN" == "true" ]]; then
-  info "  [dry-run] would install canonical cortex at $CORTEX_ROOT_DEST"
-  info "  [dry-run] would link compatibility path $CORTEX_DEST to the root cortex"
-  info "  [dry-run] would mirror deep tables to $CORTEX_DEEP_DEST/"
-elif [[ -f "$CORTEX_SRC" ]]; then
-  mkdir -p "./.eidolons/cortex"
-  if [[ ! -f "$CORTEX_ROOT_DEST" ]] || ! diff -q "$CORTEX_SRC" "$CORTEX_ROOT_DEST" >/dev/null 2>&1; then
-    cp "$CORTEX_SRC" "$CORTEX_ROOT_DEST"
-    ok "Installed canonical cortex → $CORTEX_ROOT_DEST"
-  else
-    info "Cortex already up-to-date at $CORTEX_ROOT_DEST"
-  fi
-  # Pre-v3 consumers had a full second copy here. Keep the path working for
-  # old pointers, but make it resolve to the root source of truth.
-  if [[ ! -L "$CORTEX_DEST" ]] || [[ "$(readlink "$CORTEX_DEST" 2>/dev/null || true)" != "../../EIDOLONS.md" ]]; then
-    rm -f "$CORTEX_DEST"
-    ln -s "../../EIDOLONS.md" "$CORTEX_DEST"
-    ok "Linked cortex compatibility path → $CORTEX_DEST"
-  fi
-  # Mirror every deep companion table rather than maintaining a stale hand
-  # list. EIDOLONS.md references methodology/cortex/ relative to the project
-  # root, while older adapters use .eidolons/cortex/, so both supported paths
-  # receive the same canonical payload.
-  if [[ -d "$CORTEX_DEEP_SRC" ]]; then
-    mkdir -p "$CORTEX_DEEP_DEST" "$CORTEX_DEEP_REF_DEST"
-    for _src in "$CORTEX_DEEP_SRC"/*.md; do
-      [[ -f "$_src" ]] || continue
-      _deep_file="$(basename "$_src")"
-      for _dst in "$CORTEX_DEEP_DEST/$_deep_file" "$CORTEX_DEEP_REF_DEST/$_deep_file"; do
-        if [[ ! -f "$_dst" ]] || ! diff -q "$_src" "$_dst" >/dev/null 2>&1; then
-          cp "$_src" "$_dst"
-          ok "Mirrored cortex deep table → $_dst"
-        else
-          info "Cortex deep table already up-to-date: $_dst"
-        fi
-      done
-    done
-  fi
+  info "  [dry-run] would install canonical cortex at ./EIDOLONS.md"
+  info "  [dry-run] would link .eidolons/cortex/EIDOLONS.md to the root cortex"
+  info "  [dry-run] would install deep tables in ./$CORTEX_TABLES/"
+elif [[ -f "$NEXUS/EIDOLONS.md" ]]; then
+  cortex_install "$NEXUS"
 else
-  warn "Cortex source not found at $CORTEX_SRC — skipping mirror"
+  warn "Cortex source not found at $NEXUS/EIDOLONS.md — skipping mirror"
 fi
 
 # ─── HOST-WIRE stage ─────────────────────────────────────────────────────
@@ -804,7 +760,7 @@ CORTEX_BLOCK="## Eidolons Routing Cortex
 
 **Read:** \`.eidolons/cortex/EIDOLONS.md\` — always-loaded descriptor table + dispatch protocol. It tells you which Eidolon (or chain) handles the prompt, at what tier (\`standard\` is the default; \`TRANCE\` is gated, never default), and what hand-off contract to use.
 
-**Deep tables** (load on demand): \`.eidolons/cortex/trance-matrix.md\`, \`.eidolons/cortex/handoff-graph.md\`, \`.eidolons/cortex/validation-gates.md\`."
+**Deep tables** (load on demand): \`$CORTEX_TABLES/trance-matrix.md\`, \`$CORTEX_TABLES/handoff-graph.md\`, \`$CORTEX_TABLES/validation-gates.md\`."
 
 if [[ "$DRY_RUN" == "true" ]]; then
   if [[ "$EFFECTIVE_SHARED_DISPATCH" == "true" ]]; then
@@ -855,7 +811,7 @@ elif [[ ",${HOSTS_CSV}," == *",cursor,"* ]] && [[ "$EFFECTIVE_SHARED_DISPATCH" =
 
     _mdc_body="${_mdc_digest}
 
-> Deep tables: \`.eidolons/cortex/trance-matrix.md\`, \`.eidolons/cortex/handoff-graph.md\`, \`.eidolons/cortex/validation-gates.md\`"
+> Deep tables: \`$CORTEX_TABLES/trance-matrix.md\`, \`$CORTEX_TABLES/handoff-graph.md\`, \`$CORTEX_TABLES/validation-gates.md\`"
 
     mkdir -p ".cursor/rules"
     _mdc_file=".cursor/rules/eidolons-cortex.mdc"
@@ -1174,6 +1130,11 @@ if [[ "$_STRICT_VIOLATIONS" -gt 0 ]]; then
   warn "--strict-hosts: $_STRICT_VIOLATIONS Eidolon(s) wrote files without manifest host annotations (details above)."
   warn "Run without --strict-hosts to prune by path patterns instead, or upgrade the offending Eidolon(s) to a release with annotated install.manifest.json (EIIS soft dep FU-I2.1)."
   exit 1
+fi
+
+# Retire the old copies only after all packages and pointers are in place.
+if [[ "$DRY_RUN" != true && "$_sync_has_failure" != true && -f "$NEXUS/EIDOLONS.md" ]]; then
+  cortex_finish_sync
 fi
 
 # ─── Party roster card ───────────────────────────────────────────────────

@@ -53,10 +53,9 @@ Dispatch requires the installed members for the whole route. Use `eidolons run -
 
 ## Agent display names
 
-Before dispatch or standalone Eidolon work, load `.eidolons/cortex/agent-naming.md`
-(`methodology/cortex/agent-naming.md` in the nexus checkout). Apply its
-`<Eidolon Name> [<Model> | <Effort>] - <Task>` pattern to every supported
-human-facing title or task description, using actual runtime settings.
+Before dispatch or standalone Eidolon work, load `methodology/cortex/agent-naming.md`.
+Apply its `<Eidolon Name> [<Model> | <Effort>] - <Task>` pattern to every
+supported human-facing title or task description, using actual runtime settings.
 
 ---
 
