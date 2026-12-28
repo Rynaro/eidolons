@@ -204,7 +204,7 @@ ui_pick_hosts() {
         printf '%s\n' "all"
         return 0
         ;;
-      *) die "Unknown host letter '$ch'. Valid letters: c (claude-code), x (codex), o (copilot), u (cursor), p (opencode), a (all)." ;;
+      *) die "Unknown host letter '$ch'. Valid letters: c (claude-code), x (codex), o (copilot), u (Grok Build), p (opencode), a (all)." ;;
     esac
     case ",$out," in
       *",$host,"*) : ;;  # already picked
@@ -230,7 +230,7 @@ _ui_host_label() {
     claude-code) printf '(%s)laude Code' "$L" ;;
     codex)       printf 'Code(%s)'       "$L" ;;
     copilot)     printf 'c(%s)pilot'     "$L" ;;
-    cursor)      printf 'c(%s)rsor/Grok' "$L" ;;
+    cursor)      printf 'Grok Build (%s)' "$L" ;;
     opencode)    printf 'o(%s)encode'    "$L" ;;
     all)         printf '(%s)ll'         "$upper" ;;
   esac

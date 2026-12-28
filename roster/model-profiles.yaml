@@ -11,6 +11,13 @@
 schema_version: 1
 default_profile: anthropic
 
+# Old explicit choices keep their billing behavior. Host IDs are separate.
+profile_aliases:
+  cursor-native: grok-build
+  cursor: grok-build-multi-vendor
+
+# Reviewed 2026-12-27. See docs/model.md for the host catalogs and plan limits.
+# Keep Claude Code's rolling aliases so the host can select its provider's release.
 profiles:
   anthropic:
     description: "Anthropic Claude family"
@@ -48,19 +55,20 @@ profiles:
     members:
       ramza:
         reasoning_effort: high
-  cursor:
-    description: "Cursor subagent model tier mapping (cross-vendor, checked against Cursor model catalog 2026-09-28)"
+  # The first match for the cursor host must use only included models.
+  grok-build:
+    description: "Grok Build — included models at standard speed (default)"
     applies_to_hosts: [cursor]
-    tiers:
-      light:    gemini-3.8-flash
-      standard: composer-2.5
-      deep:     claude-fable-5-1
-  # Opt-in. Keep this after `cursor`: when `models` is absent, Cursor auto-selects
-  # the first profile whose applies_to_hosts includes `cursor`.
-  cursor-native:
-    description: "Cursor first-party models only (Composer + Grok); stays on the Cursor Models usage pool"
-    applies_to_hosts: [cursor]
+    # Empty brackets pin base Composer. Grok uses the same subagent parameter
+    # syntax to set effort without enabling the Fast speed premium.
     tiers:
       light:    composer-2.5[]
-      standard: grok-4.5
-      deep:     grok-4.6
+      standard: grok-4.7[reasoning_effort=medium,fast=false]
+      deep:     grok-4.7[reasoning_effort=high,fast=false]
+  grok-build-multi-vendor:
+    description: "Grok Build Multi-Vendor — third-party models for light and deep work"
+    applies_to_hosts: [cursor]
+    tiers:
+      light:    claude-haiku-5-5
+      standard: composer-2.5[]
+      deep:     claude-fable-5-2

@@ -9,7 +9,7 @@
 #   PROFILE-REWRITE profile openai re-resolves all members
 #   COPILOT-NOOP   copilot-only project exits 0, no model: written
 #   CURSOR-WIRES   cursor host gets .cursor/agents/<id>.md managed model:
-#   CURSOR-NATIVE  cursor-native wires composer-2.5[] / grok-4.5 / grok-4.6
+#   GROK-BUILD     preserve included model IDs, speed and effort parameters
 #   CODEX-WIRES    codex host gets .codex/agents/<id>.toml managed assignment
 #   DRIFT-PRESERVE sync-time preserves hand-authored model: (warn)
 #   DRIFT-CLOBBER  explicit use clobbers hand-authored model:
@@ -205,28 +205,24 @@ EOF
   [[ "$model_line" =~ "model:" ]]
 }
 
-@test "model wiring: cursor profile resolves to cursor-profile tier models" {
+@test "model wiring: Grok Build Multi-Vendor opts into third-party deep work" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_cursor_project
   cat >> eidolons.yaml <<'EOF'
 models:
-  profile: cursor
+  profile: grok-build-multi-vendor
 EOF
-  eidolons model use ramza@deep >/dev/null 2>&1 || true
-  local file_model
-  file_model="$(awk '/^# eidolons:managed model/{getline; sub(/^model: /,""); print}' .cursor/agents/ramza.md)"
-  # cursor profile deep tier should resolve to claude-fable-5-1 (checked against Cursor model catalog 2026-09-28)
-  [ "$file_model" = "claude-fable-5-1" ]
+  run eidolons model use ramza@deep
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: claude-fable-5-2' .cursor/agents/ramza.md
 }
 
-@test "model wiring: cursor selects its compatible profile when models is absent" {
+@test "model wiring: Grok Build defaults to included models when models is absent" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_cursor_project
   run bash -c ". '$EIDOLONS_ROOT/cli/src/lib.sh'; . '$EIDOLONS_ROOT/cli/src/lib_model_resolve.sh'; . '$EIDOLONS_ROOT/cli/src/lib_model_wiring.sh'; model_resolve_init; model_wiring_apply_for_member ramza 0"
   [ "$status" -eq 0 ]
-  # Without explicit profile, cursor host should auto-select cursor profile
-  # and resolve to deep tier (ramza default) = claude-fable-5-1 (checked against Cursor model catalog 2026-09-28)
-  grep -q '^model: claude-fable-5-1$' .cursor/agents/ramza.md
+  grep -Fxq 'model: grok-4.7[reasoning_effort=high,fast=false]' .cursor/agents/ramza.md
 }
 
 @test "model wiring: cursor write is byte-idempotent" {
@@ -244,24 +240,19 @@ EOF
   [ "$before" = "$after" ]
 }
 
-@test "model wiring: cursor profile change re-resolves model" {
+@test "model wiring: Grok Build Multi-Vendor changes models when the tier changes" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_cursor_project
   cat >> eidolons.yaml <<'EOF'
 models:
-  profile: cursor
+  profile: grok-build-multi-vendor
 EOF
-  eidolons model use ramza@standard >/dev/null 2>&1 || true
-  local model_before
-  model_before="$(awk '/^# eidolons:managed model/{getline; sub(/^model: /,""); print}' .cursor/agents/ramza.md)"
-  # cursor standard tier = composer-2.5 (checked against Cursor model catalog 2026-09-28)
-  [ "$model_before" = "composer-2.5" ]
-  # Change tier
-  eidolons model use ramza@light >/dev/null 2>&1 || true
-  local model_after
-  model_after="$(awk '/^# eidolons:managed model/{getline; sub(/^model: /,""); print}' .cursor/agents/ramza.md)"
-  # cursor light tier = gemini-3.8-flash (checked against Cursor model catalog 2026-09-28)
-  [ "$model_after" = "gemini-3.8-flash" ]
+  run eidolons model use ramza@standard
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: composer-2.5[]' .cursor/agents/ramza.md
+  run eidolons model use ramza@light
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: claude-haiku-5-5' .cursor/agents/ramza.md
 }
 
 @test "model wiring: cursor sync preserves hand-authored model: (no sentinel)" {
@@ -314,28 +305,24 @@ EOF
   grep -q "# eidolons:managed model" .cursor/agents/ramza.md
 }
 
-@test "model wiring: cursor-native wires Composer and Grok IDs including bracketed light" {
+@test "model wiring: Grok Build preserves standard speed and tier-specific effort" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   setup_cursor_project
   cat >> eidolons.yaml <<'EOF'
 models:
-  profile: cursor-native
+  profile: grok-build
 EOF
-  eidolons model use ramza@light >/dev/null 2>&1
-  local light
-  light="$(awk '/^# eidolons:managed model/{getline; sub(/^model: /,""); print}' .cursor/agents/ramza.md)"
-  [ "$light" = "composer-2.5[]" ]
-  grep -qF 'model: composer-2.5[]' .cursor/agents/ramza.md
+  run eidolons model use ramza@light
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: composer-2.5[]' .cursor/agents/ramza.md
 
-  eidolons model use ramza@standard >/dev/null 2>&1
-  local standard
-  standard="$(awk '/^# eidolons:managed model/{getline; sub(/^model: /,""); print}' .cursor/agents/ramza.md)"
-  [ "$standard" = "grok-4.5" ]
+  run eidolons model use ramza@standard
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: grok-4.7[reasoning_effort=medium,fast=false]' .cursor/agents/ramza.md
 
-  eidolons model use ramza@deep >/dev/null 2>&1
-  local deep
-  deep="$(awk '/^# eidolons:managed model/{getline; sub(/^model: /,""); print}' .cursor/agents/ramza.md)"
-  [ "$deep" = "grok-4.6" ]
+  run eidolons model use ramza@deep
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: grok-4.7[reasoning_effort=high,fast=false]' .cursor/agents/ramza.md
 }
 
 # ─── CODEX-WIRES ──────────────────────────────────────────────────────────────

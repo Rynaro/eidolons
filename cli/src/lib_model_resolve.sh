@@ -21,6 +21,9 @@
 #   model_profile_lookup        PROFILE TIER
 #                               Echo concrete model string; resolve-UP on missing
 #                               tier; returns non-zero on hard miss.
+#   model_active_profile        [HOST]
+#                               Echo the canonical profile selected for a host
+#                               or the global profile if no host is given.
 #   model_list_ids              Echo all Eidolon ids from ROUTING_JSON, one per line.
 #   model_profile_applies_to_host  PROFILE HOST
 #                               Return 0 if the profile applies to this host.
@@ -170,12 +173,35 @@ model_tier_source() {
 
 # ─── Profile lookup ───────────────────────────────────────────────────────────
 
+# Resolve explicit names only. A real key in an older or custom catalog
+# always wins, even when that name is an alias in a newer catalog.
+model_canonical_profile() {
+  jq -r --arg p "$1" 'if .profiles[$p] then $p else .profile_aliases[$p] // $p end' <<<"$PROFILES_JSON"
+}
+
+# Keep discovery in catalog order. Aliases are never candidates for automatic
+# selection and do not change the persisted host ID.
+model_active_profile() {
+  local host="${1:-}" explicit
+  explicit="$(jq -r --arg h "$host" '.models.hosts[$h].profile // .models.profile // empty' <<<"$CONSUMER_JSON")" || return 1
+  if [ -n "$explicit" ]; then
+    model_canonical_profile "$explicit"
+  elif [ -n "$host" ]; then
+    jq -r --arg h "$host" '
+      first(.profiles | to_entries[] | select((.value.applies_to_hosts // []) | index($h)) | .key) // empty
+    ' <<<"$PROFILES_JSON"
+  else
+    jq -r '.default_profile // "anthropic"' <<<"$PROFILES_JSON"
+  fi
+}
+
 # model_profile_lookup PROFILE TIER
 # Echo the concrete model string; resolve-UP (light→standard→deep) on missing
 # tier. Returns non-zero on hard miss (deep absent for this profile).
 # Bash 3.2 safe: pure jq + case, no associative arrays.
 model_profile_lookup() {
-  local _p="$1"
+  local _p
+  _p="$(model_canonical_profile "$1")" || return 1
   local _t="$2"
   local _m
 
@@ -212,13 +238,7 @@ model_resolve_for() {
   _id="$(_model_canonical_id "$_id")" || return 1
   local _profile _pin _tier _src_tier _cal _m
 
-  # Active profile (consumer → roster default).
-  _profile=$(printf '%s' "$CONSUMER_JSON" \
-             | jq -r '.models.profile // empty' 2>/dev/null || true)
-  if [ -z "$_profile" ]; then
-    _profile=$(printf '%s' "$PROFILES_JSON" \
-               | jq -r '.default_profile // "anthropic"' 2>/dev/null || true)
-  fi
+  _profile="$(model_active_profile)" || return 1
 
   # 1. PIN — consumer per-member concrete model.
   _pin=$(printf '%s' "$CONSUMER_JSON" \
@@ -264,17 +284,9 @@ model_resolve_for() {
 # profile. Preserve an explicit models.profile, but otherwise choose the first
 # profile that declares the target host. Pins/calibrations retain precedence.
 model_resolve_for_host() {
-  local _id="$1" _host="$2" _explicit _profile _saved _patched _result _tier _effort
+  local _id="$1" _host="$2" _profile _saved _patched _result _tier _effort
   _id="$(_model_canonical_id "$_id")" || return 1
-  _explicit=$(printf '%s' "$CONSUMER_JSON" | jq -r --arg h "$_host" \
-    '.models.hosts[$h].profile // .models.profile // empty' 2>/dev/null || true)
-  if [ -n "$_explicit" ]; then
-    _profile="$_explicit"
-  else
-    _profile=$(printf '%s' "$PROFILES_JSON" | jq -r --arg h "$_host" \
-      '.profiles | to_entries[] | select((.value.applies_to_hosts // []) | any(. == $h)) | .key' \
-      2>/dev/null | head -1 || true)
-  fi
+  _profile="$(model_active_profile "$_host")" || return 1
   if [ -z "$_profile" ]; then
     warn "model_resolve_for_host: no profile supports host '$_host'"
     return 1
@@ -319,7 +331,8 @@ model_list_ids() {
 # model_profile_applies_to_host PROFILE HOST
 # Return 0 if applies_to_hosts for this profile includes HOST; else 1.
 model_profile_applies_to_host() {
-  local _p="$1"
+  local _p
+  _p="$(model_canonical_profile "$1")" || return 1
   local _h="$2"
   local _res
 
@@ -328,18 +341,6 @@ model_profile_applies_to_host() {
            '(.profiles[$p].applies_to_hosts // []) | any(. == $h) | if . then "yes" else "no" end' \
            2>/dev/null || echo "no")
   [ "$_res" = "yes" ]
-}
-
-# model_active_profile — echo the active profile name, honoring consumer override.
-model_active_profile() {
-  local _p
-  _p=$(printf '%s' "$CONSUMER_JSON" \
-       | jq -r '.models.profile // empty' 2>/dev/null || true)
-  if [ -z "$_p" ]; then
-    _p=$(printf '%s' "$PROFILES_JSON" \
-         | jq -r '.default_profile // "anthropic"' 2>/dev/null || true)
-  fi
-  printf '%s\n' "${_p:-anthropic}"
 }
 
 # model_has_block — return 0 when eidolons.yaml has a non-trivial models block.

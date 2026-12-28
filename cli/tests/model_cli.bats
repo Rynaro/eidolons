@@ -93,6 +93,81 @@ setup_codex_model_project() {
   [[ "$output" =~ "openai" ]]
 }
 
+@test "model list: keeps long model parameters on the same line as their tier" {
+  run eidolons model list
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -Fxq '    standard  grok-4.7[reasoning_effort=medium,fast=false]'
+  printf '%s\n' "$output" | grep -Fxq '    deep      grok-4.7[reasoning_effort=high,fast=false]'
+}
+
+@test "model list: Grok Build host aliases mark only the included profile active outside a project" {
+  local host
+  for host in grok-build grok cursor; do
+    run eidolons model list --host "$host" --json
+    [ "$status" -eq 0 ]
+    printf '%s' "$output" | jq -e '
+      .active_profile == "grok-build" and
+      .profiles["grok-build-multi-vendor"] != null and
+      .profiles.cursor == null and .profiles["cursor-native"] == null
+    ' >/dev/null
+  done
+}
+
+@test "model list: querying an unwired host ignores the current project's global profile" {
+  setup_codex_model_project
+  yq -i '.models.profile = "openai"' eidolons.yaml
+  run eidolons model list --host grok-build --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -r '.active_profile')" = grok-build ]
+  run eidolons model profile grok-build --host grok-build
+  [ "$status" -ne 0 ]
+  [ "$(yq '.models.profile' eidolons.yaml)" = openai ]
+}
+
+@test "model show: an unsupported single host has no effective model" {
+  seed_manifest ramza
+  yq -i '.hosts.wire = ["copilot"]' eidolons.yaml
+  run eidolons model show ramza --json
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.error == "resolve-miss" and .effective_model == null' >/dev/null
+}
+
+@test "model: single Grok Build host uses the included profile for list, show and dry-run" {
+  seed_manifest ramza
+  yq -i '.hosts.wire = ["grok-build"]' eidolons.yaml
+  run eidolons model list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"grok-build [active]"* ]]
+  [[ "$output" == *"applies to: grok-build (cursor)"* ]]
+  run eidolons model show ramza --host cursor
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"grok-4.7[reasoning_effort=high,fast=false] [Grok Build]"* ]]
+  run eidolons model show ramza --json
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '.profile == "grok-build" and .hosts.cursor.profile == .profile' >/dev/null
+  run eidolons model use ramza@light --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"composer-2.5[] | tier=light | profile=grok-build"* ]]
+  [ "$(yq '.models' eidolons.yaml)" = null ]
+}
+
+@test "model profile: explicit legacy inputs write canonical names and keep the cursor host key" {
+  seed_manifest ramza
+  yq -i '.hosts.wire = ["cursor"]' eidolons.yaml
+  mkdir -p .cursor/agents
+  printf '%s\n' '---' 'name: ramza' '---' > .cursor/agents/ramza.md
+  run eidolons model profile cursor-native
+  [ "$status" -eq 0 ]
+  [ "$(yq '.models.profile' eidolons.yaml)" = grok-build ]
+  run eidolons model profile cursor --host grok-build
+  [ "$status" -eq 0 ]
+  [ "$(yq '.models.hosts.cursor.profile' eidolons.yaml)" = grok-build-multi-vendor ]
+  grep -Fxq 'model: claude-fable-5-2' .cursor/agents/ramza.md
+  run eidolons model list --host grok --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -r '.active_profile')" = grok-build-multi-vendor ]
+}
+
 @test "model list: --json exits 0 with JSON" {
   export EIDOLONS_NEXUS="$EIDOLONS_ROOT"
   run eidolons model list --json

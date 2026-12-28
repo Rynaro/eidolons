@@ -1072,6 +1072,7 @@ GITEOF
 grok
 n
 EOF
+  [[ "$output" == *"Grok Build (u)"* ]]
   [ -f eidolons.yaml ]
   grep -q '^  wire: \[cursor\]' eidolons.yaml
   ! grep -q 'claude-code' eidolons.yaml
