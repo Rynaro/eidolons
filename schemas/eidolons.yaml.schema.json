@@ -162,7 +162,7 @@
         "profile": {
           "type": "string",
           "minLength": 1,
-          "description": "Active profile name (must exist in roster/model-profiles.yaml). Defaults to roster default_profile."
+          "description": "Profile name or legacy alias from roster/model-profiles.yaml. Each managed host defaults to the first compatible profile."
         },
         "hosts": {
           "type": "object",

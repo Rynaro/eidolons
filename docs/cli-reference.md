@@ -50,7 +50,7 @@ eidolons init [--preset NAME | --members LIST] [--hosts LIST] [--force] [--non-i
 |------|---------|
 | `--preset NAME` | Use a preset (minimal, pipeline, full, ...). See `eidolons list --presets`. |
 | `--members LIST` | Comma-separated Eidolon names. Mutually exclusive with `--preset`. |
-| `--hosts LIST` | `claude-code,copilot,cursor,opencode,codex,all`. `grok` and `grok-build` are aliases for `cursor` (Grok Build); the saved id stays `cursor`. Default: `auto`. |
+| `--hosts LIST` | `claude-code,copilot,grok-build,opencode,codex,all`. Grok Build also accepts `grok` and `cursor`. The saved ID remains `cursor`. Defaults to `auto`. |
 | `--force` | Overwrite existing `eidolons.yaml`. |
 | `--non-interactive` | Fail on any prompt. Requires `--preset` or `--members`. |
 
@@ -457,12 +457,14 @@ Vendor-neutral model management: assign each Eidolon a tier (`light < standard <
 
 ```
 eidolons model                          # interactive picker (TTY) / usage (non-interactive)
-eidolons model list                     # tier ladder + profiles (active marked) + tier→model maps
+eidolons model list [--host HOST]       # show profiles and mark the active one
 eidolons model show [<eidolon>] [--host HOST] [--json]
 eidolons model use <eidolon>@<tier|model> [--host HOST]
 eidolons model profile <name> [--host HOST]
 eidolons model reset [<eidolon>] [--host HOST]
 ```
+
+[Grok Build](model.md#grok-build-profiles) defaults to `grok-build` for included models. Select `grok-build-multi-vendor` to allow separately billed Claude models. The old profile names `cursor-native` and `cursor` retain those respective choices. For host selection, `--host grok-build`, `--host grok` and `--host cursor` all target `models.hosts.cursor`.
 
 Profiles live in `roster/model-profiles.yaml`; per-Eidolon tiers live in `roster/routing.yaml`. An explicit global profile must cover each managed wired host, or `models.hosts.<host>.profile` must supply a compatible override. Codex named descriptors get both top-level `model` and `model_reasoning_effort`; `members[].model.hosts.<host>` in `eidolons.lock` records each host separately. Managed Codex projects pin unnamed children to the selected profile's light model and effort by default; `models.codex.unnamed_subagents` can override that pair, set a concurrency limit, or opt into parent inheritance with `inherit: true`. `eidolons doctor --deep` (D9) checks descriptor drift. Exit codes: `0` success · `2` bad arguments or unknown target · `3` resolve miss · `4` explicit descriptor or lock write failure. See [`docs/model.md`](model.md) for the three-host migration example and policy precedence.
 

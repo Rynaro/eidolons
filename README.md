@@ -24,7 +24,7 @@
 
 Eidolons installs named AI specialists into your projects and connects them to your coding host. Locke explores the code, RAMZA writes the plan, Vivi implements it, and Orran documents the result. Other members handle difficult diagnoses, trade-offs, and small repairs.
 
-The **nexus** is this repository and its `eidolons` CLI: it installs the team, maintains versions, computes routes, and wires host integrations. Your coding host supplies the model and execution environment. Adapters are available for Claude Code, Codex, GitHub Copilot, Cursor, and OpenCode; their hook and enforcement capabilities differ. Use an installed, authenticated host to run the agents; the CLI does not include a model subscription.
+The **nexus** is this repository and its `eidolons` CLI. It installs the team, maintains versions, computes routes and wires host integrations. Adapters are available for Claude Code, Codex, GitHub Copilot, Grok Build (formerly Cursor) and OpenCode. Each host supplies its own models, execution environment and hooks. Use an installed, authenticated host to run the agents. The CLI does not include a model subscription.
 
 **v4 default shape:** one continuing maker, with specialist expertise loaded as methods when no separate boundary is needed. Spin a separate worker for isolation, independent review, distinct authority, or when you ask for a named specialist by name. More agents is not a performance claim.
 
@@ -237,7 +237,7 @@ eidolons esuna install             # skip if esuna is already on PATH
 eidolons esuna run git status
 ```
 
-[Optional hooks](docs/cli-reference.md#eidolons-esuna) automate filtering in Claude Code, Codex, Cursor and OpenCode. Codex hooks can approve rewritten commands. If the sandbox blocks writes to your home directory, see [Codex workspace storage](docs/cli-reference.md#codex-workspace-storage).
+[Optional hooks](docs/cli-reference.md#eidolons-esuna) automate filtering in Claude Code, Codex, Grok Build and OpenCode. Codex hooks can approve rewritten commands. If the sandbox blocks writes to your home directory, see [Codex workspace storage](docs/cli-reference.md#codex-workspace-storage).
 
 ### Allocate models by role
 
@@ -248,6 +248,8 @@ eidolons model use ramza@deep --dry-run
 ```
 
 The tier ladder is `light < standard < deep`. Profiles map tiers to concrete models; inspect the resolved assignments before changing them. Remove `--dry-run` to apply an override.
+
+[Grok Build](docs/model.md#grok-build-profiles) defaults to included models. To opt into third-party models for light and deep work, run `eidolons model profile grok-build-multi-vendor --host grok-build`.
 
 Routing `tier: standard|trance` describes the orchestration mode; `model_tier_per_step` describes each member's requested model tier. They are different controls. Neither is evidence of which model the host actually ran. [Model profiles](roster/model-profiles.yaml) · [TRANCE rules](methodology/cortex/trance-matrix.md)
 

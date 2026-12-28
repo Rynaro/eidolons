@@ -157,6 +157,19 @@ _profiles_json() {
   [ "$(printf '%s' "$json" | jq -r '.profiles.openai.tiers.deep')" = "gpt-6.3-astra" ]
 }
 
+@test "model-profiles: Grok Build comes first and aliases point to real, distinct profiles" {
+  run _profiles_json
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | jq -e '
+    .profiles as $profiles |
+    ([$profiles | to_entries[] | select(.value.applies_to_hosts | index("cursor")) | .key]
+      == ["grok-build","grok-build-multi-vendor"]) and
+    .profile_aliases["cursor-native"] == "grok-build" and
+    .profile_aliases.cursor == "grok-build-multi-vendor" and
+    all(.profile_aliases | to_entries[]; $profiles[.key] == null and $profiles[.value] != null)
+  ' >/dev/null
+}
+
 @test "model-profiles: all eight routable Eidolons have the designated capability tier" {
   local routing
   if command -v yq >/dev/null 2>&1; then

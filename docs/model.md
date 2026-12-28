@@ -51,7 +51,7 @@ A new/unknown capability class defaults to **standard**.
 
 Vendor model strings live **only** in `roster/model-profiles.yaml` — the sole source of truth for concrete model identifiers (keeping the cortex and every Eidolon vendor-free). Each profile maps the three tiers to a vendor's lineup and declares which hosts its strings are valid for.
 
-Six profiles ship by default (`default_profile: anthropic`):
+Six profiles ship by default. The global default is `anthropic`. Each managed host selects the first compatible profile unless the project makes an explicit choice.
 
 ```yaml
 profiles:
@@ -90,20 +90,20 @@ profiles:
     members:
       ramza:
         reasoning_effort: high
-  cursor:
-    description: "Cursor subagent model tier mapping (cross-vendor)"
-    applies_to_hosts: [cursor]
-    tiers:
-      light:    gemini-3.8-flash
-      standard: composer-2.5
-      deep:     claude-fable-5-1
-  cursor-native:
-    description: "Cursor first-party models only (Composer + Grok); stays on the Cursor Models usage pool"
+  grok-build:
+    description: "Grok Build — included models at standard speed (default)"
     applies_to_hosts: [cursor]
     tiers:
       light:    composer-2.5[]
-      standard: grok-4.5
-      deep:     grok-4.6
+      standard: grok-4.7[reasoning_effort=medium,fast=false]
+      deep:     grok-4.7[reasoning_effort=high,fast=false]
+  grok-build-multi-vendor:
+    description: "Grok Build Multi-Vendor — third-party models for light and deep work"
+    applies_to_hosts: [cursor]
+    tiers:
+      light:    claude-haiku-5-5
+      standard: composer-2.5[]
+      deep:     claude-fable-5-2
 ```
 
 Adding another profile (e.g. Google Gemini) is **pure data** — a new entry in `roster/model-profiles.yaml`, no code change. The resolver reads `profiles.<name>.tiers.<tier>` by key; no profile names are hardcoded.
@@ -118,7 +118,7 @@ The existing `anthropic` default and the explicit `anthropic-pro` profile both u
 | standard | Locke, Gilgamesh, Vivi | `sonnet` | `sonnet` |
 | deep | Ignis, RAMZA, Nashu | `opus` | `fable` |
 
-These are documented [Claude Code subagent aliases](https://code.claude.com/docs/en/sub-agents). Checked on **2026-10-05**, the Anthropic API aliases resolve `sonnet` to Sonnet 5.5, `opus` to Opus 5.5, and `fable` to Fable 5.1. Alias targets can change, and gateways or provider overrides can map them differently. Use a current Claude Code version: Sonnet 5.5 requires **2.1.284 or later**. See [Claude Code model configuration](https://code.claude.com/docs/en/model-config).
+Claude Code resolves these [subagent aliases](https://code.claude.com/docs/en/sub-agents#choose-a-model) for the active provider. On **2026-12-27**, the Anthropic API targets were Haiku 5.5, Sonnet 5.6, Opus 5.6 and Fable 5.2. Keeping the aliases lets Claude Code follow new releases. Gateways and provider overrides can resolve them differently. Anthropic recommends [Claude Code 2.1.354 or later](https://code.claude.com/docs/en/model-config#model-aliases) for Sonnet 5.6 and Opus 5.6.
 
 Profile names are selection guidance, not plan detection or an entitlement guarantee. Pro requires usage credits for Fable. Max includes Fable for up to 50% of the weekly usage limit; after that, use credits or switch models. The Pro profile avoids selecting Fable by default. See [Fable on your plan](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan).
 
@@ -140,7 +140,7 @@ models:
     codex:
       profile: openai
     cursor:
-      profile: cursor
+      profile: grok-build
 ```
 
 To stop selecting Fable for deep work, run `eidolons model profile anthropic-pro --host claude-code`. This rewires managed descriptors and refreshes lock provenance. Explicit member pins and calibration overrides still win: remove any Fable overrides that you also want to downgrade. With no explicit profile, Claude Code continues selecting `anthropic`; Max is never auto-selected.
@@ -149,7 +149,7 @@ Optionally launch Claude Code with `claude --fallback-model opus,sonnet` for mod
 
 ### OpenAI profile
 
-The OpenAI profile uses Luna for light tasks, Sol for everyday coding, and Astra for deep reasoning. The model IDs and reasoning efforts below were checked against the Codex model catalog on **2026-12-15**.
+The OpenAI profile uses Luna for light tasks, Sol for everyday coding, and Astra for deep reasoning. The IDs and effort levels below were checked against the Codex catalog on **2026-12-27**. See the [OpenAI model guide](https://learn.chatgpt.com/docs/models) for task and availability guidance.
 
 | Eidolons | Tier | Model | Effort |
 |---|---|---|---|
@@ -166,6 +166,37 @@ Run `eidolons upgrade --yes` in each consuming project to refresh installed mana
 
 Model availability varies by Codex host and account. Check your host's model catalog when choosing a pin.
 
+### Grok Build profiles
+
+**Grok Build** (`grok-build`) is the default for the host formerly called Cursor. It stays on the included model pool. **Grok Build Multi-Vendor** (`grok-build-multi-vendor`) adds separately billed Claude models for light and deep work.
+
+| Tier | Grok Build (default) | Grok Build Multi-Vendor |
+|---|---|---|
+| Light | Composer 2.5 | Haiku 5.5 |
+| Standard | Grok 4.7 at medium effort | Composer 2.5 |
+| Deep | Grok 4.7 at high effort | Fable 5.2 |
+
+```bash
+# Inspect the active profile, including the default in a new project
+eidolons model list --host grok-build
+
+# Opt in to separately billed models
+eidolons model profile grok-build-multi-vendor --host grok-build
+
+# Select included models again
+eidolons model profile grok-build --host grok-build
+```
+
+**Existing projects.** With no explicit profile, the next `eidolons sync` selects `grok-build`. Previously saved `profile: cursor-native` selects `grok-build`, and `profile: cursor` selects `grok-build-multi-vendor`. Sync keeps these choices in the manifest and records the current profile name in the lock. The `model profile` command accepts either spelling and writes the current name. Pins and calibration overrides still take precedence.
+
+**Host names.** `--host grok-build`, `--host grok` and `--host cursor` all target the saved host ID `cursor`. Agent files stay in `.cursor/agents/` for the Grok Build Agents Window, legacy CLI and Cloud Agents. The [separate Terminal UI](https://docs.grok.com/build/agents-window/subagents#file-locations) reads `.grok/agents/`, which these profiles do not manage.
+
+Both profiles use [subagent model parameters](https://docs.grok.com/build/agents-window/subagents#model-parameters) to request standard speed. Empty brackets select base Composer 2.5 and `fast=false` disables Grok's Fast premium. [Grok 4.7](https://docs.grok.com/build/agents-window/models/grok-4-7) has the same standard-speed rates as Grok 4.6 at up to 256k input tokens. Its [effort parameter](https://docs.grok.com/build/agents-window/agent-sdk/reference/agent-config) gives deep tasks more reasoning time. Plans with fixed medium effort can run both tiers at medium.
+
+The [Grok Build catalog](https://docs.grok.com/build/agents-window/models-and-pricing) was checked on **2026-12-27**. Haiku 5.5 costs less per input and output token than Gemini 3.8 Flash, even above Haiku's 100k input threshold. [Fable 5.2](https://docs.grok.com/build/agents-window/models/claude-fable-5-2) cuts both rates by 20% from Fable 5.1. Grok Build bills both Claude models separately from the included pool. Fable can also require data-retention approval.
+
+Plan limits, team policy or legacy Max Mode settings can cause a fallback. Check the subagent task card to see which model ran.
+
 ---
 
 ## Command surface
@@ -178,9 +209,9 @@ On a TTY with no arguments, opens a guided picker to change the active profile a
 eidolons model
 ```
 
-### `eidolons model list`
+### `eidolons model list [--host <host>]`
 
-Shows the tier ladder, every profile (active one marked), and each profile's tier→model map. Example excerpt:
+Shows every profile with its model for each tier. The active marker follows `--host` or the project's single managed host. In a mixed-host project, use `--host` to inspect a specific selection. If the host is absent from the project, `--host` shows its shipped default. The following excerpt shows two of the six profiles.
 
 ```bash
 eidolons model list
@@ -194,35 +225,30 @@ Profiles:
   anthropic [active]
     Anthropic Claude family
     applies to: claude-code
-    light       standard    deep
-    haiku       sonnet      opus
+    light     haiku
+    standard  sonnet
+    deep      opus
 
   openai
     OpenAI GPT-6 Codex capability tiers
     applies to: codex
-    light       standard    deep
-    gpt-6-luna gpt-6.2-sol gpt-6.3-astra
+    light     gpt-6-luna
+    standard  gpt-6.2-sol
+    deep      gpt-6.3-astra
 ```
 
-### `eidolons model show [<eidolon>]`
+### `eidolons model show [<eidolon>] [--host <host>]`
 
-Tabulates every Eidolon (or one, if named): tier · profile · resolution source · effective model. `--json` for machine output.
+Shows each agent's tier, profile, resolution source and effective model. Use `--json` for machine output. For example, a project using the Grok Build default shows the following assignment for Locke.
 
 ```bash
-eidolons model show
+eidolons model show locke --host grok-build
 ```
 
 ```
-EIDOLON       TIER        PROFILE       SOURCE            EFFECTIVE MODEL
-──────────────────────────────────────────────────────────────────────
-locke         standard    anthropic     roster-tier       sonnet
-ignis         deep        anthropic     roster-tier       opus
-gilgamesh     standard    anthropic     roster-tier       sonnet
-orran         light       anthropic     roster-tier       haiku
-kupo          light       anthropic     roster-tier       haiku
-ramza         deep        anthropic     roster-tier       opus
-vivi          standard    anthropic     roster-tier       sonnet
-nashu         deep        anthropic     roster-tier       opus
+EIDOLON       TIER        PROFILE                  SOURCE            EFFECTIVE MODEL
+────────────────────────────────────────────────────────────────────────────────────
+locke         standard    grok-build               roster-tier       grok-4.7[reasoning_effort=medium,fast=false] [Grok Build]
 ```
 
 ### `eidolons model use <eidolon>@<tier>`
@@ -234,7 +260,7 @@ eidolons model use ramza@standard
 ```
 
 ```
-✓ Set models.members.spectra.tier = standard
+✓ Set models.members.ramza.tier = standard
 · Resolved: sonnet (tier=standard, profile=anthropic, source=roster-tier)
 ```
 
@@ -279,7 +305,7 @@ eidolons model reset
 - `--non-interactive` — never prompt; bare `model` prints usage and exits 0.
 - `--json` — machine-readable output (`show` / `list`).
 - `--dry-run` — resolve and print the diff without writing.
-- `--host <host>` — scope `show`, `use`, `profile`, or `reset` to one wired host.
+- `--host <host>` — mark that host's active profile in `list` or scope `show`, `use`, `profile`, or `reset` to one wired host.
 
 | Code | Meaning |
 |---|---|
@@ -346,41 +372,7 @@ The `# eidolons:managed model` sentinel marks the line the nexus owns. Writes ar
 ### Host behavior
 
 - **`claude-code`** → writes `.claude/agents/<id>.md`.
-- **`cursor`** → writes `.cursor/agents/<id>.md`. See [Cursor subagent documentation](https://cursor.com/docs/subagents) for model field syntax. The `model:` field accepts:
-  - `inherit` (default) — uses the same model as the parent agent
-  - A specific model ID — e.g. `gemini-3.8-flash`, `composer-2.5`, `claude-fable-5-1`
-  - Model parameters in square brackets — e.g. `claude-fable-5-1[effort=high]` to pin reasoning effort
-  
-  The `cursor` profile selects the best model for each tier across all vendors Cursor offers (Cursor's Composer, Google Gemini, Anthropic Claude, OpenAI GPT, etc.). IDs checked against Cursor's model catalog on 2026-09-28 (the pricing page lists display names only). Note that Cursor may override the configured model when team admin restrictions apply, the model isn't available on your plan, or legacy Max Mode is required but not enabled (see [model configuration caveats](https://cursor.com/docs/subagents#when-the-configured-model-wont-be-used)). When multiple agent directories exist (`.cursor/`, `.claude/`, `.codex/`), `.cursor/` takes precedence.
-
-  **Cursor tier model selection** for the mixed `cursor` profile (IDs checked against Cursor model catalog 2026-09-28):
-
-  | Tier | Model | Why chosen |
-  |------|-------|------------|
-  | light | `gemini-3.8-flash` | Flash model optimized for speed; full Agent/Thinking/Images capabilities |
-  | standard | `composer-2.5` | Cursor's own model; no special plan requirements; full capabilities; best integration |
-  | deep | `claude-fable-5-1` | Premium reasoning model (~2.5x Opus cost); strongest for high-stakes work |
-
-  **Two Cursor usage pools.** Cursor meters [Cursor Models](https://cursor.com/docs/models) separately from everything else:
-
-  - **Cursor Models** — generous included usage for Composer 2.5 and Grok 4.5 / 4.6 / 4.7.
-  - **Other Models** — tighter limits for Gemini, Claude, GPT, and the rest.
-
-  The mixed `cursor` profile spends Other Models on `gemini-3.8-flash` (light) and `claude-fable-5-1` (deep). Its standard tier, `composer-2.5`, stays on Cursor Models. A Cursor host with no `models` block auto-selects this profile. `default_profile` stays `anthropic`.
-
-  **`cursor-native` (opt-in).** Use this when every subagent should stay on the Cursor Models pool. It is first-party only (Composer + Grok). Select it with `eidolons model profile cursor-native`.
-
-  Prefer `cursor-native` when included Composer/Grok usage is the constraint. Prefer `cursor` when each tier should take the strongest cross-vendor model Cursor offers.
-
-  **`cursor-native` tier model selection:**
-
-  | Tier | Pick | Why | Runner-up |
-  |------|------|-----|-----------|
-  | light | `composer-2.5[]` | Empty brackets force standard Composer 2.5. A bare `composer-2.5` often becomes Fast (~6× cost). Included in the Cursor Models pool. | `grok-4.5` |
-  | standard | `grok-4.5` | First-party Grok on the included pool, above Composer for ordinary reasoning. | `composer-2.5[]` |
-  | deep | `grok-4.6` | Stronger first-party Grok, still on the Cursor Models pool. | `grok-4.5` |
-
-  `grok-4.7` is omitted. Subagent frontmatter with that ID falls back to Auto on local spawn. Prefer `grok-4.5` and `grok-4.6`.
+- **Grok Build** (`cursor`) → writes `.cursor/agents/<id>.md`. The `model` field accepts `inherit`, an exact ID or an ID with bracketed parameters. See [Grok Build profiles](#grok-build-profiles).
 - **`codex`** → writes `.codex/agents/<id>.toml` with top-level model and reasoning effort; table-scoped keys are ignored. Codex model availability depends on the installed host and account. If a model is rejected, select an available model in the host profile or pin a supported one for that host.
 - **`copilot`** → model management is a **no-op**; copilot supports a `model` field but the slug syntax varies between VS Code and CLI surfaces, and the nexus lacks validated mappings.
 - **`opencode`** → model management is a **no-op**; opencode uses `provider/model-id#variant` format that differs from other hosts; no validated profile exists yet.
@@ -391,7 +383,7 @@ Successful sync records each wired host under `members[].model.hosts.<host>` in 
 
 ### Mixed-host migration from 4.4.0
 
-An explicit global `models.profile: cursor-native` applies only to Cursor. In a project wired to Claude Code, Cursor, and Codex, set each host's profile before running `eidolons sync`:
+An explicit global `models.profile: cursor-native` applies only to Grok Build. In a project wired to Claude Code, Grok Build and Codex, use a profile for each host before running `eidolons sync`:
 
 ```yaml
 models:
@@ -399,7 +391,7 @@ models:
     claude-code:
       profile: anthropic
     cursor:
-      profile: cursor-native
+      profile: grok-build
     codex:
       profile: openai
 ```

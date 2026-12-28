@@ -52,7 +52,7 @@ Usage: eidolons model [<subcommand>] [options]
 
 Subcommands:
   (bare)                         Interactive guided picker (TTY) / usage (non-interactive)
-  list                           List profiles (mark active) + tier ladder + vendor mappings
+  list [--host H]                List profiles and mark the active one
   show [<eidolon>] [--host H]    Show resolved models by wired host
   use <eidolon>@<tier|model>     Set per-member tier override or concrete model pin
   profile <name> [--host H]      Set global or host-specific profile
@@ -62,8 +62,8 @@ Options:
   --non-interactive   Never prompt; bare 'model' prints usage and exits 0
   --json              (show/list) machine-readable JSON output
   --dry-run           (use/profile/reset) resolve + print diff; do NOT write lock/frontmatter
-  --host H            Scope show/use/profile/reset to one wired host
-                      cursor is also accepted as grok or grok-build (Grok Build).
+  --host H            Select a host for list/show/use/profile/reset.
+                      Grok Build accepts grok-build, grok and cursor.
   -h, --help          Show this help
 
 Model tiers: light < standard < deep  (vendor-neutral)
@@ -78,6 +78,8 @@ Examples:
   eidolons model use ramza@deep
   eidolons model use vivi@sonnet         # concrete model pin
   eidolons model profile openai
+  eidolons model profile grok-build --host grok-build
+  eidolons model profile grok-build-multi-vendor --host grok-build
   eidolons model reset ramza
   eidolons model reset                   # clear all overrides
 EOF
@@ -133,14 +135,14 @@ _assert_eidolon_known() {
   esac
 }
 
-_assert_profile_known() {
-  local _pname="$1"
-  local _known
-  _known="$(printf '%s' "$PROFILES_JSON" | jq -r '.profiles | keys[]' 2>/dev/null | tr '\n' '|' || true)"
-  case "|${_known}|" in
-    *"|${_pname}|"*) return 0 ;;
-    *) die "Unknown profile: '${_pname}'. Known: $(printf '%s' "$PROFILES_JSON" | jq -r '.profiles | keys[]' 2>/dev/null | tr '\n' ' ' || true)" ;;
-  esac
+# Preview the same model that wiring will apply in a single-host project.
+# An inferred host never changes the scope of a manifest write.
+_model_cli_resolve() {
+  if [ -n "$_resolution_host" ]; then
+    model_resolve_for_host "$1" "$_resolution_host"
+  else
+    model_resolve_for "$1"
+  fi
 }
 
 # _set_manifest_models_field PATH VALUE
@@ -238,7 +240,7 @@ PY
 # ─── Subcommand: list ─────────────────────────────────────────────────────────
 _cmd_list() {
   local active_profile
-  active_profile="$(model_active_profile 2>/dev/null || echo 'anthropic')"
+  active_profile="$(model_active_profile "$_resolution_host")" || return 1
 
   if [ "$OUT" = "json" ]; then
     # Emit the full profiles object with active profile annotated.
@@ -255,16 +257,19 @@ _cmd_list() {
     local desc
     desc="$(printf '%s' "$PROFILES_JSON" | jq -r --arg p "$pname" '.profiles[$p].description // ""' 2>/dev/null || true)"
     local hosts
-    hosts="$(printf '%s' "$PROFILES_JSON" | jq -r --arg p "$pname" '(.profiles[$p].applies_to_hosts // []) | join(", ")' 2>/dev/null || true)"
+    hosts="$(printf '%s' "$PROFILES_JSON" | jq -r --arg p "$pname" '
+      (.profiles[$p].applies_to_hosts // []) |
+      map(if . == "cursor" then "grok-build (cursor)" else . end) | join(", ")')"
     printf '\n  %s%s\n' "$pname" "$active_mark"
     [ -n "$desc" ] && printf '    %s\n' "$desc"
     [ -n "$hosts" ] && printf '    applies to: %s\n' "$hosts"
-    printf '    %-10s  %-10s  %-10s\n' "light" "standard" "deep"
-    local lm sm dm
-    lm="$(printf '%s' "$PROFILES_JSON" | jq -r --arg p "$pname" '.profiles[$p].tiers.light // "(none)"' 2>/dev/null || echo '(none)')"
-    sm="$(printf '%s' "$PROFILES_JSON" | jq -r --arg p "$pname" '.profiles[$p].tiers.standard // "(none)"' 2>/dev/null || echo '(none)')"
-    dm="$(printf '%s' "$PROFILES_JSON" | jq -r --arg p "$pname" '.profiles[$p].tiers.deep // "(none)"' 2>/dev/null || echo '(none)')"
-    printf '    %-10s  %-10s  %-10s\n' "$lm" "$sm" "$dm"
+    # Long model IDs can include effort and speed parameters. Keep each
+    # model next to its tier even when it exceeds the old column width.
+    local tier model
+    for tier in $TIERS; do
+      model="$(printf '%s' "$PROFILES_JSON" | jq -r --arg p "$pname" --arg t "$tier" '.profiles[$p].tiers[$t] // "(none)"')"
+      printf '    %-8s  %s\n' "$tier" "$model"
+    done
   done
   printf '\n'
 }
@@ -284,15 +289,8 @@ _cmd_show() {
 
     _show_one_json() {
       local id="$1"
-      local rl hosts='{}' h hl hm ht hp hs he configured only_host
-      only_host="$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // []) | if length == 1 then .[0] else empty end' 2>/dev/null || true)"
-      if [ -n "$HOST_FILTER" ]; then
-        rl="$(model_resolve_for_host "$id" "$HOST_FILTER" 2>/dev/null || true)"
-      elif [ -n "$only_host" ]; then
-        rl="$(model_resolve_for_host "$id" "$only_host" 2>/dev/null || true)"
-      else
-        rl="$(model_resolve_for "$id" 2>/dev/null || true)"
-      fi
+      local rl hosts='{}' h hl hm ht hp hs he configured
+      rl="$(_model_cli_resolve "$id" 2>/dev/null || true)"
       if [ -z "$rl" ]; then
         printf '{"eidolon":"%s","error":"resolve-miss"}' "$id"
         return
@@ -304,7 +302,7 @@ _cmd_show() {
       so="$(printf '%s' "$rl" | cut -f4)"
       local ln
       ln="$(printf '%s' "$ROUTING_JSON" | jq -r --arg id "$id" '.eidolons[$id].loop_native // false' 2>/dev/null || echo false)"
-      for h in $(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // [])[]' 2>/dev/null); do
+      for h in $(printf '%s' "$_wired_hosts" | tr ',' ' '); do
         [ -n "$HOST_FILTER" ] && [ "$HOST_FILTER" != "$h" ] && continue
         configured="$(printf '%s' "$CONSUMER_JSON" | jq -r --arg h "$h" 'if .models.hosts[$h].managed == false then false else true end' 2>/dev/null || echo true)"
         if [ "$configured" = "false" ]; then
@@ -351,47 +349,31 @@ _cmd_show() {
     return 0
   fi
 
-  # Human-readable table.
-  printf '\n%-12s  %-10s  %-12s  %-16s  %s\n' \
-    "EIDOLON" "TIER" "PROFILE" "SOURCE" "EFFECTIVE MODEL"
-  printf '%s\n' "$(printf '─%.0s' $(seq 1 70))"
+  # Leave room for full profile names, including multi-vendor profiles.
+  local profile_width
+  profile_width="$(jq '[12, (.profiles | keys[] | length)] | max' <<<"$PROFILES_JSON")"
+  printf '\n%-12s  %-10s  %-*s  %-16s  %s\n' \
+    "EIDOLON" "TIER" "$profile_width" "PROFILE" "SOURCE" "EFFECTIVE MODEL"
+  printf '%s\n' "$(printf '─%.0s' $(seq 1 $((61 + profile_width))))"
 
   _show_one_row() {
-    local id="$1"
-    local rl
-    if [ -n "$HOST_FILTER" ]; then
-      rl="$(model_resolve_for_host "$id" "$HOST_FILTER" 2>/dev/null || true)"
-    else
-      rl="$(model_resolve_for "$id" 2>/dev/null || true)"
-    fi
-    if [ -z "$rl" ]; then
-      printf '%-12s  %s\n' "$id" "(resolve-miss)"
-      return
-    fi
-    local em ti pr so
-    em="$(printf '%s' "$rl" | cut -f1)"
-    ti="$(printf '%s' "$rl" | cut -f2)"
-    pr="$(printf '%s' "$rl" | cut -f3)"
-    so="$(printf '%s' "$rl" | cut -f4)"
+    local id="$1" h label rl em ti pr so effort
     # Capability note for a custom non-loop coder profile.
     local ln_note=""
     local ln
     ln="$(printf '%s' "$ROUTING_JSON" | jq -r --arg id "$id" '.eidolons[$id].loop_native // empty' 2>/dev/null || true)"
     [ "$ln" = "false" ] && ln_note=" [loop_native:false — deep is benchmark-gated]"
-    if [ -n "$HOST_FILTER" ]; then
-      printf '%-12s  %-10s  %-12s  %-16s  %s [%s; effort=%s]%s\n' "$id" "$ti" "$pr" "$so" "$em" "$HOST_FILTER" "$(printf '%s' "$rl" | cut -f5)" "$ln_note"
-    else
-      local h hl
-      for h in $(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // [])[]' 2>/dev/null); do
-        hl="$(model_resolve_for_host "$id" "$h" 2>/dev/null || true)"
-        if [ -n "$hl" ]; then
-          printf '%-12s  %-10s  %-12s  %-16s  %s [%s; effort=%s]%s\n' "$id" "$(printf '%s' "$hl" | cut -f2)" \
-            "$(printf '%s' "$hl" | cut -f3)" "$(printf '%s' "$hl" | cut -f4)" "$(printf '%s' "$hl" | cut -f1)" "$h" "$(printf '%s' "$hl" | cut -f5)" "$ln_note"
-        else
-          printf '%-12s  %s [%s]\n' "$id" '(resolution error)' "$h"
-        fi
-      done
-    fi
+    for h in $(printf '%s' "${HOST_FILTER:-$_wired_hosts}" | tr ',' ' '); do
+      label="$h"
+      [ "$h" != cursor ] || label="Grok Build"
+      if ! rl="$(model_resolve_for_host "$id" "$h" 2>/dev/null)"; then
+        printf '%-12s  %s [%s]\n' "$id" '(resolution error)' "$label"
+        continue
+      fi
+      IFS=$'\t' read -r em ti pr so effort <<<"$rl"
+      printf '%-12s  %-10s  %-*s  %-16s  %s [%s%s]%s\n' \
+        "$id" "$ti" "$profile_width" "$pr" "$so" "$em" "$label" "${effort:+; effort=$effort}" "$ln_note"
+    done
   }
 
   if [ -n "$target_id" ]; then
@@ -471,11 +453,7 @@ _cmd_use() {
     fi
     export CONSUMER_JSON
     local rl
-    if [ -n "$HOST_FILTER" ]; then
-      rl="$(model_resolve_for_host "$eid" "$HOST_FILTER" 2>/dev/null || true)"
-    else
-      rl="$(model_resolve_for "$eid" 2>/dev/null || true)"
-    fi
+    rl="$(_model_cli_resolve "$eid" 2>/dev/null || true)"
     if [ -n "$rl" ]; then
       local em ti pr so
       em="$(printf '%s' "$rl" | cut -f1)"
@@ -527,11 +505,7 @@ _cmd_use() {
   model_resolve_init || exit 4
 
   local rl
-  if [ -n "$HOST_FILTER" ]; then
-    rl="$(model_resolve_for_host "$eid" "$HOST_FILTER" 2>/dev/null || true)"
-  else
-    rl="$(model_resolve_for "$eid" 2>/dev/null || true)"
-  fi
+  rl="$(_model_cli_resolve "$eid" 2>/dev/null || true)"
   if [ -z "$rl" ]; then
     warn "Could not resolve model for '$eid' after update."
     exit 3
@@ -564,9 +538,9 @@ _cmd_profile() {
     usage >&2; exit 2
   fi
 
-  # Validate profile exists.
-  if ! printf '%s' "$PROFILES_JSON" | jq -r '.profiles | keys[]' 2>/dev/null \
-       | grep -Fxq "$pname" 2>/dev/null; then
+  # Accept legacy input but only write the catalog's canonical name.
+  pname="$(model_canonical_profile "$pname")" || exit 2
+  if ! jq -e --arg p "$pname" '.profiles | has($p)' <<<"$PROFILES_JSON" >/dev/null; then
     printf "Unknown profile: '%s'. Known: %s\n" "$pname" \
       "$(printf '%s' "$PROFILES_JSON" | jq -r '.profiles | keys[]' 2>/dev/null | tr '\n' ' ')" >&2
     exit 2
@@ -867,13 +841,25 @@ if [ "${#_model_args[@]}" -gt 0 ]; then set -- "${_model_args[@]}"; else set --;
 
 subcmd="${1:-}"
 [ $# -gt 0 ] && shift
+_wired_hosts="$(canonical_hosts_csv "$(jq -r '(.hosts.wire // []) | join(",")' <<<"$CONSUMER_JSON")")"
 if [ -n "$HOST_FILTER" ]; then
   HOST_FILTER="$(canonical_host "$HOST_FILTER")"
-  case "$HOST_FILTER" in claude-code|cursor|codex) ;; *) die "Unsupported model host: $HOST_FILTER (cursor aliases: grok, grok-build)" ;; esac
-  _wired_hosts="$(canonical_hosts_csv "$(printf '%s' "$CONSUMER_JSON" | jq -r '(.hosts.wire // []) | join(",")' 2>/dev/null || true)")"
+  case "$HOST_FILTER" in claude-code|cursor|codex) ;; *) die "Unsupported model host: $HOST_FILTER (Grok Build accepts grok-build, grok or cursor)" ;; esac
   case ",$_wired_hosts," in
     *",$HOST_FILTER,"*) ;;
-    *) die "Host '$HOST_FILTER' is not wired in eidolons.yaml" ;;
+    *)
+      [ "$subcmd" = list ] || die "Host '$HOST_FILTER' is not wired in eidolons.yaml"
+      # Catalog inspection outside a wired host uses only shipped defaults.
+      CONSUMER_JSON='{}'
+      ;;
+  esac
+fi
+_resolution_host="$HOST_FILTER"
+if [ -z "$_resolution_host" ]; then
+  case "$_wired_hosts" in
+    ""|*,*) ;;
+    claude-code|cursor|codex) _resolution_host="$_wired_hosts" ;;
+    *) if [ "$subcmd" = show ]; then _resolution_host="$_wired_hosts"; fi ;;
   esac
 fi
 

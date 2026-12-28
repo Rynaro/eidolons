@@ -8,6 +8,12 @@
   "properties": {
     "schema_version": { "type": "integer", "const": 1 },
     "default_profile": { "type": "string", "minLength": 1 },
+    "profile_aliases": {
+      "description": "Legacy profile names mapped directly to canonical profile keys.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+    },
     "profiles": {
       "type": "object",
       "minProperties": 1,

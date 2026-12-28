@@ -141,6 +141,44 @@ EOF
   [[ ! "$output" =~ "D9 locke (codex): managed model" ]]
 }
 
+@test "sync: Grok Build replaces the old implicit multi-vendor default and records the native variant" {
+  setup_fake_git_for_upgrade
+  cp "$EIDOLONS_ROOT/roster/model-profiles.yaml" "$EIDOLONS_ROOT/roster/routing.yaml" "$EIDOLONS_NEXUS/roster/"
+  seed_manifest locke
+  yq -i '.hosts.wire = ["cursor"]' eidolons.yaml
+  mkdir -p .cursor/agents
+  printf '%s\n' '---' 'name: locke' '# eidolons:managed model' 'model: composer-2.5' '---' > .cursor/agents/locke.md
+
+  run eidolons sync --yes
+  [ "$status" -eq 0 ]
+  local expected='grok-4.7[reasoning_effort=medium,fast=false]'
+  grep -Fxq "model: $expected" .cursor/agents/locke.md
+  [ "$(yq '.members[0].model.hosts.cursor.profile' eidolons.lock)" = "grok-build" ]
+  [ "$(yq '.members[0].model.hosts.cursor.effective_model' eidolons.lock)" = "$expected" ]
+  run eidolons model show locke --host grok-build --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | jq -r '.hosts.cursor.effective_model')" = "$expected" ]
+}
+
+@test "sync: explicit legacy Grok Build choices keep their models without rewriting the manifest" {
+  setup_fake_git_for_upgrade
+  cp "$EIDOLONS_ROOT/roster/model-profiles.yaml" "$EIDOLONS_ROOT/roster/routing.yaml" "$EIDOLONS_NEXUS/roster/"
+  seed_manifest ramza
+  yq -i '.hosts.wire = ["cursor"] | .models.profile = "cursor"' eidolons.yaml
+  run eidolons sync --yes
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: claude-fable-5-2' .cursor/agents/ramza.md
+  [ "$(yq '.members[0].model.profile' eidolons.lock)" = "grok-build-multi-vendor" ]
+  [ "$(yq '.models.profile' eidolons.yaml)" = cursor ]
+
+  yq -i '.models.hosts.cursor.profile = "cursor-native"' eidolons.yaml
+  run eidolons sync --yes
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: grok-4.7[reasoning_effort=high,fast=false]' .cursor/agents/ramza.md
+  [ "$(yq '.members[0].model.hosts.cursor.profile' eidolons.lock)" = "grok-build" ]
+  [ "$(yq '.models.hosts.cursor.profile' eidolons.yaml)" = cursor-native ]
+}
+
 # ─── G11: fresh cache — no re-clone on sync ────────────────────────────────
 @test "sync re-uses fresh cache without re-cloning (no network call when cache valid)" {
   setup_fake_git_for_upgrade

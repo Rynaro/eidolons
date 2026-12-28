@@ -203,7 +203,20 @@ EOF
   grep -q '^model: sonnet$' .claude/agents/atlas.md
   grep -q '^model = "gpt-6-astra"$' .codex/agents/ramza.toml
   grep -q '^model_reasoning_effort = "high"$' .codex/agents/ramza.toml
-  grep -q '^model: claude-fable-5-1$' .cursor/agents/ramza.md
+  grep -Fxq 'model: claude-fable-5-2' .cursor/agents/ramza.md
   [ "$(yq '.models.hosts.codex.profile' eidolons.yaml)" = "openai" ]
   [ "$(yq '.models.hosts.cursor.profile' eidolons.yaml)" = "cursor" ]
+  [ "$(yq '.members[] | select(.name == "ramza") | .model.hosts.cursor.profile' eidolons.lock)" = grok-build-multi-vendor ]
+}
+
+@test "model policy: switching Grok Build profiles preserves mixed-host pins and calibration" {
+  _model_mixed_fixture
+  yq -i '.models.hosts.cursor.members.atlas.model = "custom-pin" | .models.hosts.cursor.calibration.deep = "custom-deep"' eidolons.yaml
+  run eidolons model profile grok-build --host grok-build
+  [ "$status" -eq 0 ]
+  grep -Fxq 'model: custom-pin' .cursor/agents/atlas.md
+  grep -Fxq 'model: custom-deep' .cursor/agents/ramza.md
+  grep -Fxq 'model: opus' .claude/agents/ramza.md
+  grep -Fxq 'model = "gpt-6-astra"' .codex/agents/ramza.toml
+  [ "$(yq '.members[0].model.hosts.cursor.profile' eidolons.lock)" = grok-build ]
 }
