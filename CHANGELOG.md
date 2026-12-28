@@ -8,9 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 
 ## [Unreleased]
 
+## [5.7.0] — 2026-12-28 — Grok Build model profiles
+
 ### Changed
 
-- [Grok Build](docs/model.md#grok-build-profiles) now defaults to included models. The `grok-build` profile uses standard-speed Composer 2.5 and Grok 4.7 at medium or high effort. Opt into `grok-build-multi-vendor` for Haiku 5.5, Composer 2.5 and Fable 5.2.
+- [Grok Build](https://github.com/Rynaro/eidolons/blob/v5.7.0/docs/model.md#grok-build-profiles) now defaults to included models. The `grok-build` profile uses standard-speed Composer 2.5 and Grok 4.7 at medium or high effort. Opt into `grok-build-multi-vendor` for Haiku 5.5, Composer 2.5 and Fable 5.2.
 - The next `eidolons sync` applies the new default where no profile was selected. Existing `cursor-native` and `cursor` profile choices still select included and multi-vendor models respectively. The saved host ID stays `cursor`. Pins and calibration overrides still take precedence.
 - `eidolons model list --host grok-build` marks the active profile for Grok Build. Text output shows one tier per line. JSON includes the legacy profile aliases.
 
